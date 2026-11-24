@@ -104,6 +104,18 @@ final class AppModel: ObservableObject {
     }
 }
 
+struct SiteKingsMark: View {
+    var body: some View {
+        Text("BY SITEKINGS")
+            .font(.caption.weight(.semibold))
+            .tracking(1.2)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 6)
+            .accessibilityLabel("By SITEKINGS")
+    }
+}
+
 struct RootView: View {
     @EnvironmentObject var model: AppModel
 
@@ -153,6 +165,7 @@ struct LogView: View {
                 }
             }
             .navigationTitle("Report the Junk")
+            .safeAreaInset(edge: .bottom) { SiteKingsMark() }
             .onAppear { model.reload() }
         }
     }
@@ -183,6 +196,7 @@ struct AddView: View {
                               bodyText.trimmingCharacters(in: .whitespaces).isEmpty)
             }
             .navigationTitle("Log junk")
+            .safeAreaInset(edge: .bottom) { SiteKingsMark() }
         }
     }
 
@@ -251,6 +265,7 @@ struct ShortcutsView: View {
                 }
             }
             .navigationTitle("Shortcuts")
+            .safeAreaInset(edge: .bottom) { SiteKingsMark() }
         }
     }
 }
@@ -299,6 +314,7 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("You")
+            .safeAreaInset(edge: .bottom) { SiteKingsMark() }
             .onAppear { profile = model.vault.profile }
             .onDisappear { model.saveProfile(profile) }
         }

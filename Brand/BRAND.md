@@ -4,7 +4,7 @@ Free iOS app. Log a spam call, then file it. Texts and emails can be logged too.
 
 ## Mark
 
-The mark is a mint telephone handset with a slash through it: stop the junk call, then report it. No letters inside the icon. The master file is `app-icon-1024.png`.
+The mark is a mint telephone handset whose cord is tied in a knot: the junk call cannot get through. No letters inside the icon. The master file is `app-icon-1024.png`. On screen, under the product, the app shows `BY SITEKINGS` the same way MatterIQ does: small caps, tracked, secondary color.
 
 ## Color
 
