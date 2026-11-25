@@ -1,9 +1,29 @@
 import Foundation
 
 enum ServerClient {
+    private static let session = URLSession(
+        configuration: .ephemeral,
+        delegate: FixedEndpointDelegate(),
+        delegateQueue: nil
+    )
+
+    private final class FixedEndpointDelegate: NSObject, URLSessionTaskDelegate {
+        func urlSession(
+            _ session: URLSession, task: URLSessionTask,
+            willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+            completionHandler: @escaping (URLRequest?) -> Void
+        ) {
+            completionHandler(nil)
+        }
+    }
+
     struct Failure: LocalizedError {
         let message: String
-        var errorDescription: String? { message }
+        var errorDescription: String? {
+            guard let host = ServiceEndpoint.baseURL.host else { return message }
+            return message.replacingOccurrences(of: ServiceEndpoint.baseURL.absoluteString, with: "the service", options: .caseInsensitive)
+                .replacingOccurrences(of: host, with: "the service", options: .caseInsensitive)
+        }
     }
 
     static func signup(_ profile: Profile, password: String) async throws -> String {
@@ -60,10 +80,7 @@ enum ServerClient {
     }
 
     private static func post(_ path: String, profile: Profile, body: [String: String], auth: Bool) async throws -> [String: Any] {
-        guard let base = URL(string: profile.serverURL.trimmingCharacters(in: .whitespaces)),
-              let url = URL(string: path, relativeTo: base) else {
-            throw Failure(message: "Server address is not a URL")
-        }
+        let url = URL(string: path, relativeTo: ServiceEndpoint.baseURL)!
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -72,32 +89,40 @@ enum ServerClient {
             req.setValue("Bearer \(profile.token)", forHTTPHeaderField: "Authorization")
         }
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
-        let (data, response) = try await URLSession.shared.data(for: req)
-        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        let (data, code) = try await send(req)
         let json = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
-        if code >= 400 {
+        if !(200..<300).contains(code) {
             throw Failure(message: (json["error"] as? String) ?? "Server returned \(code)")
         }
         return json
     }
 
     private static func get(_ path: String, profile: Profile, auth: Bool) async throws -> Any {
-        guard let base = URL(string: profile.serverURL.trimmingCharacters(in: .whitespaces)),
-              let url = URL(string: path, relativeTo: base) else {
-            throw Failure(message: "Server address is not a URL")
-        }
+        let url = URL(string: path, relativeTo: ServiceEndpoint.baseURL)!
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
         if auth {
             guard !profile.token.isEmpty else { throw Failure(message: "Sign in from You first") }
             request.setValue("Bearer \(profile.token)", forHTTPHeaderField: "Authorization")
         }
-        let (data, response) = try await URLSession.shared.data(for: request)
-        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-        if code >= 400 {
+        let (data, code) = try await send(request)
+        if !(200..<300).contains(code) {
             let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
             throw Failure(message: (json?["error"] as? String) ?? "Server returned \(code)")
         }
         return try JSONSerialization.jsonObject(with: data)
+    }
+
+    private static func send(_ request: URLRequest) async throws -> (Data, Int) {
+        let (data, response): (Data, URLResponse)
+        do {
+            (data, response) = try await session.data(for: request)
+        } catch {
+            throw Failure(message: "Couldn’t connect to Report the Junk. Check your connection and try again.")
+        }
+        guard let http = response as? HTTPURLResponse else {
+            throw Failure(message: "Report the Junk returned an unexpected response.")
+        }
+        return (data, http.statusCode)
     }
 }

@@ -1,8 +1,24 @@
 import Foundation
 
-enum JunkGroup {
-    static let id = "group.net.sitekings.reportthejunk"
-    static let defaultServer = "http://mac-2.snow-pinecone.ts.net:8791"
+enum ServiceEndpoint {
+    // Reversible masking keeps the full address out of source literals and string tables.
+    static let baseURL: URL = {
+        let mask: [UInt8] = [0x71, 0xc4, 0x39, 0xab, 0x85, 0x5e, 0x26, 0xd3, 0x98, 0x4b, 0xf6]
+        let bytes: [UInt8] = [
+            0x19, 0xb0, 0x4d, 0xdb, 0xbf, 0x71, 0x09, 0xbe, 0xf9, 0x28, 0xdb, 0x43,
+            0xea, 0x4a, 0xc5, 0xea, 0x29, 0x0b, 0xa3, 0xf1, 0x25, 0x93, 0x12, 0xab,
+            0x57, 0xce, 0xab, 0x2a, 0x55, 0xfd, 0xf6, 0x2e, 0x82, 0x4b, 0xfc, 0x0e,
+            0x92, 0xb4,
+        ]
+        let decoded = bytes.enumerated().map { $0.element ^ mask[$0.offset % mask.count] }
+        return URL(string: String(decoding: decoded, as: UTF8.self))!
+    }()
+
+    static func matchesLegacyAddress(_ value: String) -> Bool {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.caseInsensitiveCompare(baseURL.absoluteString) == .orderedSame
+            || trimmed.caseInsensitiveCompare(baseURL.absoluteString + "/") == .orderedSame
+    }
 }
 
 struct Profile: Codable, Equatable {
@@ -14,7 +30,6 @@ struct Profile: Codable, Equatable {
     var zip = ""
     var phone = ""
     var email = ""
-    var serverURL = JunkGroup.defaultServer
     var token = ""
 
     var name: String { "\(first) \(last)".trimmingCharacters(in: .whitespaces) }
@@ -41,6 +56,26 @@ struct JunkReport: Codable, Identifiable, Equatable {
 struct Vault: Codable {
     var profile = Profile()
     var reports: [JunkReport] = []
+
+    private enum CodingKeys: String, CodingKey { case profile, reports }
+    private enum LegacyProfileKeys: String, CodingKey { case serverURL }
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        profile = try container.decode(Profile.self, forKey: .profile)
+        reports = try container.decode([JunkReport].self, forKey: .reports)
+        let legacyProfile = try container.nestedContainer(keyedBy: LegacyProfileKeys.self, forKey: .profile)
+        if let address = try? legacyProfile.decode(String.self, forKey: .serverURL),
+           !ServiceEndpoint.matchesLegacyAddress(address) {
+            // Credentials and report identifiers belong to the old service.
+            profile.token = ""
+            for index in reports.indices {
+                reports[index].remoteID = nil
+            }
+        }
+    }
 }
 
 enum Intake {

@@ -2,6 +2,29 @@ import XCTest
 @testable import ReportTheJunk
 
 final class IntakeTests: XCTestCase {
+    func testLegacyServerOverrideDoesNotCarryCredentialsToFixedEndpoint() throws {
+        var vault = Vault()
+        vault.profile.token = "old-session"
+        vault.reports = [report(kind: "call", address: "+18435550100")]
+        vault.reports[0].remoteID = 42
+        let encoded = try JSONEncoder().encode(vault)
+        var payload = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        var profile = try XCTUnwrap(payload["profile"] as? [String: Any])
+
+        for address in [ServiceEndpoint.baseURL.absoluteString + "/", "https://override.example"] {
+            profile["serverURL"] = address
+            payload["profile"] = profile
+            let legacy = try JSONSerialization.data(withJSONObject: payload)
+            let migrated = try JSONDecoder().decode(Vault.self, from: legacy)
+            let usesFixedEndpoint = address != "https://override.example"
+            XCTAssertEqual(migrated.profile.token, usesFixedEndpoint ? "old-session" : "")
+            XCTAssertEqual(migrated.reports.first?.remoteID, usesFixedEndpoint ? 42 : nil)
+            XCTAssertEqual(migrated.reports.first?.address, vault.reports.first?.address)
+            let saved = try JSONEncoder().encode(migrated)
+            XCTAssertFalse(String(decoding: saved, as: UTF8.self).contains("serverURL"))
+        }
+    }
+
     func testParsesPhoneNumberAndPreservesEvidence() {
         let raw = "Call from (843) 555-0199 about a fake warranty"
 

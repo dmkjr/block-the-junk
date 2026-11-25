@@ -2,6 +2,8 @@
 
 ## Changelog
 
+- Removed the editable server field. Account setup and sync use the built-in service address.
+
 - Added native Junk Call Protection using Apple’s Call Directory extension. Reported call numbers are normalized into a private on-device database and exact caller-ID matches are blocked before the phone rings.
 - Added cross-device protection sync for signed-in users, automatic refresh after reporting a call, enablement status, database counts, and a direct link to iPhone Call Blocking settings.
 - Added Call Protection to first-run setup with clear privacy and enablement guidance.
@@ -15,6 +17,8 @@
 - Added regression coverage for keyboard navigation and report submission.
 
 ## What to Test
+
+- Open You and confirm the account card offers Create account and Sign in without displaying a server address.
 
 - Complete first-run setup, prepare Call Protection, and enable Junk Call Protection in iPhone Settings when prompted.
 - Log a call report, update the protection database under You, and confirm its number count and updated time change.

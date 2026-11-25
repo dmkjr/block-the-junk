@@ -1,6 +1,21 @@
 import XCTest
 
 final class FirstRunWizardUITests: XCTestCase {
+    func testAccountSettingsHaveNoEditableServer() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--skip-onboarding"]
+        app.launch()
+        app.tabBars.buttons["You"].tap()
+
+        for _ in 0..<6 where !app.secureTextFields["Password"].isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(app.secureTextFields["Password"].isHittable)
+        XCTAssertTrue(app.buttons["Create account"].exists)
+        XCTAssertTrue(app.buttons["Sign in"].exists)
+        XCTAssertFalse(app.textFields["Server"].exists)
+    }
+
     func testFirstRunWizardCreatesFCCReadyProfile() {
         let app = XCUIApplication()
         app.launchArguments = ["--force-onboarding"]

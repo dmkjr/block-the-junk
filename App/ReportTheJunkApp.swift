@@ -798,7 +798,7 @@ struct GuideView: View {
 
 struct SettingsView: View {
     private enum Field: Int, CaseIterable {
-        case first, last, street, city, state, zip, phone, email, server, password
+        case first, last, street, city, state, zip, phone, email, password
     }
 
     @EnvironmentObject private var model: AppModel
@@ -1007,7 +1007,6 @@ struct SettingsView: View {
                 }
                 Text("Sign in only if you want reports synced and filing started from this phone.")
                     .font(.subheadline).foregroundStyle(JunkTheme.secondaryText)
-                settingsField("Server", text: $profile.serverURL, field: .server, contentType: .URL, keyboard: .URL)
                 SecureField("Password", text: $password)
                     .textContentType(.password)
                     .focused($focusedField, equals: .password)
@@ -1018,7 +1017,10 @@ struct SettingsView: View {
                 HStack(spacing: 10) {
                     Button(model.busy ? "Working…" : "Create account") {
                         model.saveProfile(profile)
-                        Task { await model.createAccount(password: password) }
+                        Task {
+                            await model.createAccount(password: password)
+                            profile.token = model.vault.profile.token
+                        }
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(JunkTheme.mint)
@@ -1026,7 +1028,10 @@ struct SettingsView: View {
                     .disabled(model.busy || password.count < 8)
                     Button("Sign in") {
                         model.saveProfile(profile)
-                        Task { await model.signIn(password: password) }
+                        Task {
+                            await model.signIn(password: password)
+                            profile.token = model.vault.profile.token
+                        }
                     }
                     .buttonStyle(.bordered)
                     .tint(JunkTheme.mint)
