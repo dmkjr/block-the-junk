@@ -37,6 +37,34 @@
                ReferencedContainer = "container:ReportTheJunk.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
+         <BuildActionEntry
+            buildForTesting = "YES"
+            buildForRunning = "NO"
+            buildForProfiling = "NO"
+            buildForArchiving = "NO"
+            buildForAnalyzing = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "92BEC9F261413C85D85442B5"
+               BuildableName = "ReportTheJunkTests.xctest"
+               BlueprintName = "ReportTheJunkTests"
+               ReferencedContainer = "container:ReportTheJunk.xcodeproj">
+            </BuildableReference>
+         </BuildActionEntry>
+         <BuildActionEntry
+            buildForTesting = "YES"
+            buildForRunning = "NO"
+            buildForProfiling = "NO"
+            buildForArchiving = "NO"
+            buildForAnalyzing = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "CC328CC1E6C7F5112CDD4B65"
+               BuildableName = "ReportTheJunkUITests.xctest"
+               BlueprintName = "ReportTheJunkUITests"
+               ReferencedContainer = "container:ReportTheJunk.xcodeproj">
+            </BuildableReference>
+         </BuildActionEntry>
       </BuildActionEntries>
    </BuildAction>
    <TestAction
@@ -55,7 +83,31 @@
          </BuildableReference>
       </MacroExpansion>
       <Testables>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "92BEC9F261413C85D85442B5"
+               BuildableName = "ReportTheJunkTests.xctest"
+               BlueprintName = "ReportTheJunkTests"
+               ReferencedContainer = "container:ReportTheJunk.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "CC328CC1E6C7F5112CDD4B65"
+               BuildableName = "ReportTheJunkUITests.xctest"
+               BlueprintName = "ReportTheJunkUITests"
+               ReferencedContainer = "container:ReportTheJunk.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
+      <CommandLineArguments>
+      </CommandLineArguments>
    </TestAction>
    <LaunchAction
       buildConfiguration = "Debug"

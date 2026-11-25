@@ -94,11 +94,40 @@ targets:
           CODE_SIGN_STYLE: Manual
           CODE_SIGN_IDENTITY: "Apple Distribution: SiteKings LLC. (37Y7346V62)"
           PROVISIONING_PROFILE_SPECIFIER: "Report the Junk Share App Store"
+  ReportTheJunkTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests
+    dependencies:
+      - target: ReportTheJunk
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: net.sitekings.reportthejunk.tests
+        GENERATE_INFOPLIST_FILE: YES
+  ReportTheJunkUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: ReportTheJunk
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: net.sitekings.reportthejunk.uitests
+        GENERATE_INFOPLIST_FILE: YES
 schemes:
   ReportTheJunk:
     build:
       targets:
         ReportTheJunk: all
         ReportShare: all
+        ReportTheJunkTests: [test]
+        ReportTheJunkUITests: [test]
     run:
       config: Debug
+    test:
+      config: Debug
+      targets:
+        - ReportTheJunkTests
+        - ReportTheJunkUITests
