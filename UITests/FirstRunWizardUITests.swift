@@ -27,10 +27,32 @@ final class FirstRunWizardUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["How do you want to use your reports?"].waitForExistence(timeout: 2))
         app.buttons["wizard.continue"].tap()
 
-        XCTAssertTrue(app.staticTexts["Your complaint profile is ready."].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.staticTexts["Stop reported junk before it rings."].waitForExistence(timeout: 2))
+        app.buttons["wizard.continue"].tap()
+
+        XCTAssertTrue(app.staticTexts["Your complaint profile is ready."].waitForExistence(timeout: 5))
         app.buttons["wizard.continue"].tap()
 
         XCTAssertTrue(app.tabBars.buttons["Reports"].waitForExistence(timeout: 3))
+    }
+
+    func testYouScreenExplainsCallProtection() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--skip-onboarding"]
+        app.launch()
+
+        app.tabBars.buttons["You"].tap()
+
+        let title = app.staticTexts["Block numbers you’ve reported"]
+        for _ in 0..<4 where !title.exists {
+            app.swipeUp()
+        }
+        XCTAssertTrue(title.waitForExistence(timeout: 2))
+
+        let refresh = app.buttons["Update database"]
+        if !refresh.exists { app.swipeUp() }
+        XCTAssertTrue(refresh.waitForExistence(timeout: 2))
+        XCTAssertTrue(app.buttons["iPhone Settings"].exists)
     }
 
     private func fill(_ identifier: String, with value: String, in app: XCUIApplication) {

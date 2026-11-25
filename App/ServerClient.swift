@@ -47,6 +47,18 @@ enum ServerClient {
         }
     }
 
+    static func blockedCallNumbers(profile: Profile) async throws -> [String] {
+        guard !profile.token.isEmpty else { return [] }
+        let value = try await get("/api/reports", profile: profile, auth: true)
+        guard let reports = value as? [[String: Any]] else {
+            throw Failure(message: "The synced report database returned an unexpected response")
+        }
+        return reports.compactMap { report in
+            guard (report["kind"] as? String)?.lowercased() == "call" else { return nil }
+            return report["address"] as? String
+        }
+    }
+
     private static func post(_ path: String, profile: Profile, body: [String: String], auth: Bool) async throws -> [String: Any] {
         guard let base = URL(string: profile.serverURL.trimmingCharacters(in: .whitespaces)),
               let url = URL(string: path, relativeTo: base) else {
@@ -67,5 +79,25 @@ enum ServerClient {
             throw Failure(message: (json["error"] as? String) ?? "Server returned \(code)")
         }
         return json
+    }
+
+    private static func get(_ path: String, profile: Profile, auth: Bool) async throws -> Any {
+        guard let base = URL(string: profile.serverURL.trimmingCharacters(in: .whitespaces)),
+              let url = URL(string: path, relativeTo: base) else {
+            throw Failure(message: "Server address is not a URL")
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        if auth {
+            guard !profile.token.isEmpty else { throw Failure(message: "Sign in from You first") }
+            request.setValue("Bearer \(profile.token)", forHTTPHeaderField: "Authorization")
+        }
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if code >= 400 {
+            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            throw Failure(message: (json?["error"] as? String) ?? "Server returned \(code)")
+        }
+        return try JSONSerialization.jsonObject(with: data)
     }
 }

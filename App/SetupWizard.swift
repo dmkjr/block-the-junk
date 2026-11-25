@@ -2,7 +2,7 @@ import SwiftUI
 
 struct SetupWizard: View {
     private enum Step: Int, CaseIterable {
-        case welcome, identity, address, account, review
+        case welcome, identity, address, account, protection, review
 
         var title: String {
             switch self {
@@ -10,6 +10,7 @@ struct SetupWizard: View {
             case .identity: "About you"
             case .address: "Your address"
             case .account: "Protect your reports"
+            case .protection: "Block junk calls"
             case .review: "Ready to report"
             }
         }
@@ -17,9 +18,10 @@ struct SetupWizard: View {
         var eyebrow: String {
             switch self {
             case .welcome: "A two-minute setup"
-            case .identity: "Step 1 of 3"
-            case .address: "Step 2 of 3"
-            case .account: "Step 3 of 3"
+            case .identity: "Step 1 of 4"
+            case .address: "Step 2 of 4"
+            case .account: "Step 3 of 4"
+            case .protection: "Step 4 of 4"
             case .review: "Setup review"
             }
         }
@@ -40,6 +42,7 @@ struct SetupWizard: View {
     @State private var profile = Profile()
     @State private var password = ""
     @State private var accountMode = AccountMode.create
+    @StateObject private var callProtection = CallProtection()
     @FocusState private var focusedField: Field?
 
     let onComplete: () -> Void
@@ -122,6 +125,7 @@ struct SetupWizard: View {
         case .identity: identityStep
         case .address: addressStep
         case .account: accountStep
+        case .protection: protectionStep
         case .review: reviewStep
         }
     }
@@ -148,6 +152,8 @@ struct SetupWizard: View {
                     FeatureRow(number: "02", title: "Add your filing address", detail: "The FCC requires a complete mailing address.", icon: "house.fill", color: JunkTheme.sky)
                     Divider().overlay(JunkTheme.line)
                     FeatureRow(number: "03", title: "Choose private or synced", detail: "Keep reports on-device, or sign in to start filings from the app.", icon: "lock.shield.fill", color: JunkTheme.coral)
+                    Divider().overlay(JunkTheme.line)
+                    FeatureRow(number: "04", title: "Turn on call protection", detail: "Let iOS block exact matches from your reported-number database.", icon: "phone.down.fill", color: JunkTheme.mint)
                 }
             }
         }
@@ -282,6 +288,13 @@ struct SetupWizard: View {
                         ready: true,
                         color: profile.token.isEmpty ? JunkTheme.sky : JunkTheme.mint
                     )
+                    Divider().overlay(JunkTheme.line)
+                    readinessRow(
+                        "Junk Call Protection",
+                        detail: callProtection.status == .enabled ? "Enabled in iPhone Settings" : "Database ready • enable in iPhone Settings",
+                        ready: callProtection.status == .enabled,
+                        color: JunkTheme.coral
+                    )
                 }
             }
             HStack(alignment: .top, spacing: 12) {
@@ -297,6 +310,49 @@ struct SetupWizard: View {
             .overlay(RoundedRectangle(cornerRadius: 22).stroke(JunkTheme.mint.opacity(0.2)))
         }
         .accessibilityIdentifier("wizard.review")
+    }
+
+    private var protectionStep: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            stepHeading(
+                title: "Stop reported junk before it rings.",
+                detail: "Report the Junk prepares a private database from call reports on this iPhone and your synced account. Apple’s CallKit blocks exact caller-ID matches."
+            )
+            JunkCard {
+                VStack(alignment: .leading, spacing: 16) {
+                    HStack(spacing: 16) {
+                        ZStack {
+                            Circle().fill(JunkTheme.coral.opacity(0.16))
+                            Image(systemName: "phone.down.fill")
+                                .font(.system(size: 32, weight: .semibold))
+                                .foregroundStyle(JunkTheme.coral)
+                        }
+                        .frame(width: 72, height: 72)
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(callProtection.statusTitle).font(.title3.bold())
+                            Text("\(callProtection.snapshot.numbers.count) reported number\(callProtection.snapshot.numbers.count == 1 ? "" : "s") ready")
+                                .font(.subheadline)
+                                .foregroundStyle(JunkTheme.secondaryText)
+                        }
+                    }
+                    Divider().overlay(JunkTheme.line)
+                    Label("iOS compares the incoming caller ID locally. Report the Junk does not receive, record, or listen to the call.", systemImage: "lock.shield.fill")
+                        .font(.subheadline)
+                        .foregroundStyle(JunkTheme.secondaryText)
+                    Button {
+                        Task { await callProtection.openSettings() }
+                    } label: {
+                        Label("Open iPhone Settings", systemImage: "gearshape.fill")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(JunkTheme.mint)
+                }
+            }
+            privacyNote("Apple requires you to enable Junk Call Protection once in Settings. You can turn it off at any time.")
+        }
+        .task { await callProtection.checkStatus() }
+        .accessibilityIdentifier("wizard.protection")
     }
 
     private var wizardFooter: some View {
@@ -337,7 +393,8 @@ struct SetupWizard: View {
         switch step {
         case .welcome: "Start setup"
         case .identity, .address: "Save and continue"
-        case .account: profile.token.isEmpty ? "Continue without account" : "Review setup"
+        case .account: profile.token.isEmpty ? "Continue without account" : "Continue"
+        case .protection: callProtection.isRefreshing ? "Preparing…" : "Prepare protection"
         case .review: "Finish setup"
         }
     }
@@ -347,6 +404,7 @@ struct SetupWizard: View {
         case .welcome: "arrow.right"
         case .identity, .address: "checkmark"
         case .account: profile.token.isEmpty ? "iphone" : "arrow.right"
+        case .protection: "shield.checkered"
         case .review: "checkmark.shield.fill"
         }
     }
@@ -354,6 +412,7 @@ struct SetupWizard: View {
     private var canContinue: Bool {
         switch step {
         case .welcome, .account, .review: true
+        case .protection: !callProtection.isRefreshing
         case .identity: identityComplete
         case .address: addressComplete
         }
@@ -437,6 +496,13 @@ struct SetupWizard: View {
     private func primaryAction() {
         focusedField = nil
         model.saveProfile(profile)
+        if step == .protection {
+            Task {
+                await callProtection.refresh(localReports: model.vault.reports, profile: profile)
+                withAnimation(.easeInOut(duration: 0.25)) { step = .review }
+            }
+            return
+        }
         if step == .review {
             onComplete()
             dismiss()

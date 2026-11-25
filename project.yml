@@ -27,6 +27,8 @@ targets:
     dependencies:
       - target: ReportShare
         embed: true
+      - target: ReportBlocker
+        embed: true
     info:
       path: App/Info.plist
       properties:
@@ -94,6 +96,38 @@ targets:
           CODE_SIGN_STYLE: Manual
           CODE_SIGN_IDENTITY: "Apple Distribution: SiteKings LLC. (37Y7346V62)"
           PROVISIONING_PROFILE_SPECIFIER: "Report the Junk Share App Store"
+  ReportBlocker:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: CallDirectory
+        excludes:
+          - Info.plist
+          - ReportBlocker.entitlements
+      - path: Shared/BlocklistKit.swift
+      - path: Shared/JunkKit.swift
+    info:
+      path: CallDirectory/Info.plist
+      properties:
+        CFBundleDisplayName: Junk Call Protection
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.callkit.call-directory
+          NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).CallDirectoryHandler"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: net.sitekings.reportthejunk.blocker
+        PRODUCT_NAME: ReportBlocker
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: CallDirectory/ReportBlocker.entitlements
+        SKIP_INSTALL: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+      configs:
+        Release:
+          CODE_SIGN_STYLE: Manual
+          CODE_SIGN_IDENTITY: "Apple Distribution: SiteKings LLC. (37Y7346V62)"
+          PROVISIONING_PROFILE_SPECIFIER: "Report the Junk Blocker App Store"
   ReportTheJunkTests:
     type: bundle.unit-test
     platform: iOS
@@ -122,6 +156,7 @@ schemes:
       targets:
         ReportTheJunk: all
         ReportShare: all
+        ReportBlocker: all
         ReportTheJunkTests: [test]
         ReportTheJunkUITests: [test]
     run:

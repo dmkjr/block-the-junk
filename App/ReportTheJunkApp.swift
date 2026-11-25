@@ -40,7 +40,16 @@ final class AppModel: ObservableObject {
     func add(raw: String, hint: String, note: String) {
         let report = JunkStore.add(raw: raw, hint: hint, note: note, source: "app")
         reload()
-        Task { await sync(report) }
+        Task {
+            await sync(report)
+            await refreshCallProtection()
+        }
+    }
+
+    func refreshCallProtection() async {
+        reload()
+        let protection = CallProtection()
+        await protection.refresh(localReports: vault.reports, profile: vault.profile)
     }
 
     func save(_ report: JunkReport) {
@@ -161,6 +170,7 @@ struct RootView: View {
                 showSetupWizard = true
             }
         }
+        .task { await model.refreshCallProtection() }
     }
 }
 
@@ -776,7 +786,7 @@ struct GuideView: View {
             Image(systemName: "hand.raised.fill").foregroundStyle(JunkTheme.mint)
             VStack(alignment: .leading, spacing: 4) {
                 Text("Built around iPhone privacy").font(.headline)
-                Text("iOS does not allow apps to read your call log or all messages. You choose each item to share or log; the app never watches your communications in the background.")
+                Text("The app cannot read your call log or messages. Optional Call Protection gives iOS a preloaded list of reported numbers; iOS checks the caller ID and the app never receives or listens to the call.")
                     .font(.subheadline).foregroundStyle(JunkTheme.secondaryText)
             }
         }
@@ -792,6 +802,8 @@ struct SettingsView: View {
     }
 
     @EnvironmentObject private var model: AppModel
+    @Environment(\.scenePhase) private var scenePhase
+    @StateObject private var callProtection = CallProtection()
     @State private var profile = Profile()
     @State private var password = ""
     @State private var showSetupWizard = false
@@ -805,6 +817,7 @@ struct SettingsView: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 18) {
                             profileProgress
+                            callProtectionCard
                             identityCard
                             accountCard
                             if !model.notice.isEmpty { noticeCard }
@@ -824,6 +837,11 @@ struct SettingsView: View {
             .junkNavigationStyle()
             .toolbar { settingsKeyboardToolbar }
             .onAppear { profile = model.vault.profile }
+            .task { await callProtection.checkStatus() }
+            .onChange(of: scenePhase) { _, phase in
+                guard phase == .active else { return }
+                Task { await callProtection.checkStatus() }
+            }
             .onDisappear { model.saveProfile(profile) }
             .fullScreenCover(isPresented: $showSetupWizard, onDismiss: {
                 profile = model.vault.profile
@@ -890,6 +908,93 @@ struct SettingsView: View {
                 settingsField("Email", text: $profile.email, field: .email, contentType: .emailAddress, keyboard: .emailAddress)
             }
         }
+    }
+
+    private var callProtectionCard: some View {
+        JunkCard {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .top, spacing: 12) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 16)
+                            .fill(JunkTheme.coral.opacity(0.14))
+                        Image(systemName: "phone.down.fill")
+                            .font(.title2)
+                            .foregroundStyle(JunkTheme.coral)
+                    }
+                    .frame(width: 52, height: 52)
+
+                    VStack(alignment: .leading, spacing: 5) {
+                        Eyebrow(text: "Junk Call Protection")
+                        Text("Block numbers you’ve reported")
+                            .font(.title3.bold())
+                    }
+                    Spacer(minLength: 0)
+                    StatusPill(
+                        text: callProtection.statusTitle,
+                        color: callProtection.status == .enabled ? JunkTheme.mint : JunkTheme.coral
+                    )
+                }
+
+                Text("Report the Junk builds a private blocking database from call reports on this iPhone and, when signed in, your synced reports. iOS blocks exact caller-ID matches before they ring.")
+                    .font(.subheadline)
+                    .foregroundStyle(JunkTheme.secondaryText)
+
+                HStack(spacing: 10) {
+                    protectionMetric(value: "\(callProtection.snapshot.numbers.count)", label: "numbers", icon: "number")
+                    protectionMetric(value: lastProtectionUpdate, label: "updated", icon: "clock.fill")
+                }
+
+                HStack(spacing: 10) {
+                    Button {
+                        model.saveProfile(profile)
+                        Task {
+                            await callProtection.refresh(localReports: model.vault.reports, profile: profile)
+                        }
+                    } label: {
+                        Label(callProtection.isRefreshing ? "Updating…" : "Update database", systemImage: "arrow.triangle.2.circlepath")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(JunkTheme.mint)
+                    .foregroundStyle(JunkTheme.ink)
+                    .disabled(callProtection.isRefreshing)
+                    .accessibilityIdentifier("protection.refresh")
+
+                    Button {
+                        Task { await callProtection.openSettings() }
+                    } label: {
+                        Label("iPhone Settings", systemImage: "gearshape.fill")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(JunkTheme.mint)
+                    .accessibilityIdentifier("protection.settings")
+                }
+
+                if !callProtection.notice.isEmpty {
+                    Label(callProtection.notice, systemImage: "info.circle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(JunkTheme.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+
+    private var lastProtectionUpdate: String {
+        guard callProtection.snapshot.updatedAt != .distantPast else { return "never" }
+        return callProtection.snapshot.updatedAt.formatted(.relative(presentation: .named))
+    }
+
+    private func protectionMetric(value: String, label: String, icon: String) -> some View {
+        HStack(spacing: 7) {
+            Image(systemName: icon).foregroundStyle(JunkTheme.mint)
+            Text(value).font(.subheadline.bold().monospacedDigit())
+            Text(label).font(.caption).foregroundStyle(JunkTheme.secondaryText)
+        }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 8)
+        .background(Capsule().fill(JunkTheme.raised))
     }
 
     private var accountCard: some View {
