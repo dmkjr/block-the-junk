@@ -1,26 +1,28 @@
 import Foundation
 
 enum ServiceEndpoint {
-    // Reversible masking keeps the full address out of source literals and string tables.
-    static let baseURL: URL = {
-        let mask: [UInt8] = [0x71, 0xc4, 0x39, 0xab, 0x85, 0x5e, 0x26, 0xd3, 0x98, 0x4b, 0xf6]
-        let bytes: [UInt8] = [
-            0x19, 0xb0, 0x4d, 0xdb, 0xbf, 0x71, 0x09, 0xbe, 0xf9, 0x28, 0xdb, 0x43,
-            0xea, 0x4a, 0xc5, 0xea, 0x29, 0x0b, 0xa3, 0xf1, 0x25, 0x93, 0x12, 0xab,
-            0x57, 0xce, 0xab, 0x2a, 0x55, 0xfd, 0xf6, 0x2e, 0x82, 0x4b, 0xfc, 0x0e,
-            0x92, 0xb4,
-        ]
-        let decoded = bytes.enumerated().map { $0.element ^ mask[$0.offset % mask.count] }
-        return URL(string: String(decoding: decoded, as: UTF8.self))!
-    }()
+    /// Public community service. HTTPS only; no accounts.
+    static let baseURL = URL(string: "https://junk.sitekings.net")!
+    static let privacyPolicy = URL(string: "https://sitekings.net/privacy-policy/#report-the-junk")!
+}
 
-    static func matchesLegacyAddress(_ value: String) -> Bool {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.caseInsensitiveCompare(baseURL.absoluteString) == .orderedSame
-            || trimmed.caseInsensitiveCompare(baseURL.absoluteString + "/") == .orderedSame
+enum AppEnvironment {
+    /// `-demo-data` seeds an in-memory vault, skips first run, and turns networking into a no-op for screenshots.
+    static let isDemo = ProcessInfo.processInfo.arguments.contains("-demo-data")
+    /// UI tests: in-memory storage and no network, without the demo vault.
+    static let isOffline = isDemo || ProcessInfo.processInfo.arguments.contains("--offline")
+
+    static var appVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+    }
+
+    static var osVersion: String {
+        let v = ProcessInfo.processInfo.operatingSystemVersion
+        return "\(v.majorVersion).\(v.minorVersion)"
     }
 }
 
+/// Lives only on this device (Keychain vault). Used to fill complaint text the user sends themselves.
 struct Profile: Codable, Equatable {
     var first = ""
     var last = ""
@@ -30,11 +32,42 @@ struct Profile: Codable, Equatable {
     var zip = ""
     var phone = ""
     var email = ""
-    var token = ""
 
     var name: String { "\(first) \(last)".trimmingCharacters(in: .whitespaces) }
     var readyForFCC: Bool {
         [first, last, street, city, state, zip, phone, email].allSatisfy { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+    }
+    /// What the FCC form needs before a guided complaint makes sense.
+    var hasNameAndAddress: Bool {
+        [first, last, street, city, state, zip].allSatisfy { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+    }
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        // Older vaults also carry `token` and `serverURL` from the retired account service; they are ignored.
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        first = try c.decodeIfPresent(String.self, forKey: .first) ?? ""
+        last = try c.decodeIfPresent(String.self, forKey: .last) ?? ""
+        street = try c.decodeIfPresent(String.self, forKey: .street) ?? ""
+        city = try c.decodeIfPresent(String.self, forKey: .city) ?? ""
+        state = try c.decodeIfPresent(String.self, forKey: .state) ?? ""
+        zip = try c.decodeIfPresent(String.self, forKey: .zip) ?? ""
+        phone = try c.decodeIfPresent(String.self, forKey: .phone) ?? ""
+        email = try c.decodeIfPresent(String.self, forKey: .email) ?? ""
+    }
+}
+
+/// Whether a report reached the shared Report the Junk database.
+enum CommunityStatus: String, Codable {
+    case shared, waiting, notShared
+
+    var label: String {
+        switch self {
+        case .shared: "Shared"
+        case .waiting: "Waiting to share"
+        case .notShared: "Not shared"
+        }
     }
 }
 
@@ -49,8 +82,33 @@ struct JunkReport: Codable, Identifiable, Equatable {
     var status: String
     var confirmation: String
     var source: String
+    var community: CommunityStatus = .notShared
+    /// Raw values of guided destinations the user has opened for this report.
+    var destinationsDone: [String] = []
 
     var headline: String { address.isEmpty ? "unknown" : address }
+
+    enum CodingKeys: String, CodingKey {
+        case id, remoteID, createdAt, kind, address, body, note, status, confirmation, source, community, destinationsDone
+    }
+}
+
+extension JunkReport {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        remoteID = try c.decodeIfPresent(Int.self, forKey: .remoteID)
+        createdAt = try c.decode(Date.self, forKey: .createdAt)
+        kind = try c.decodeIfPresent(String.self, forKey: .kind) ?? "text"
+        address = try c.decodeIfPresent(String.self, forKey: .address) ?? ""
+        body = try c.decodeIfPresent(String.self, forKey: .body) ?? ""
+        note = try c.decodeIfPresent(String.self, forKey: .note) ?? ""
+        status = try c.decodeIfPresent(String.self, forKey: .status) ?? "new"
+        confirmation = try c.decodeIfPresent(String.self, forKey: .confirmation) ?? ""
+        source = try c.decodeIfPresent(String.self, forKey: .source) ?? "app"
+        community = try c.decodeIfPresent(CommunityStatus.self, forKey: .community) ?? .notShared
+        destinationsDone = try c.decodeIfPresent([String].self, forKey: .destinationsDone) ?? []
+    }
 }
 
 struct Vault: Codable {
@@ -58,23 +116,13 @@ struct Vault: Codable {
     var reports: [JunkReport] = []
 
     private enum CodingKeys: String, CodingKey { case profile, reports }
-    private enum LegacyProfileKeys: String, CodingKey { case serverURL }
 
     init() {}
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        profile = try container.decode(Profile.self, forKey: .profile)
-        reports = try container.decode([JunkReport].self, forKey: .reports)
-        let legacyProfile = try container.nestedContainer(keyedBy: LegacyProfileKeys.self, forKey: .profile)
-        if let address = try? legacyProfile.decode(String.self, forKey: .serverURL),
-           !ServiceEndpoint.matchesLegacyAddress(address) {
-            // Credentials and report identifiers belong to the old service.
-            profile.token = ""
-            for index in reports.indices {
-                reports[index].remoteID = nil
-            }
-        }
+        profile = try container.decodeIfPresent(Profile.self, forKey: .profile) ?? Profile()
+        reports = try container.decodeIfPresent([JunkReport].self, forKey: .reports) ?? []
     }
 }
 
@@ -119,7 +167,12 @@ enum Intake {
 }
 
 enum ComplaintText {
-    static func packet(report: JunkReport, profile: Profile, sameSender: Int) -> String {
+    static let fccFooter = [
+        "File at https://consumercomplaints.fcc.gov/hc/en-us/requests/new",
+        "Issue: Unwanted calls/texts. Sub-issue: All other unwanted calls/texts.",
+    ]
+
+    static func packet(report: JunkReport, profile: Profile, sameSender: Int, footer: [String] = fccFooter) -> String {
         let kindWord = ["call": "phone call", "text": "text message", "email": "email"][report.kind] ?? report.kind
         let when = report.createdAt.formatted(date: .long, time: .shortened)
         let body = report.body.count > 600 ? String(report.body.prefix(600)) + " ..." : report.body
@@ -127,7 +180,7 @@ enum ComplaintText {
             "UNWANTED COMMUNICATION COMPLAINT",
             String(repeating: "=", count: 40),
             "Complainant: \(profile.name.isEmpty ? "[your name]" : profile.name)",
-            "Address: \(profile.street), \(profile.city), \(profile.state) \(profile.zip)",
+            "Address: \(profile.street.isEmpty ? "[street]" : profile.street), \(profile.city.isEmpty ? "[city]" : profile.city), \(profile.state) \(profile.zip)",
             "Phone: \(profile.phone.isEmpty ? "[phone]" : profile.phone)   Email: \(profile.email.isEmpty ? "[email]" : profile.email)",
             "",
             "Date/time received: \(when)",
@@ -147,10 +200,8 @@ enum ComplaintText {
         lines += [
             "",
             "Requested action: add this sender to the record for enforcement under the Telephone Consumer Protection Act and the Truth in Caller ID Act.",
-            "",
-            "File at https://consumercomplaints.fcc.gov/hc/en-us/requests/new?ticket_form_id=39744",
-            "Issue: Unwanted calls/texts. Sub-issue: All other unwanted calls/texts.",
         ]
+        if !footer.isEmpty { lines += [""] + footer }
         return lines.joined(separator: "\n")
     }
 }
@@ -160,6 +211,14 @@ enum JunkStore {
     /// Team keychain group. The App Store profiles allow 37Y7346V62.*, so the app and the share extension can share the log without an App Group.
     private static let accessGroup = "37Y7346V62.net.sitekings.reportthejunk"
     private static let service = "net.sitekings.reportthejunk.vault"
+    /// Set in demo mode (and tests) so nothing touches the real Keychain vault.
+    private static var memoryVault: Vault?
+
+    static func useMemory(_ vault: Vault) {
+        lock.lock()
+        memoryVault = vault
+        lock.unlock()
+    }
 
     private static var fileURL: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -171,6 +230,7 @@ enum JunkStore {
     static func load() -> Vault {
         lock.lock()
         defer { lock.unlock() }
+        if let memoryVault { return memoryVault }
         if let data = keychainRead(), let vault = try? JSONDecoder.iso.decode(Vault.self, from: data) {
             return vault
         }
@@ -185,6 +245,10 @@ enum JunkStore {
     static func save(_ vault: Vault) {
         lock.lock()
         defer { lock.unlock() }
+        if memoryVault != nil {
+            memoryVault = vault
+            return
+        }
         let data = (try? JSONEncoder.iso.encode(vault)) ?? Data()
         keychainWrite(data)
         try? data.write(to: fileURL, options: .atomic)
@@ -244,9 +308,21 @@ enum JunkStore {
         vault.reports[idx] = report
         save(vault)
     }
+
+    static func report(id: UUID) -> JunkReport? {
+        load().reports.first { $0.id == id }
+    }
+
+    /// Applies a change to one stored report, reading the latest vault first.
+    static func modify(id: UUID, _ change: (inout JunkReport) -> Void) {
+        var vault = load()
+        guard let idx = vault.reports.firstIndex(where: { $0.id == id }) else { return }
+        change(&vault.reports[idx])
+        save(vault)
+    }
 }
 
-private extension JSONDecoder {
+extension JSONDecoder {
     static let iso: JSONDecoder = {
         let d = JSONDecoder()
         d.dateDecodingStrategy = .iso8601
@@ -254,7 +330,7 @@ private extension JSONDecoder {
     }()
 }
 
-private extension JSONEncoder {
+extension JSONEncoder {
     static let iso: JSONEncoder = {
         let e = JSONEncoder()
         e.dateEncodingStrategy = .iso8601

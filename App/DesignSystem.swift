@@ -7,6 +7,8 @@ enum JunkTheme {
     static let mint = Color(red: 0.33, green: 0.9, blue: 0.72)
     static let coral = Color(red: 1, green: 0.43, blue: 0.36)
     static let sky = Color(red: 0.37, green: 0.72, blue: 1)
+    /// Missing details, not an error (Brand: Amber #E3B341).
+    static let amber = Color(red: 0.89, green: 0.70, blue: 0.25)
     static let text = Color.white
     static let secondaryText = Color.white.opacity(0.64)
     static let line = Color.white.opacity(0.1)

@@ -1,24 +1,28 @@
 import XCTest
 
 final class FirstRunWizardUITests: XCTestCase {
-    func testAccountSettingsHaveNoEditableServer() {
-        let app = XCUIApplication()
-        app.launchArguments = ["--skip-onboarding"]
-        app.launch()
-        app.tabBars.buttons["You"].tap()
+    override func setUp() {
+        continueAfterFailure = false
+    }
 
-        for _ in 0..<6 where !app.secureTextFields["Password"].isHittable {
-            app.swipeUp()
-        }
-        XCTAssertTrue(app.secureTextFields["Password"].isHittable)
-        XCTAssertTrue(app.buttons["Create account"].exists)
-        XCTAssertTrue(app.buttons["Sign in"].exists)
+    func testYouScreenHasNoAccountAndLinksToSettings() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--skip-onboarding", "--offline"]
+        app.launch()
+        app.tab("You").tap()
+
+        XCTAssertTrue(app.buttons["settings.destinations"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["settings.callProtection"].exists)
+        XCTAssertTrue(app.buttons["settings.privacy"].exists)
+        XCTAssertEqual(app.secureTextFields.count, 0, "No password fields remain")
+        XCTAssertFalse(app.buttons["Create account"].exists)
+        XCTAssertFalse(app.buttons["Sign in"].exists)
         XCTAssertFalse(app.textFields["Server"].exists)
     }
 
-    func testFirstRunWizardCreatesFCCReadyProfile() {
+    func testFirstRunWizardWithProfileAndDestinations() {
         let app = XCUIApplication()
-        app.launchArguments = ["--force-onboarding"]
+        app.launchArguments = ["--force-onboarding", "--offline"]
         app.launch()
 
         XCTAssertTrue(app.otherElements["wizard.welcome"].waitForExistence(timeout: 3))
@@ -39,35 +43,65 @@ final class FirstRunWizardUITests: XCTestCase {
         fill("wizard.zip", with: "29401", in: app)
         app.buttons["wizard.continue"].tap()
 
-        XCTAssertTrue(app.staticTexts["How do you want to use your reports?"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.staticTexts["Where should your reports go?"].waitForExistence(timeout: 2))
+        let community = app.switches["toggle.community"]
+        XCTAssertTrue(community.waitForExistence(timeout: 2))
+        XCTAssertEqual(community.value as? String, "1", "Destinations start on")
         app.buttons["wizard.continue"].tap()
 
         XCTAssertTrue(app.staticTexts["Stop reported junk before it rings."].waitForExistence(timeout: 2))
         app.buttons["wizard.continue"].tap()
 
-        XCTAssertTrue(app.staticTexts["Your complaint profile is ready."].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["You’re ready to report junk."].waitForExistence(timeout: 5))
         app.buttons["wizard.continue"].tap()
 
-        XCTAssertTrue(app.tabBars.buttons["Reports"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.tab("Reports").waitForExistence(timeout: 3))
     }
 
-    func testYouScreenExplainsCallProtection() {
+    func testProfileStepsCanBeSkipped() {
         let app = XCUIApplication()
-        app.launchArguments = ["--skip-onboarding"]
+        app.launchArguments = ["--force-onboarding", "--offline"]
         app.launch()
 
-        app.tabBars.buttons["You"].tap()
+        XCTAssertTrue(app.otherElements["wizard.welcome"].waitForExistence(timeout: 3))
+        app.buttons["wizard.continue"].tap()
+        XCTAssertEqual(app.buttons["wizard.continue"].label, "Skip for now")
+        app.buttons["wizard.continue"].tap()
+        XCTAssertEqual(app.buttons["wizard.continue"].label, "Skip for now")
+        app.buttons["wizard.continue"].tap()
+        XCTAssertTrue(app.staticTexts["Where should your reports go?"].waitForExistence(timeout: 2))
+    }
 
-        let title = app.staticTexts["Block numbers you’ve reported"]
-        for _ in 0..<4 where !title.exists {
-            app.swipeUp()
-        }
-        XCTAssertTrue(title.waitForExistence(timeout: 2))
+    func testCallProtectionScreenOffersCommunityBlocking() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--skip-onboarding", "--offline"]
+        app.launch()
 
-        let refresh = app.buttons["Update database"]
-        if !refresh.exists { app.swipeUp() }
-        XCTAssertTrue(refresh.waitForExistence(timeout: 2))
-        XCTAssertTrue(app.buttons["iPhone Settings"].exists)
+        app.tab("You").tap()
+        app.buttons["settings.callProtection"].tap()
+
+        XCTAssertTrue(app.staticTexts["Block junk calls before they ring"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["protection.refresh"].exists)
+        XCTAssertTrue(app.buttons["protection.settings"].exists)
+        let toggle = app.switches["protection.communityToggle"]
+        app.scrollTo(toggle)
+        XCTAssertEqual(toggle.value as? String, "1")
+    }
+
+    func testPrivacyScreenLinksPolicyAndOffersReset() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--skip-onboarding", "--offline"]
+        app.launch()
+
+        app.tab("You").tap()
+        app.buttons["settings.privacy"].tap()
+        let usage = app.switches["toggle.usage"]
+        XCTAssertTrue(usage.waitForExistence(timeout: 3))
+        XCTAssertEqual(usage.value as? String, "1")
+        let reset = app.buttons["privacy.resetID"]
+        app.scrollTo(reset)
+        XCTAssertTrue(reset.exists)
+        XCTAssertTrue(app.links["privacy.policyLink"].exists || app.buttons["privacy.policyLink"].exists)
     }
 
     private func fill(_ identifier: String, with value: String, in app: XCUIApplication) {

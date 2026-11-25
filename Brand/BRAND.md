@@ -1,6 +1,6 @@
 # Report the Junk
 
-Free iOS app. Log a spam call, then file it. Texts and emails can be logged too. The mark is about the call.
+Free iOS app. Log a spam call, text, or email once; it joins a shared junk database and goes where you choose. The mark is about the call.
 
 ## Mark
 
@@ -27,12 +27,14 @@ Short and plain. Say what happened and what to do next. Do not threaten, joke ab
 ## App Store
 
 - Name: Report the Junk
-- Subtitle: Stop junk calls. File them.
-- Promotional text: Log a junk phone call, then file it with the FCC under your own name.
-- Description: Report the Junk keeps a private log of unwanted phone calls. Share a number into the app, or run the Log junk call shortcut. Texts and emails can be logged the same way. When your name and address are filled in, you can file that report with the FCC. The declaration on the form stays yours. The app is free.
-- Keywords: spam, robocall, junk call, FCC, unwanted call
+- Subtitle: Stop junk calls. Report spam.
+- Promotional text: Log a junk call, text, or email once. It joins a shared junk database and goes to the FCC, the FTC, and your carrier with one tap each.
+- Description: Report the Junk turns unwanted calls, texts, and emails into reports that do something. Share a spam text from Messages, run the Log junk call shortcut, or type it in. Each report joins a shared database of junk numbers and senders, built by everyone who uses the app. Call Protection uses that database to block numbers several people reported, plus the numbers you reported, before they ring. iOS checks the caller ID; the app never sees your calls. Then send the report to more places with one tap each: an FCC complaint, the FTC, your carrier's 7726 spam line, the Anti-Phishing Working Group, or your state attorney general. Choose where reports go, and turn off anything you don't want. Report the Junk is not affiliated with the FCC, the FTC, or any carrier. No account. Your name and address stay on your iPhone and only fill the complaints you send yourself. We do not record any user data, only the submissions themselves, to improve the product and share with services that block unwanted calls and texts. The app is free.
+- Keywords: spam,robocall,junk call,call blocker,spam text,FCC,FTC,7726,phishing,scam
 - Price: free
-- What to test: Add a call, share a text, confirm the complaint text includes your name, and file one report only if you mean to send it.
+- Privacy policy: https://sitekings.net/privacy-policy/#report-the-junk
+- App Privacy: Other User Content (app functionality, analytics) and Product Interaction (analytics); not linked to the user; no tracking.
+- What to test: Save a call and a text, confirm both show Shared, open Send to more places, and confirm Call Protection lists community numbers.
 
 ## Files
 

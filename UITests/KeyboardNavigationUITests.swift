@@ -3,10 +3,10 @@ import XCTest
 final class KeyboardNavigationUITests: XCTestCase {
     func testReportFormCanBeCompletedAndSavedWithKeyboardOpen() {
         let app = XCUIApplication()
-        app.launchArguments = ["--skip-onboarding"]
+        app.launchArguments = ["--skip-onboarding", "--offline"]
         app.launch()
 
-        app.tabBars.buttons["Report"].tap()
+        app.tab("Report").tap()
 
         let address = app.textFields["report.address"]
         scrollToElement(address, in: app)
@@ -38,7 +38,10 @@ final class KeyboardNavigationUITests: XCTestCase {
 
         save.tap()
         XCTAssertTrue(app.staticTexts["save.confirmation"].waitForExistence(timeout: 2))
-        XCTAssertTrue(app.tabBars.buttons["Reports"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["destination.fcc"].waitForExistence(timeout: 2), "Guided destinations follow a saved call")
+        XCTAssertFalse(app.buttons["destination.carrier7726"].exists, "7726 is for texts only")
+        app.buttons["sheet.done"].tap()
+        XCTAssertTrue(app.tab("Reports").waitForExistence(timeout: 3))
     }
 
     private func scrollToElement(_ element: XCUIElement, in app: XCUIApplication) {

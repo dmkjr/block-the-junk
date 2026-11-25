@@ -41,9 +41,9 @@ After you save a report, Report the Junk lines up the places it can go:
 Your complaint text is ready with your details filled in. You pick which places you use, and you can turn any of them off.
 
 PRIVATE BY DESIGN
-No account. Your name and address stay on your phone and are only used in complaints you send yourself. The shared database gets the junk sender, the message, and the time. It never gets your name, your phone number, or your contacts. Anonymous usage statistics can be turned off in Settings.
+No account. Your name and address stay on your phone and are only used in complaints you send yourself. The shared database gets the junk sender, the message, and the time. It never gets your name, your phone number, or your contacts. Anonymous usage statistics can be turned off under You > Privacy.
 
-Report the Junk is free, with no ads and no in-app purchases. Made by SiteKings in Charleston, South Carolina.
+Report the Junk is not affiliated with the FCC, the FTC, or any carrier. It is free, with no ads and no in-app purchases. Made by SiteKings in Charleston, South Carolina.
 
 ## What's New
 
@@ -51,7 +51,7 @@ First release.
 
 ## App Review notes
 
-No account or sign-in is needed. To test: tap Report, paste a phone number such as 843-555-0142, save it, then open "Send to more places" to see the FCC, FTC, and state links. Settings > Where reports go shows each destination with its own switch, all on by default. Junk Call Protection is enabled in iOS Settings > Apps > Phone > Call Blocking & Identification. The app does not read the call log or messages; reports come only from what the user shares or types. Submissions go to our own database at junk.sitekings.net and contain no user identity.
+No account or sign-in is needed. To test: tap Report, paste a phone number such as 843-555-0142, save it, then open "Send to more places" to see the FCC, FTC, and state links. You > Where reports go shows each destination with its own switch, all on by default. Junk Call Protection is enabled in iOS Settings > Apps > Phone > Call Blocking & Identification. The app does not read the call log or messages; reports come only from what the user shares or types. Submissions go to our own database at junk.sitekings.net and contain no user identity.
 
 ## App Privacy answers (enter in App Store Connect > App Privacy)
 

@@ -1,0 +1,663 @@
+import MessageUI
+import SwiftUI
+
+enum DeviceCapabilities {
+    /// Demo mode shows the 7726 option so screenshots match a real iPhone.
+    static var canSendText: Bool { AppEnvironment.isDemo || MFMessageComposeViewController.canSendText() }
+}
+
+struct CommunityPill: View {
+    let status: CommunityStatus
+
+    var body: some View {
+        switch status {
+        case .shared: StatusPill(text: status.label, color: JunkTheme.mint)
+        case .waiting: StatusPill(text: status.label, color: JunkTheme.amber)
+        case .notShared: StatusPill(text: status.label, color: JunkTheme.secondaryText)
+        }
+    }
+}
+
+struct SettingsLinkRow: View {
+    let title: String
+    let detail: String
+    let icon: String
+    let color: Color
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: icon)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(color)
+                .frame(width: 42, height: 42)
+                .background(RoundedRectangle(cornerRadius: 13).fill(color.opacity(0.13)))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.headline).foregroundStyle(JunkTheme.text)
+                Text(detail).font(.caption).foregroundStyle(JunkTheme.secondaryText)
+            }
+            Spacer()
+            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(JunkTheme.secondaryText)
+        }
+        .contentShape(Rectangle())
+    }
+}
+
+// MARK: - Send to more places
+
+private enum ComposeRequest: Identifiable {
+    case text(recipient: String, body: String, destination: Destination)
+    case mail(recipient: String, subject: String, body: String, destination: Destination)
+
+    var id: String {
+        switch self {
+        case .text(let r, _, _), .mail(let r, _, _, _): r
+        }
+    }
+
+    var destination: Destination {
+        switch self {
+        case .text(_, _, let d), .mail(_, _, _, let d): d
+        }
+    }
+}
+
+struct SendMorePlacesCard: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.openURL) private var openURL
+    let report: JunkReport
+    @State private var compose: ComposeRequest?
+    @State private var profilePrompt = false
+
+    private var destinations: [Destination] {
+        Destination.guided(for: report, settings: model.settings, canSendText: DeviceCapabilities.canSendText)
+    }
+
+    var body: some View {
+        JunkCard {
+            VStack(alignment: .leading, spacing: 14) {
+                Eyebrow(text: "Send to more places")
+                if model.settings.communityEnabled {
+                    Label("The community database gets it automatically.", systemImage: "checkmark.circle.fill")
+                        .font(.subheadline)
+                        .foregroundStyle(JunkTheme.mint)
+                }
+                if destinations.isEmpty {
+                    Text("Nothing else to send for this \(report.kind). Turn on more places under You › Where reports go.")
+                        .font(.subheadline)
+                        .foregroundStyle(JunkTheme.secondaryText)
+                } else {
+                    Text("One tap each. You review and send on their site.")
+                        .font(.subheadline)
+                        .foregroundStyle(JunkTheme.secondaryText)
+                    ForEach(destinations) { destination in
+                        row(destination)
+                    }
+                }
+            }
+        }
+        .alert("Finish your profile first", isPresented: $profilePrompt) {
+            Button("Copy anyway and open") { run(.fcc) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The FCC form asks for your name and mailing address. Add them under You, or fill them in on the form.")
+        }
+        .sheet(item: $compose) { request in
+            switch request {
+            case .text(let recipient, let body, let destination):
+                MessageComposer(recipient: recipient, body: body) { sent in
+                    if sent { model.markDone(destination, on: report) }
+                }
+                .ignoresSafeArea()
+            case .mail(let recipient, let subject, let body, let destination):
+                MailComposer(recipient: recipient, subject: subject, body: body) { sent in
+                    if sent { model.markDone(destination, on: report) }
+                }
+                .ignoresSafeArea()
+            }
+        }
+    }
+
+    private func row(_ destination: Destination) -> some View {
+        let done = report.destinationsDone.contains(destination.rawValue)
+        return Button {
+            if destination.needsProfile, !model.vault.profile.hasNameAndAddress {
+                profilePrompt = true
+            } else {
+                run(destination)
+            }
+        } label: {
+            HStack(spacing: 13) {
+                Image(systemName: destination.icon)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(done ? JunkTheme.mint : JunkTheme.sky)
+                    .frame(width: 40, height: 40)
+                    .background(RoundedRectangle(cornerRadius: 12).fill((done ? JunkTheme.mint : JunkTheme.sky).opacity(0.13)))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(destination.shortTitle).font(.headline).foregroundStyle(JunkTheme.text)
+                    Text(destination.detail)
+                        .font(.caption)
+                        .foregroundStyle(JunkTheme.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 6)
+                if done {
+                    StatusPill(text: "Done", color: JunkTheme.mint)
+                } else {
+                    Image(systemName: "arrow.up.right")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(JunkTheme.mint)
+                }
+            }
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: 16).fill(JunkTheme.raised))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("destination.\(destination.rawValue)")
+    }
+
+    private func run(_ destination: Destination) {
+        switch destination.action(for: report) {
+        case .automatic:
+            return
+        case .copyAndOpen(let url):
+            UIPasteboard.general.string = packet(for: destination)
+            openURL(url)
+            model.markDone(destination, on: report)
+        case .open(let url):
+            openURL(url)
+            model.markDone(destination, on: report)
+        case .textMessage(let recipient):
+            compose = .text(recipient: recipient, body: report.body, destination: destination)
+        case .email(let recipient):
+            let subject = "Phishing report: \(report.address)"
+            if MFMailComposeViewController.canSendMail() {
+                compose = .mail(recipient: recipient, subject: subject, body: report.body, destination: destination)
+            } else {
+                var components = URLComponents()
+                components.scheme = "mailto"
+                components.path = recipient
+                components.queryItems = [
+                    URLQueryItem(name: "subject", value: subject),
+                    URLQueryItem(name: "body", value: report.body),
+                ]
+                if let url = components.url {
+                    openURL(url)
+                    model.markDone(destination, on: report)
+                }
+            }
+        }
+    }
+
+    private func packet(for destination: Destination) -> String {
+        let count = model.vault.reports.filter { $0.address == report.address }.count
+        let footer: [String]
+        switch destination {
+        case .ftc:
+            footer = [
+                "File at https://reportfraud.ftc.gov",
+                "Do Not Call complaints: https://www.donotcall.gov/report.html",
+            ]
+        case .stateAG:
+            footer = ["Find your attorney general's complaint form at https://www.naag.org/find-my-ag/"]
+        default:
+            footer = ComplaintText.fccFooter
+        }
+        return ComplaintText.packet(report: report, profile: model.vault.profile, sameSender: count, footer: footer)
+    }
+}
+
+struct SavedReportSheet: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    let reportID: UUID
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                JunkBackground()
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        if let report = model.vault.reports.first(where: { $0.id == reportID }) {
+                            JunkCard {
+                                HStack(spacing: 14) {
+                                    Image(systemName: "checkmark.shield.fill")
+                                        .font(.system(size: 40))
+                                        .foregroundStyle(JunkTheme.mint)
+                                    VStack(alignment: .leading, spacing: 5) {
+                                        Text("Report saved")
+                                            .font(.title2.bold())
+                                            .accessibilityIdentifier("save.confirmation")
+                                        Text(report.headline)
+                                            .font(.subheadline)
+                                            .foregroundStyle(JunkTheme.secondaryText)
+                                        CommunityPill(status: report.community)
+                                    }
+                                }
+                            }
+                            SendMorePlacesCard(report: report)
+                        }
+                    }
+                    .padding(18)
+                }
+            }
+            .navigationTitle("Send to more places")
+            .navigationBarTitleDisplayMode(.inline)
+            .junkNavigationStyle()
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                        .fontWeight(.semibold)
+                        .accessibilityIdentifier("sheet.done")
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+}
+
+private struct MessageComposer: UIViewControllerRepresentable {
+    let recipient: String
+    let body: String
+    let onFinish: (Bool) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(onFinish: onFinish) }
+
+    func makeUIViewController(context: Context) -> MFMessageComposeViewController {
+        let controller = MFMessageComposeViewController()
+        controller.recipients = [recipient]
+        controller.body = body
+        controller.messageComposeDelegate = context.coordinator
+        return controller
+    }
+
+    func updateUIViewController(_ controller: MFMessageComposeViewController, context: Context) {}
+
+    final class Coordinator: NSObject, MFMessageComposeViewControllerDelegate {
+        let onFinish: (Bool) -> Void
+        init(onFinish: @escaping (Bool) -> Void) { self.onFinish = onFinish }
+
+        func messageComposeViewController(_ controller: MFMessageComposeViewController, didFinishWith result: MessageComposeResult) {
+            onFinish(result == .sent)
+            controller.dismiss(animated: true)
+        }
+    }
+}
+
+private struct MailComposer: UIViewControllerRepresentable {
+    let recipient: String
+    let subject: String
+    let body: String
+    let onFinish: (Bool) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(onFinish: onFinish) }
+
+    func makeUIViewController(context: Context) -> MFMailComposeViewController {
+        let controller = MFMailComposeViewController()
+        controller.setToRecipients([recipient])
+        controller.setSubject(subject)
+        controller.setMessageBody(body, isHTML: false)
+        controller.mailComposeDelegate = context.coordinator
+        return controller
+    }
+
+    func updateUIViewController(_ controller: MFMailComposeViewController, context: Context) {}
+
+    final class Coordinator: NSObject, MFMailComposeViewControllerDelegate {
+        let onFinish: (Bool) -> Void
+        init(onFinish: @escaping (Bool) -> Void) { self.onFinish = onFinish }
+
+        func mailComposeController(_ controller: MFMailComposeViewController, didFinishWith result: MFMailComposeResult, error: Error?) {
+            onFinish(result == .sent)
+            controller.dismiss(animated: true)
+        }
+    }
+}
+
+// MARK: - Where reports go
+
+struct DestinationToggleList: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        VStack(spacing: 12) {
+            ForEach(Destination.visible(canSendText: DeviceCapabilities.canSendText)) { destination in
+                JunkCard {
+                    Toggle(isOn: Binding(
+                        get: { model.settings.isEnabled(destination) },
+                        set: { model.setDestination(destination, enabled: $0) }
+                    )) {
+                        HStack(alignment: .top, spacing: 13) {
+                            Image(systemName: destination.icon)
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(destination.mode == .automatic ? JunkTheme.mint : JunkTheme.sky)
+                                .frame(width: 40, height: 40)
+                                .background(RoundedRectangle(cornerRadius: 12).fill(
+                                    (destination.mode == .automatic ? JunkTheme.mint : JunkTheme.sky).opacity(0.13)
+                                ))
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(destination.title).font(.headline).foregroundStyle(JunkTheme.text)
+                                Text(destination.detail)
+                                    .font(.caption)
+                                    .foregroundStyle(JunkTheme.secondaryText)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                HStack(spacing: 6) {
+                                    StatusPill(
+                                        text: destination.mode == .automatic ? "Automatic" : "One tap",
+                                        color: destination.mode == .automatic ? JunkTheme.mint : JunkTheme.sky
+                                    )
+                                    Text(destination.kindsLabel)
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(JunkTheme.secondaryText)
+                                }
+                            }
+                        }
+                    }
+                    .tint(JunkTheme.mint)
+                    .accessibilityIdentifier("toggle.\(destination.rawValue)")
+                }
+            }
+        }
+    }
+}
+
+struct PrivacySummary: View {
+    var body: some View {
+        JunkCard {
+            VStack(alignment: .leading, spacing: 13) {
+                Eyebrow(text: "Our privacy promise")
+                Text("We do not record any user data, only the submissions themselves, to improve the product and share with services that block unwanted calls and texts.")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(JunkTheme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                Label {
+                    Text("**Shared:** the sender’s number or address, the message, its type and time, the app version, and a random anonymous ID you can reset.")
+                } icon: {
+                    Image(systemName: "arrow.up.circle.fill").foregroundStyle(JunkTheme.mint)
+                }
+                .font(.footnote)
+                .foregroundStyle(JunkTheme.secondaryText)
+                Label {
+                    Text("**Never shared:** your name, address, phone, email, contacts, location, or call history. No account, no ads, no tracking.")
+                } icon: {
+                    Image(systemName: "lock.fill").foregroundStyle(JunkTheme.mint)
+                }
+                .font(.footnote)
+                .foregroundStyle(JunkTheme.secondaryText)
+            }
+        }
+    }
+}
+
+struct DestinationsView: View {
+    var body: some View {
+        ZStack {
+            JunkBackground()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Eyebrow(text: "Where reports go")
+                        Text("One report. Every place that can act on it.")
+                            .font(.title2.bold())
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text("Everything starts on. Automatic places get each report in the background. One-tap places appear after you save a report.")
+                            .font(.subheadline)
+                            .foregroundStyle(JunkTheme.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    DestinationToggleList()
+                    PrivacySummary()
+                    NavigationLink {
+                        PrivacyView()
+                    } label: {
+                        Label("Privacy details", systemImage: "hand.raised.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(JunkTheme.sky)
+                    }
+                    SiteKingsMark()
+                }
+                .padding(18)
+                .frame(maxWidth: 720)
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .navigationTitle("Where reports go")
+        .navigationBarTitleDisplayMode(.inline)
+        .junkNavigationStyle()
+    }
+}
+
+// MARK: - Privacy
+
+struct PrivacyView: View {
+    @EnvironmentObject private var model: AppModel
+    @State private var confirmReset = false
+    @State private var resetting = false
+    @State private var installID = ""
+
+    var body: some View {
+        ZStack {
+            JunkBackground()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    PrivacySummary()
+                    JunkCard {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Toggle(isOn: Binding(get: { model.settings.shareUsage }, set: { model.setShareUsage($0) })) {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("Share anonymous usage statistics").font(.headline)
+                                    Text("Simple counts, like “a report was saved” or “a setting changed.” Never messages, numbers, or names.")
+                                        .font(.caption)
+                                        .foregroundStyle(JunkTheme.secondaryText)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
+                            .tint(JunkTheme.mint)
+                            .accessibilityIdentifier("toggle.usage")
+                        }
+                    }
+                    JunkCard {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Eyebrow(text: "Anonymous ID")
+                            Text("A random ID made on this iPhone. It lets you delete what you shared. It is not linked to you.")
+                                .font(.subheadline)
+                                .foregroundStyle(JunkTheme.secondaryText)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Text(installID.isEmpty ? "—" : String(installID.prefix(8)) + "…")
+                                .font(.callout.monospaced())
+                                .foregroundStyle(JunkTheme.text)
+                            Button {
+                                confirmReset = true
+                            } label: {
+                                Label(resetting ? "Resetting…" : "Reset anonymous ID", systemImage: "arrow.counterclockwise")
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(JunkTheme.coral)
+                            .disabled(resetting)
+                            .accessibilityIdentifier("privacy.resetID")
+                            if !model.notice.isEmpty {
+                                Label(model.notice, systemImage: "info.circle.fill")
+                                    .font(.footnote)
+                                    .foregroundStyle(JunkTheme.secondaryText)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                    Link(destination: ServiceEndpoint.privacyPolicy) {
+                        Label("Read the privacy policy", systemImage: "safari")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(JunkTheme.sky)
+                    }
+                    .accessibilityIdentifier("privacy.policyLink")
+                    SiteKingsMark()
+                }
+                .padding(18)
+                .frame(maxWidth: 720)
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .navigationTitle("Privacy")
+        .navigationBarTitleDisplayMode(.inline)
+        .junkNavigationStyle()
+        .onAppear {
+            model.notice = ""
+            installID = InstallIDStore().current()
+        }
+        .confirmationDialog("Reset anonymous ID?", isPresented: $confirmReset, titleVisibility: .visible) {
+            Button("Delete shared data and reset", role: .destructive) {
+                resetting = true
+                Task {
+                    _ = await model.resetInstallID()
+                    installID = InstallIDStore().current()
+                    resetting = false
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This deletes the reports and usage statistics this iPhone shared, then makes a new ID. Your log on this iPhone stays.")
+        }
+    }
+}
+
+// MARK: - Call Protection
+
+struct CallProtectionView: View {
+    @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var protection: CallProtection
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some View {
+        ZStack {
+            JunkBackground()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    statusCard
+                    communityCard
+                    Label("iOS compares the incoming caller ID on your iPhone. Report the Junk never receives, records, or listens to calls. Numbers shorter than 10 digits, like 911, are never blocked.", systemImage: "lock.shield.fill")
+                        .font(.footnote)
+                        .foregroundStyle(JunkTheme.secondaryText)
+                        .padding(.horizontal, 4)
+                    SiteKingsMark()
+                }
+                .padding(18)
+                .frame(maxWidth: 720)
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .navigationTitle("Call Protection")
+        .navigationBarTitleDisplayMode(.inline)
+        .junkNavigationStyle()
+        .task {
+            await protection.checkStatus()
+            await model.refreshCallProtection(force: false)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active else { return }
+            Task { await protection.checkStatus() }
+        }
+    }
+
+    private var statusCard: some View {
+        JunkCard {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .top, spacing: 12) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 16).fill(JunkTheme.coral.opacity(0.14))
+                        Image(systemName: "phone.down.fill").font(.title2).foregroundStyle(JunkTheme.coral)
+                    }
+                    .frame(width: 52, height: 52)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Eyebrow(text: "Junk Call Protection")
+                        Text("Block junk calls before they ring").font(.title3.bold())
+                    }
+                    Spacer(minLength: 0)
+                    StatusPill(text: protection.statusTitle, color: protection.status == .enabled ? JunkTheme.mint : JunkTheme.coral)
+                }
+                Text("Report the Junk gives iOS one list: numbers you reported, plus numbers several people reported to the community database.")
+                    .font(.subheadline)
+                    .foregroundStyle(JunkTheme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 10) {
+                    metric(value: protection.snapshot.numbers.count.formatted(), label: "blocked", icon: "number")
+                    metric(value: protection.ownCount.formatted(), label: "yours", icon: "person.fill")
+                }
+                HStack(spacing: 10) {
+                    Button {
+                        Task { await model.refreshCallProtection(force: true) }
+                    } label: {
+                        Label(protection.isRefreshing ? "Updating…" : "Update database", systemImage: "arrow.triangle.2.circlepath")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(JunkTheme.mint)
+                    .foregroundStyle(JunkTheme.ink)
+                    .disabled(protection.isRefreshing)
+                    .accessibilityIdentifier("protection.refresh")
+
+                    Button {
+                        Task { await protection.openSettings() }
+                    } label: {
+                        Label("iPhone Settings", systemImage: "gearshape.fill")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(JunkTheme.mint)
+                    .accessibilityIdentifier("protection.settings")
+                }
+                if !protection.notice.isEmpty {
+                    Label(protection.notice, systemImage: "info.circle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(JunkTheme.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+
+    private var communityCard: some View {
+        JunkCard {
+            VStack(alignment: .leading, spacing: 12) {
+                Toggle(isOn: Binding(
+                    get: { model.settings.blockCommunityNumbers },
+                    set: { model.setBlockCommunityNumbers($0) }
+                )) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Block numbers the community reports").font(.headline)
+                        Text("Adds numbers reported by at least 3 different people. Refreshed every few hours.")
+                            .font(.caption)
+                            .foregroundStyle(JunkTheme.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .tint(JunkTheme.mint)
+                .accessibilityIdentifier("protection.communityToggle")
+                if model.settings.blockCommunityNumbers {
+                    HStack(spacing: 10) {
+                        metric(value: protection.community.numbers.count.formatted(), label: "community", icon: "person.3.fill")
+                        metric(value: updated(protection.community.fetchedAt), label: "", icon: "icloud.and.arrow.down")
+                    }
+                }
+            }
+        }
+    }
+
+    private func updated(_ date: Date) -> String {
+        guard date != .distantPast else { return "never" }
+        return date.formatted(.relative(presentation: .named))
+    }
+
+    private func metric(value: String, label: String, icon: String) -> some View {
+        HStack(spacing: 7) {
+            Image(systemName: icon).foregroundStyle(JunkTheme.mint)
+            Text(value).font(.subheadline.bold().monospacedDigit()).lineLimit(1)
+            if !label.isEmpty {
+                Text(label).font(.caption).foregroundStyle(JunkTheme.secondaryText).lineLimit(1)
+            }
+        }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 8)
+        .background(Capsule().fill(JunkTheme.raised))
+    }
+}

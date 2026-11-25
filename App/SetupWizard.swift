@@ -2,14 +2,14 @@ import SwiftUI
 
 struct SetupWizard: View {
     private enum Step: Int, CaseIterable {
-        case welcome, identity, address, account, protection, review
+        case welcome, identity, address, destinations, protection, review
 
         var title: String {
             switch self {
             case .welcome: "Welcome"
             case .identity: "About you"
             case .address: "Your address"
-            case .account: "Protect your reports"
+            case .destinations: "Where reports go"
             case .protection: "Block junk calls"
             case .review: "Ready to report"
             }
@@ -20,7 +20,7 @@ struct SetupWizard: View {
             case .welcome: "A two-minute setup"
             case .identity: "Step 1 of 4"
             case .address: "Step 2 of 4"
-            case .account: "Step 3 of 4"
+            case .destinations: "Step 3 of 4"
             case .protection: "Step 4 of 4"
             case .review: "Setup review"
             }
@@ -28,21 +28,14 @@ struct SetupWizard: View {
     }
 
     private enum Field: Int, CaseIterable {
-        case first, last, email, phone, street, city, state, zip, password
-    }
-
-    private enum AccountMode: String, CaseIterable {
-        case create = "Create account"
-        case signIn = "Sign in"
+        case first, last, email, phone, street, city, state, zip
     }
 
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @State private var step = Step.welcome
     @State private var profile = Profile()
-    @State private var password = ""
-    @State private var accountMode = AccountMode.create
-    @StateObject private var callProtection = CallProtection()
+    @EnvironmentObject private var callProtection: CallProtection
     @FocusState private var focusedField: Field?
 
     let onComplete: () -> Void
@@ -124,7 +117,7 @@ struct SetupWizard: View {
         case .welcome: welcomeStep
         case .identity: identityStep
         case .address: addressStep
-        case .account: accountStep
+        case .destinations: destinationsStep
         case .protection: protectionStep
         case .review: reviewStep
         }
@@ -139,7 +132,7 @@ struct SetupWizard: View {
                 Text("Let’s make every report count.")
                     .font(.system(size: 34, weight: .bold, design: .rounded))
                     .multilineTextAlignment(.center)
-                Text("Add your information once. Report the Junk will use it to prepare a complete FCC complaint whenever you need one.")
+                Text("Every report joins a shared junk database and goes to the places that can act on it. Your personal details stay on this iPhone.")
                     .font(.body)
                     .foregroundStyle(JunkTheme.secondaryText)
                     .multilineTextAlignment(.center)
@@ -147,13 +140,11 @@ struct SetupWizard: View {
             }
             JunkCard {
                 VStack(alignment: .leading, spacing: 17) {
-                    FeatureRow(number: "01", title: "Tell us who you are", detail: "Your name and contact details identify the complainant.", icon: "person.text.rectangle")
+                    FeatureRow(number: "01", title: "Complaint details (optional)", detail: "Your name and address fill the complaints you send yourself. They never leave this iPhone.", icon: "person.text.rectangle")
                     Divider().overlay(JunkTheme.line)
-                    FeatureRow(number: "02", title: "Add your filing address", detail: "The FCC requires a complete mailing address.", icon: "house.fill", color: JunkTheme.sky)
+                    FeatureRow(number: "02", title: "Choose where reports go", detail: "The community database, the FCC, the FTC, your carrier, and more. All on to start.", icon: "paperplane.fill", color: JunkTheme.sky)
                     Divider().overlay(JunkTheme.line)
-                    FeatureRow(number: "03", title: "Choose private or synced", detail: "Keep reports on-device, or sign in to start filings from the app.", icon: "lock.shield.fill", color: JunkTheme.coral)
-                    Divider().overlay(JunkTheme.line)
-                    FeatureRow(number: "04", title: "Turn on call protection", detail: "Let iOS block exact matches from your reported-number database.", icon: "phone.down.fill", color: JunkTheme.mint)
+                    FeatureRow(number: "03", title: "Turn on call protection", detail: "Let iOS block numbers you and the community reported.", icon: "phone.down.fill", color: JunkTheme.coral)
                 }
             }
         }
@@ -164,7 +155,7 @@ struct SetupWizard: View {
         VStack(alignment: .leading, spacing: 18) {
             stepHeading(
                 title: "Who should appear on the complaint?",
-                detail: "Use the same contact details you would give the FCC. We never submit them without your action."
+                detail: "Optional. These fill the complaint text you send to the FCC or FTC yourself. They stay on this iPhone and are never sent to Report the Junk."
             )
             JunkCard {
                 VStack(spacing: 14) {
@@ -174,7 +165,7 @@ struct SetupWizard: View {
                     wizardField("Phone receiving the junk", text: $profile.phone, field: .phone, contentType: .telephoneNumber, keyboard: .phonePad)
                 }
             }
-            privacyNote("Your email and phone become part of the complaint packet. They stay on this device unless you create or sign in to an account.")
+            privacyNote("You can skip this and add it later under You.")
         }
     }
 
@@ -182,7 +173,7 @@ struct SetupWizard: View {
         VStack(alignment: .leading, spacing: 18) {
             stepHeading(
                 title: "Where should the FCC identify you?",
-                detail: "A complete mailing address is required before a complaint can be filed."
+                detail: "Optional. The FCC form asks for a mailing address. It stays on this iPhone."
             )
             JunkCard {
                 VStack(spacing: 14) {
@@ -194,114 +185,59 @@ struct SetupWizard: View {
                     }
                 }
             }
-            privacyNote("This completes the eight details needed to generate an FCC-ready complaint packet.")
+            privacyNote("This completes the details for an FCC-ready complaint packet. You can skip it for now.")
         }
     }
 
-    private var accountStep: some View {
+    private var destinationsStep: some View {
         VStack(alignment: .leading, spacing: 18) {
             stepHeading(
-                title: profile.token.isEmpty ? "How do you want to use your reports?" : "Your account is connected.",
-                detail: profile.token.isEmpty
-                    ? "On-device reports can be copied into the FCC form. A signed-in account can also sync reports and start filing from this phone."
-                    : "Your reports can sync securely and filing can be started from the app."
+                title: "Where should your reports go?",
+                detail: "Everything starts on. Turn off anything you don’t want. You can change this anytime under You."
             )
-            if profile.token.isEmpty {
-                JunkCard {
-                    VStack(alignment: .leading, spacing: 16) {
-                        Picker("Account action", selection: $accountMode) {
-                            ForEach(AccountMode.allCases, id: \.self) { mode in
-                                Text(mode.rawValue).tag(mode)
-                            }
-                        }
-                        .pickerStyle(.segmented)
-
-                        Label(profile.email, systemImage: "envelope.fill")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(JunkTheme.secondaryText)
-
-                        SecureField(accountMode == .create ? "Create a password (8+ characters)" : "Password", text: $password)
-                            .textContentType(accountMode == .create ? .newPassword : .password)
-                            .focused($focusedField, equals: .password)
-                            .submitLabel(.done)
-                            .padding(14)
-                            .background(RoundedRectangle(cornerRadius: 15).fill(JunkTheme.raised))
-                            .id(Field.password)
-                            .accessibilityIdentifier("wizard.password")
-
-                        Button {
-                            connectAccount()
-                        } label: {
-                            PrimaryButtonLabel(
-                                title: model.busy ? "Connecting…" : accountMode.rawValue,
-                                icon: accountMode == .create ? "person.badge.plus" : "person.crop.circle.badge.checkmark"
-                            )
-                        }
-                        .disabled(model.busy || (accountMode == .create ? password.count < 8 : password.isEmpty))
-                        .opacity(model.busy || (accountMode == .create ? password.count < 8 : password.isEmpty) ? 0.45 : 1)
-                        .accessibilityIdentifier("wizard.connectAccount")
-
-                        if !model.notice.isEmpty {
-                            Label(model.notice, systemImage: "info.circle")
-                                .font(.footnote)
-                                .foregroundStyle(JunkTheme.secondaryText)
-                        }
-                    }
-                }
-                privacyNote("You can continue without an account. Your setup will still be ready to create and copy complaint packets.")
-            } else {
-                JunkCard {
-                    VStack(spacing: 18) {
-                        Image(systemName: "checkmark.shield.fill")
-                            .font(.system(size: 58))
-                            .foregroundStyle(JunkTheme.mint)
-                        Text("Signed in and ready")
-                            .font(.title2.bold())
-                        Text("New reports can sync, and you can start FCC filing from an evidence detail screen.")
-                            .font(.subheadline)
-                            .foregroundStyle(JunkTheme.secondaryText)
-                            .multilineTextAlignment(.center)
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-            }
+            DestinationToggleList()
+            PrivacySummary()
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("wizard.destinations")
     }
 
     private var reviewStep: some View {
         VStack(alignment: .leading, spacing: 18) {
             stepHeading(
-                title: profile.token.isEmpty ? "Your complaint profile is ready." : "You’re ready to capture and file.",
-                detail: profile.token.isEmpty
-                    ? "Reports will stay on this iPhone. Open any report to copy its completed complaint packet into the FCC form."
-                    : "Your profile and account are complete. The next junk call or message can become a filing-ready record."
+                title: "You’re ready to report junk.",
+                detail: "Save a call, text, or email and it goes where you chose. Open any report to send it to more places."
             )
             JunkCard {
                 VStack(alignment: .leading, spacing: 16) {
-                    readinessRow("Contact details", detail: "\(profile.name) • \(profile.email)", ready: identityComplete)
-                    Divider().overlay(JunkTheme.line)
-                    readinessRow("Filing address", detail: "\(profile.city), \(profile.state) \(profile.zip)", ready: addressComplete)
+                    readinessRow(
+                        "Complaint details",
+                        detail: identityComplete && addressComplete ? "\(profile.name) • \(profile.city), \(profile.state)" : "Optional • add later under You",
+                        ready: identityComplete && addressComplete,
+                        color: JunkTheme.mint,
+                        pendingColor: JunkTheme.amber
+                    )
                     Divider().overlay(JunkTheme.line)
                     readinessRow(
-                        profile.token.isEmpty ? "On-device filing" : "Sync and in-app filing",
-                        detail: profile.token.isEmpty ? "Copy packets into the FCC form" : "Account connected",
-                        ready: true,
-                        color: profile.token.isEmpty ? JunkTheme.sky : JunkTheme.mint
+                        "Where reports go",
+                        detail: enabledDestinations.isEmpty ? "Nothing selected" : enabledDestinations.map(\.shortTitle).joined(separator: ", "),
+                        ready: !enabledDestinations.isEmpty,
+                        color: JunkTheme.sky
                     )
                     Divider().overlay(JunkTheme.line)
                     readinessRow(
                         "Junk Call Protection",
-                        detail: callProtection.status == .enabled ? "Enabled in iPhone Settings" : "Database ready • enable in iPhone Settings",
+                        detail: callProtection.status == .enabled ? "Enabled in iPhone Settings" : "List ready • enable in iPhone Settings",
                         ready: callProtection.status == .enabled,
                         color: JunkTheme.coral
                     )
                 }
             }
             HStack(alignment: .top, spacing: 12) {
-                Image(systemName: "hand.tap.fill").foregroundStyle(JunkTheme.mint)
+                Image(systemName: "hand.raised.fill").foregroundStyle(JunkTheme.mint)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Nothing is filed automatically").font(.headline)
-                    Text("You always review the evidence and choose whether to copy or submit a complaint.")
+                    Text("Only the junk is shared").font(.headline)
+                    Text("The sender, message, and time go to the community database. Complaints to the FCC, FTC, and others open for you to review and send.")
                         .font(.subheadline).foregroundStyle(JunkTheme.secondaryText)
                 }
             }
@@ -312,11 +248,15 @@ struct SetupWizard: View {
         .accessibilityIdentifier("wizard.review")
     }
 
+    private var enabledDestinations: [Destination] {
+        Destination.visible(canSendText: DeviceCapabilities.canSendText).filter(model.settings.isEnabled)
+    }
+
     private var protectionStep: some View {
         VStack(alignment: .leading, spacing: 18) {
             stepHeading(
                 title: "Stop reported junk before it rings.",
-                detail: "Report the Junk prepares a private database from call reports on this iPhone and your synced account. Apple’s CallKit blocks exact caller-ID matches."
+                detail: "Report the Junk gives iOS a list of numbers you reported and, if you allow it, numbers the community reported. iOS blocks exact caller-ID matches."
             )
             JunkCard {
                 VStack(alignment: .leading, spacing: 16) {
@@ -330,7 +270,7 @@ struct SetupWizard: View {
                         .frame(width: 72, height: 72)
                         VStack(alignment: .leading, spacing: 5) {
                             Text(callProtection.statusTitle).font(.title3.bold())
-                            Text("\(callProtection.snapshot.numbers.count) reported number\(callProtection.snapshot.numbers.count == 1 ? "" : "s") ready")
+                            Text("\(callProtection.snapshot.numbers.count.formatted()) reported number\(callProtection.snapshot.numbers.count == 1 ? "" : "s") ready")
                                 .font(.subheadline)
                                 .foregroundStyle(JunkTheme.secondaryText)
                         }
@@ -372,10 +312,6 @@ struct SetupWizard: View {
                 }
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(JunkTheme.secondaryText)
-            } else if step == .account && profile.token.isEmpty {
-                Text("Continue without an account")
-                    .font(.caption)
-                    .foregroundStyle(JunkTheme.secondaryText)
             } else {
                 Text(step == .review ? "You can change this anytime under You." : "Your progress is saved on this iPhone.")
                     .font(.caption)
@@ -392,8 +328,9 @@ struct SetupWizard: View {
     private var primaryTitle: String {
         switch step {
         case .welcome: "Start setup"
-        case .identity, .address: "Save and continue"
-        case .account: profile.token.isEmpty ? "Continue without account" : "Continue"
+        case .identity: identityStarted ? "Save and continue" : "Skip for now"
+        case .address: addressStarted ? "Save and continue" : "Skip for now"
+        case .destinations: "Continue"
         case .protection: callProtection.isRefreshing ? "Preparing…" : "Prepare protection"
         case .review: "Finish setup"
         }
@@ -403,7 +340,7 @@ struct SetupWizard: View {
         switch step {
         case .welcome: "arrow.right"
         case .identity, .address: "checkmark"
-        case .account: profile.token.isEmpty ? "iphone" : "arrow.right"
+        case .destinations: "arrow.right"
         case .protection: "shield.checkered"
         case .review: "checkmark.shield.fill"
         }
@@ -411,11 +348,17 @@ struct SetupWizard: View {
 
     private var canContinue: Bool {
         switch step {
-        case .welcome, .account, .review: true
+        case .welcome, .destinations, .review, .identity, .address: true
         case .protection: !callProtection.isRefreshing
-        case .identity: identityComplete
-        case .address: addressComplete
         }
+    }
+
+    private var identityStarted: Bool {
+        [profile.first, profile.last, profile.email, profile.phone].contains { !$0.trimmed.isEmpty }
+    }
+
+    private var addressStarted: Bool {
+        [profile.street, profile.city, profile.state, profile.zip].contains { !$0.trimmed.isEmpty }
     }
 
     private var identityComplete: Bool {
@@ -467,11 +410,11 @@ struct SetupWizard: View {
         .padding(.horizontal, 4)
     }
 
-    private func readinessRow(_ title: String, detail: String, ready: Bool, color: Color = JunkTheme.mint) -> some View {
+    private func readinessRow(_ title: String, detail: String, ready: Bool, color: Color = JunkTheme.mint, pendingColor: Color = JunkTheme.secondaryText) -> some View {
         HStack(spacing: 13) {
             Image(systemName: ready ? "checkmark.circle.fill" : "circle")
                 .font(.title3)
-                .foregroundStyle(ready ? color : JunkTheme.secondaryText)
+                .foregroundStyle(ready ? color : pendingColor)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.headline)
                 Text(detail).font(.caption).foregroundStyle(JunkTheme.secondaryText).lineLimit(2)
@@ -498,12 +441,13 @@ struct SetupWizard: View {
         model.saveProfile(profile)
         if step == .protection {
             Task {
-                await callProtection.refresh(localReports: model.vault.reports, profile: profile)
+                await model.refreshCallProtection(force: true)
                 withAnimation(.easeInOut(duration: 0.25)) { step = .review }
             }
             return
         }
         if step == .review {
+            Task { await Telemetry.shared.record("setup_completed", ["count": String(enabledDestinations.count)]) }
             onComplete()
             dismiss()
         } else if let next = Step(rawValue: step.rawValue + 1) {
@@ -522,25 +466,10 @@ struct SetupWizard: View {
         }
     }
 
-    private func connectAccount() {
-        focusedField = nil
-        model.notice = ""
-        model.saveProfile(profile)
-        Task {
-            if accountMode == .create {
-                await model.createAccount(password: password)
-            } else {
-                await model.signIn(password: password)
-            }
-            profile = model.vault.profile
-        }
-    }
-
     private func fieldsForStep() -> [Field] {
         switch step {
         case .identity: [.first, .last, .email, .phone]
         case .address: [.street, .city, .state, .zip]
-        case .account: [.password]
         default: []
         }
     }

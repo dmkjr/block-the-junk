@@ -2,27 +2,33 @@ import XCTest
 @testable import ReportTheJunk
 
 final class IntakeTests: XCTestCase {
-    func testLegacyServerOverrideDoesNotCarryCredentialsToFixedEndpoint() throws {
-        var vault = Vault()
-        vault.profile.token = "old-session"
-        vault.reports = [report(kind: "call", address: "+18435550100")]
-        vault.reports[0].remoteID = 42
-        let encoded = try JSONEncoder().encode(vault)
-        var payload = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
-        var profile = try XCTUnwrap(payload["profile"] as? [String: Any])
+    func testLegacyAccountVaultMigratesWithoutTokenOrServer() throws {
+        let legacy = """
+        {"profile": {"first": "Jamie", "last": "Reporter", "street": "1 Main", "city": "Charleston",
+          "state": "SC", "zip": "29401", "phone": "8435550100", "email": "j@example.com",
+          "token": "old-session", "serverURL": "http://old.example:8791"},
+         "reports": [{"id": "6F9619FF-8B86-D011-B42D-00C04FC964FF", "remoteID": 42,
+          "createdAt": "2026-01-02T03:04:05Z", "kind": "call", "address": "+18435550100",
+          "body": "", "note": "", "status": "filing", "confirmation": "", "source": "app"}]}
+        """
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let vault = try decoder.decode(Vault.self, from: Data(legacy.utf8))
 
-        for address in [ServiceEndpoint.baseURL.absoluteString + "/", "https://override.example"] {
-            profile["serverURL"] = address
-            payload["profile"] = profile
-            let legacy = try JSONSerialization.data(withJSONObject: payload)
-            let migrated = try JSONDecoder().decode(Vault.self, from: legacy)
-            let usesFixedEndpoint = address != "https://override.example"
-            XCTAssertEqual(migrated.profile.token, usesFixedEndpoint ? "old-session" : "")
-            XCTAssertEqual(migrated.reports.first?.remoteID, usesFixedEndpoint ? 42 : nil)
-            XCTAssertEqual(migrated.reports.first?.address, vault.reports.first?.address)
-            let saved = try JSONEncoder().encode(migrated)
-            XCTAssertFalse(String(decoding: saved, as: UTF8.self).contains("serverURL"))
-        }
+        XCTAssertEqual(vault.profile.name, "Jamie Reporter")
+        XCTAssertTrue(vault.profile.hasNameAndAddress)
+        XCTAssertEqual(vault.reports.first?.address, "+18435550100")
+        XCTAssertEqual(vault.reports.first?.community, .notShared, "Old reports are not shared after upgrade")
+        XCTAssertEqual(vault.reports.first?.destinationsDone, [])
+
+        let saved = String(decoding: try JSONEncoder().encode(vault), as: UTF8.self)
+        XCTAssertFalse(saved.contains("token"))
+        XCTAssertFalse(saved.contains("serverURL"))
+        XCTAssertFalse(saved.contains("old-session"))
+    }
+
+    func testServiceEndpointIsPublicHTTPS() {
+        XCTAssertEqual(ServiceEndpoint.baseURL.absoluteString, "https://junk.sitekings.net")
     }
 
     func testParsesPhoneNumberAndPreservesEvidence() {

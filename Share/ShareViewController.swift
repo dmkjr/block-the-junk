@@ -37,7 +37,30 @@ final class ShareViewController: UIViewController {
             return
         }
         let report = JunkStore.add(raw: raw, hint: "auto", note: "", source: "share")
-        await finish(message: "Logged \(report.kind) from \(report.address)")
+        await MainActor.run { label.text = "Saved. Sharing…" }
+        // The report is queued before any network call, so a slow or offline send is retried by the app later.
+        let status = await withTaskGroup(of: CommunityStatus?.self) { group -> CommunityStatus in
+            group.addTask {
+                await Telemetry.shared.record("report_saved", ["kind": report.kind, "source": "share"])
+                let status = await CommunitySubmitter.shared.reportSaved(report)
+                await Telemetry.shared.flush()
+                return status
+            }
+            group.addTask {
+                try? await Task.sleep(nanoseconds: 4_000_000_000)
+                return nil
+            }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            return first ?? .waiting
+        }
+        let suffix: String
+        switch status {
+        case .shared: suffix = "Shared with the community."
+        case .waiting: suffix = "It will be shared when you're online."
+        case .notShared: suffix = "Saved on this iPhone."
+        }
+        await finish(message: "Logged \(report.kind) from \(report.address). \(suffix)")
     }
 
     private func loadText(_ provider: NSItemProvider) async -> String? {

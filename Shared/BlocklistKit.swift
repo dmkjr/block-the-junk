@@ -18,7 +18,7 @@ enum BlocklistBuilder {
         let normalized: String
         if digits.count == 10 {
             normalized = "1" + digits
-        } else if digits.count == 11 || (trimmed.hasPrefix("+") && (8...15).contains(digits.count)) {
+        } else if digits.count == 11 || (trimmed.hasPrefix("+") && (10...15).contains(digits.count)) {
             normalized = digits
         } else {
             return nil
@@ -26,11 +26,57 @@ enum BlocklistBuilder {
         return Int64(normalized)
     }
 
-    static func numbers(local reports: [JunkReport], remote: [String]) -> [Int64] {
-        let localNumbers = reports
+    /// Smallest value with 10 digits. Shorter numbers (N11, short codes) are never blocked.
+    static let minimumBlockable: Int64 = 1_000_000_000
+
+    static func localNumbers(_ reports: [JunkReport]) -> [Int64] {
+        reports
             .filter { $0.kind.lowercased() == "call" }
             .compactMap { phoneNumber(from: $0.address) }
-        return Array(Set(localNumbers + remote.compactMap(phoneNumber(from:)))).sorted()
+    }
+
+    /// CallKit needs entries ascending and unique.
+    static func merge(_ lists: [Int64]...) -> [Int64] {
+        Array(Set(lists.joined().filter { $0 >= minimumBlockable })).sorted()
+    }
+
+    static func numbers(local reports: [JunkReport], remote: [String]) -> [Int64] {
+        merge(localNumbers(reports), remote.compactMap(phoneNumber(from:)))
+    }
+}
+
+/// The community blocklist last fetched from `/v1/blocklist`, kept in the app group.
+struct CommunityBlocklistCache: Codable, Equatable {
+    var numbers: [Int64]
+    var fetchedAt: Date
+
+    static let empty = CommunityBlocklistCache(numbers: [], fetchedAt: .distantPast)
+    static let maxAge: TimeInterval = 6 * 60 * 60
+
+    func isStale(now: Date = Date()) -> Bool {
+        now.timeIntervalSince(fetchedAt) >= Self.maxAge
+    }
+}
+
+enum CommunityBlocklistStore {
+    private static var fileURL: URL? {
+        FileManager.default
+            .containerURL(forSecurityApplicationGroupIdentifier: BlocklistStore.appGroupID)?
+            .appendingPathComponent("community-blocklist.json")
+    }
+
+    static func load() -> CommunityBlocklistCache {
+        guard let fileURL,
+              let data = try? Data(contentsOf: fileURL),
+              let cache = try? JSONDecoder.blocklist.decode(CommunityBlocklistCache.self, from: data) else {
+            return .empty
+        }
+        return cache
+    }
+
+    static func save(_ cache: CommunityBlocklistCache) {
+        guard let fileURL, let data = try? JSONEncoder.blocklist.encode(cache) else { return }
+        try? data.write(to: fileURL, options: .atomic)
     }
 }
 
@@ -58,7 +104,7 @@ enum BlocklistStore {
                 NSLocalizedDescriptionKey: "The shared call-protection container is unavailable."
             ])
         }
-        let snapshot = BlocklistSnapshot(numbers: Array(Set(numbers)).sorted(), updatedAt: date)
+        let snapshot = BlocklistSnapshot(numbers: BlocklistBuilder.merge(numbers), updatedAt: date)
         let data = try JSONEncoder.blocklist.encode(snapshot)
         try data.write(to: fileURL, options: .atomic)
         return snapshot
