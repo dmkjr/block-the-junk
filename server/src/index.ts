@@ -1,0 +1,258 @@
+import { isUuidV4, normalizeAddress, normalizeAny } from "./normalize";
+
+export interface Env {
+  DB: D1Database;
+  BLOCK_THRESHOLD?: string;
+  /** Workers Rate Limiting binding keyed by client IP. In-memory at the edge; the IP is never stored. */
+  REPORT_LIMITER?: { limit(opts: { key: string }): Promise<{ success: boolean }> };
+}
+
+const KINDS = ["call", "text", "email"];
+const CATEGORIES = ["robocall", "scam", "phishing", "telemarketing", "political", "other"];
+const EVENT_NAMES = new Set([
+  "app_open", "setup_completed", "report_saved", "community_submit", "destination_opened",
+  "destination_toggled", "blocklist_refreshed", "call_protection_status", "error",
+]);
+const MAX_BODY_BYTES = 256 * 1024;
+const RATE_LIMIT = 60;
+const DEDUPE_SECONDS = 600;
+const MAX_EVENTS = 50;
+
+class HttpError extends Error {
+  constructor(public status: number, message: string, public headers: Record<string, string> = {}) {
+    super(message);
+  }
+}
+
+const json = (data: unknown, status = 200, headers: Record<string, string> = {}) =>
+  new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json", ...headers } });
+
+const now = () => Math.floor(Date.now() / 1000);
+const iso = (s: number) => new Date(s * 1000).toISOString();
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+function threshold(env: Env): number {
+  const n = parseInt(env.BLOCK_THRESHOLD ?? "3", 10);
+  return Number.isFinite(n) && n > 0 ? n : 3;
+}
+
+async function readJson(req: Request): Promise<Record<string, unknown>> {
+  const text = await req.text();
+  if (text.length > MAX_BODY_BYTES) throw new HttpError(413, "Request body is too large.");
+  let v: unknown;
+  try { v = JSON.parse(text); } catch { throw new HttpError(400, "Request body must be valid JSON."); }
+  if (!isObj(v)) throw new HttpError(400, "Request body must be a JSON object.");
+  return v;
+}
+
+function allow(req: Request, ...methods: string[]) {
+  if (!methods.includes(req.method)) throw new HttpError(405, "Method not allowed.", { Allow: methods.join(", ") });
+}
+
+/** SQL fragment: address is a +1 E.164 number that is not protected. */
+const BLOCKABLE_SQL = `length(address) = 12 AND substr(address, 1, 2) = '+1' AND substr(address, 3) NOT GLOB '*[^0-9]*'
+  AND address NOT IN (SELECT number FROM protected_numbers)
+  AND substr(address, 3) NOT IN (SELECT number FROM protected_numbers)`;
+
+function recomputeStatements(db: D1Database, address: string, t: number): D1PreparedStatement[] {
+  return [
+    db.prepare("DELETE FROM address_stats WHERE address = ?").bind(address),
+    db.prepare(
+      `INSERT INTO address_stats (address, reports, distinct_reporters, first_reported_at, last_reported_at, updated_at)
+       SELECT address, COUNT(*), COUNT(DISTINCT install_id), MIN(created_at), MAX(created_at), ?
+       FROM reports WHERE address = ? GROUP BY address`,
+    ).bind(t, address),
+  ];
+}
+
+async function submitReport(req: Request, env: Env): Promise<Response> {
+  const b = await readJson(req);
+  if (!isUuidV4(b.install_id)) throw new HttpError(400, "install_id must be a UUID v4.");
+  const installId = b.install_id.toLowerCase();
+  if (typeof b.kind !== "string" || !KINDS.includes(b.kind)) throw new HttpError(400, "kind must be call, text or email.");
+  const kind = b.kind;
+  const address = normalizeAddress(kind, b.address);
+  if (!address) throw new HttpError(400, "address is not a valid US phone number, short code or email.");
+  let body: string | null = null;
+  if (b.body !== undefined && b.body !== null) {
+    if (typeof b.body !== "string") throw new HttpError(400, "body must be a string.");
+    if (b.body.length > 4000) throw new HttpError(400, "body must be at most 4000 characters.");
+    body = b.body;
+  }
+  let category: string | null = null;
+  if (b.category !== undefined && b.category !== null) {
+    if (typeof b.category !== "string" || !CATEGORIES.includes(b.category)) throw new HttpError(400, "category is not recognized.");
+    category = b.category;
+  }
+  let occurredAt: string | null = null;
+  if (b.occurred_at !== undefined && b.occurred_at !== null) {
+    if (typeof b.occurred_at !== "string" || b.occurred_at.length > 40 || !/^\d{4}-\d\d-\d\d/.test(b.occurred_at) || isNaN(Date.parse(b.occurred_at)))
+      throw new HttpError(400, "occurred_at must be an ISO-8601 date.");
+    occurredAt = b.occurred_at;
+  }
+  let appVersion: string | null = null;
+  if (b.app_version !== undefined && b.app_version !== null) {
+    if (typeof b.app_version !== "string" || b.app_version.length > 32) throw new HttpError(400, "app_version must be a string of at most 32 characters.");
+    appVersion = b.app_version;
+  }
+
+  if (env.REPORT_LIMITER) {
+    const ip = req.headers.get("CF-Connecting-IP") ?? "unknown";
+    const { success } = await env.REPORT_LIMITER.limit({ key: "r:" + ip });
+    if (!success) throw new HttpError(429, "Too many reports from this network. Try again in a minute.", { "Retry-After": "60" });
+  }
+
+  const db = env.DB;
+  const t = now();
+  const respond = async (id: number) => {
+    const s = await db.prepare("SELECT reports, distinct_reporters FROM address_stats WHERE address = ?").bind(address).first<{ reports: number; distinct_reporters: number }>();
+    return json({ id, address, kind, reports: s?.reports ?? 1, distinct_reporters: s?.distinct_reporters ?? 1 });
+  };
+
+  const dupe = await db.prepare("SELECT id FROM reports WHERE install_id = ? AND address = ? AND kind = ? AND created_at > ? ORDER BY id DESC LIMIT 1")
+    .bind(installId, address, kind, t - DEDUPE_SECONDS).first<{ id: number }>();
+  if (dupe) return respond(dupe.id);
+
+  const bucket = Math.floor(t / 3600);
+  const rl = await db.prepare(
+    "INSERT INTO rate_limits (install_id, bucket, count) VALUES (?, ?, 1) ON CONFLICT (install_id, bucket) DO UPDATE SET count = count + 1 RETURNING count",
+  ).bind(installId, bucket).first<{ count: number }>();
+  if ((rl?.count ?? 1) > RATE_LIMIT) throw new HttpError(429, "Too many reports from this install. Try again later.", { "Retry-After": String(3600 - (t % 3600)) });
+  if (Math.random() < 0.01) await db.prepare("DELETE FROM rate_limits WHERE bucket < ?").bind(bucket - 1).run();
+
+  const results = await db.batch([
+    db.prepare("INSERT INTO reports (install_id, kind, address, body, category, occurred_at, app_version, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(installId, kind, address, body, category, occurredAt, appVersion, t),
+    ...recomputeStatements(db, address, t),
+  ]);
+  return respond(results[0].meta.last_row_id as number);
+}
+
+async function blocklist(req: Request, env: Env): Promise<Response> {
+  const url = new URL(req.url);
+  const th = threshold(env);
+  const sinceRaw = url.searchParams.get("since");
+  let since = 0;
+  if (sinceRaw !== null && sinceRaw !== "") {
+    since = Number(sinceRaw);
+    if (!Number.isFinite(since) || since < 0) throw new HttpError(400, "since must be unix seconds.");
+  }
+  const rows = await env.DB.prepare(
+    `SELECT address FROM address_stats WHERE distinct_reporters >= ? AND updated_at >= ? AND ${BLOCKABLE_SQL} ORDER BY address ASC`,
+  ).bind(th, since).all<{ address: string }>();
+  const numbers = rows.results.map((r) => r.address);
+  return json({ generated_at: now(), threshold: th, count: numbers.length, numbers }, 200, { "Cache-Control": "public, max-age=900" });
+}
+
+async function lookup(req: Request, env: Env): Promise<Response> {
+  const raw = new URL(req.url).searchParams.get("address");
+  const address = normalizeAny(raw);
+  if (!address) throw new HttpError(400, "address is not a valid US phone number, short code or email.");
+  const s = await env.DB.prepare("SELECT * FROM address_stats WHERE address = ?").bind(address).first<{
+    reports: number; distinct_reporters: number; first_reported_at: number; last_reported_at: number;
+  }>();
+  if (!s) return json({ address, reports: 0, distinct_reporters: 0, first_reported_at: null, last_reported_at: null, blocked: false });
+  const ok = await env.DB.prepare(`SELECT 1 AS ok FROM address_stats WHERE address = ? AND distinct_reporters >= ? AND ${BLOCKABLE_SQL}`)
+    .bind(address, threshold(env)).first();
+  return json({
+    address, reports: s.reports, distinct_reporters: s.distinct_reporters,
+    first_reported_at: iso(s.first_reported_at), last_reported_at: iso(s.last_reported_at), blocked: !!ok,
+  });
+}
+
+function cleanProps(p: unknown): Record<string, string> | null {
+  if (p === undefined || p === null) return {};
+  if (!isObj(p)) return null;
+  const entries = Object.entries(p);
+  if (entries.length > 8) return null;
+  const out: Record<string, string> = {};
+  for (const [k, v] of entries) {
+    if (typeof v !== "string" || v.length > 64 || k.length > 32) return null;
+    out[k] = v;
+  }
+  return out;
+}
+
+async function telemetry(req: Request, env: Env): Promise<Response> {
+  const b = await readJson(req);
+  if (!isUuidV4(b.install_id)) throw new HttpError(400, "install_id must be a UUID v4.");
+  const installId = b.install_id.toLowerCase();
+  if (!Array.isArray(b.events)) throw new HttpError(400, "events must be an array.");
+  if (b.events.length > MAX_EVENTS) throw new HttpError(400, "At most 50 events per request.");
+  const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : null);
+  const appVersion = str(b.app_version, 32);
+  const osVersion = str(b.os_version, 32);
+  const t = now();
+  const stmts: D1PreparedStatement[] = [];
+  for (const e of b.events) {
+    if (!isObj(e) || typeof e.name !== "string" || !EVENT_NAMES.has(e.name)) continue;
+    const props = cleanProps(e.props);
+    if (!props) continue;
+    const at = typeof e.at === "string" && e.at.length <= 40 && !isNaN(Date.parse(e.at)) ? e.at : null;
+    stmts.push(env.DB.prepare("INSERT INTO telemetry_events (install_id, name, at, props, app_version, os_version, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .bind(installId, e.name, at, JSON.stringify(props), appVersion, osVersion, t));
+  }
+  if (stmts.length) await env.DB.batch(stmts);
+  return json({ accepted: stmts.length });
+}
+
+async function deleteInstall(installId: string, env: Env): Promise<Response> {
+  if (!isUuidV4(installId)) throw new HttpError(400, "install_id must be a UUID v4.");
+  const id = installId.toLowerCase();
+  const db = env.DB;
+  const addrs = await db.prepare("SELECT DISTINCT address FROM reports WHERE install_id = ?").bind(id).all<{ address: string }>();
+  const [r, tel] = await db.batch([
+    db.prepare("DELETE FROM reports WHERE install_id = ?").bind(id),
+    db.prepare("DELETE FROM telemetry_events WHERE install_id = ?").bind(id),
+    db.prepare("DELETE FROM rate_limits WHERE install_id = ?").bind(id),
+  ]);
+  const t = now();
+  const stmts = addrs.results.flatMap((a) => recomputeStatements(db, a.address, t));
+  for (let i = 0; i < stmts.length; i += 50) await db.batch(stmts.slice(i, i + 50));
+  return json({ deleted: { reports: r.meta.changes, telemetry: tel.meta.changes } });
+}
+
+async function health(env: Env): Promise<Response> {
+  try {
+    await env.DB.prepare("SELECT 1").first();
+    return json({ ok: true, db: true });
+  } catch {
+    return json({ ok: false, db: false }, 503);
+  }
+}
+
+async function route(req: Request, env: Env): Promise<Response> {
+  const path = new URL(req.url).pathname.replace(/\/+$/, "") || "/";
+  if (path === "/health") { allow(req, "GET"); return health(env); }
+  if (path === "/v1/reports") { allow(req, "POST"); return submitReport(req, env); }
+  if (path === "/v1/blocklist") { allow(req, "GET"); return blocklist(req, env); }
+  if (path === "/v1/lookup") { allow(req, "GET"); return lookup(req, env); }
+  if (path === "/v1/telemetry") { allow(req, "POST"); return telemetry(req, env); }
+  const m = path.match(/^\/v1\/installs\/([^/]+)$/);
+  if (m) { allow(req, "DELETE"); return deleteInstall(decodeURIComponent(m[1]), env); }
+  throw new HttpError(404, "Not found.");
+}
+
+export const TELEMETRY_RETENTION_DAYS = 395;
+
+/** Daily retention job: telemetry kept at most 395 days (~13 months); stale rate-limit buckets pruned. */
+export async function runRetention(env: Env, t = now()) {
+  const tel = await env.DB.prepare("DELETE FROM telemetry_events WHERE created_at < ?").bind(t - TELEMETRY_RETENTION_DAYS * 86400).run();
+  const rl = await env.DB.prepare("DELETE FROM rate_limits WHERE bucket < ?").bind(Math.floor(t / 3600) - 1).run();
+  return { telemetry: tel.meta.changes, rate_limits: rl.meta.changes };
+}
+
+export default {
+  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(runRetention(env));
+  },
+  async fetch(req: Request, env: Env): Promise<Response> {
+    try {
+      return await route(req, env);
+    } catch (e) {
+      if (e instanceof HttpError) return json({ error: e.message }, e.status, e.headers);
+      console.error(e);
+      return json({ error: "Internal error." }, 500);
+    }
+  },
+} satisfies ExportedHandler<Env>;

@@ -1,0 +1,237 @@
+import { env } from "cloudflare:workers";
+import { describe, expect, it } from "vitest";
+import worker, { runRetention } from "../src/index";
+import { normalizeAddress, normalizeAny } from "../src/normalize";
+
+const U = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const call = (method: string, path: string, body?: unknown, raw?: string) =>
+  worker.fetch(new Request("https://junk.test" + path, { method, body: raw ?? (body === undefined ? undefined : JSON.stringify(body)) }), env as any);
+const report = (n: number, address: string, kind = "call", extra: object = {}) =>
+  call("POST", "/v1/reports", { install_id: U(n), kind, address, ...extra });
+
+async function blocklist() {
+  return (await (await call("GET", "/v1/blocklist")).json()) as any;
+}
+
+describe("normalization", () => {
+  it("normalizes US numbers", () => {
+    expect(normalizeAddress("call", "843-555-1234")).toBe("+18435551234");
+    expect(normalizeAddress("call", "(843) 555.1234")).toBe("+18435551234");
+    expect(normalizeAddress("text", "1 843 555 1234")).toBe("+18435551234");
+    expect(normalizeAddress("call", "+1 (843) 555-1234")).toBe("+18435551234");
+  });
+  it("keeps 5-6 digit short codes", () => {
+    expect(normalizeAddress("text", "12345")).toBe("12345");
+    expect(normalizeAddress("text", "898-211")).toBe("898211");
+  });
+  it("lowercases emails and requires @ and domain dot", () => {
+    expect(normalizeAddress("email", "  Spam@Example.COM ")).toBe("spam@example.com");
+    for (const bad of ["a@b", "a@@b.com", "nope.com", "@x.com", "a b@x.com", ""]) expect(normalizeAddress("email", bad)).toBeNull();
+  });
+  it("rejects everything else", () => {
+    for (const bad of ["1234", "1234567", "+442071234567", "abc", "843-555-123", "+12345", 5, null]) expect(normalizeAddress("call", bad)).toBeNull();
+    expect(normalizeAddress("call", "spam@example.com")).toBeNull();
+    expect(normalizeAddress("email", "8435551234")).toBeNull();
+    expect(normalizeAddress("fax", "8435551234")).toBeNull();
+    expect(normalizeAny("Spam@X.com")).toBe("spam@x.com");
+  });
+});
+
+describe("POST /v1/reports", () => {
+  it("accepts and normalizes", async () => {
+    const r = await report(1, "843-555-1234", "call", { body: "hi", category: "scam", occurred_at: "2026-01-02T03:04:05Z", app_version: "1.0.0" });
+    expect(r.status).toBe(200);
+    expect(r.headers.get("content-type")).toContain("application/json");
+    const j = (await r.json()) as any;
+    expect(j).toMatchObject({ address: "+18435551234", kind: "call", reports: 1, distinct_reporters: 1 });
+    expect(typeof j.id).toBe("number");
+  });
+  it("400s on bad input", async () => {
+    expect((await call("POST", "/v1/reports", undefined, "{nope")).status).toBe(400);
+    expect((await call("POST", "/v1/reports", [1])).status).toBe(400);
+    expect((await call("POST", "/v1/reports", { install_id: "abc", kind: "call", address: "8435551234" })).status).toBe(400);
+    // UUID v1, not v4
+    expect((await call("POST", "/v1/reports", { install_id: "00000000-0000-1000-8000-000000000001", kind: "call", address: "8435551234" })).status).toBe(400);
+    expect((await report(1, "8435551234", "fax")).status).toBe(400);
+    expect((await report(1, "")).status).toBe(400);
+    expect((await report(1, "12")).status).toBe(400);
+    expect((await report(1, "8435551234", "call", { body: "x".repeat(4001) })).status).toBe(400);
+    expect((await report(1, "8435551234", "call", { body: "x".repeat(4000) })).status).toBe(200);
+    expect((await report(1, "8435551234", "call", { category: "nope" })).status).toBe(400);
+    expect((await report(1, "8435551234", "call", { occurred_at: "yesterday" })).status).toBe(400);
+    const e = (await (await report(1, "")).json()) as any;
+    expect(typeof e.error).toBe("string");
+  });
+  it("dedupes same install+address+kind within 10 minutes", async () => {
+    const a = (await (await report(1, "843-555-1234")).json()) as any;
+    const b = (await (await report(1, "+18435551234")).json()) as any;
+    expect(b.id).toBe(a.id);
+    expect(b.reports).toBe(1);
+    // different kind is not a dupe
+    const c = (await (await report(1, "8435551234", "text")).json()) as any;
+    expect(c.id).not.toBe(a.id);
+    // after the window it counts again
+    await env.DB.prepare("UPDATE reports SET created_at = created_at - 700").run();
+    const d = (await (await report(1, "8435551234")).json()) as any;
+    expect(d.id).not.toBe(a.id);
+    expect(d.reports).toBe(3);
+    expect(d.distinct_reporters).toBe(1);
+  });
+  it("rate limits at 60 per install per hour", async () => {
+    for (let i = 0; i < 60; i++) expect((await report(1, `+1843555${String(1000 + i)}`)).status).toBe(200);
+    const r = await report(1, "+18005550199");
+    expect(r.status).toBe(429);
+    // another install is unaffected
+    expect((await report(2, "+18005550199")).status).toBe(200);
+    // dedupe hits do not consume quota but are still allowed
+    expect((await report(1, "+18435551000")).status).toBe(200);
+  });
+});
+
+describe("blocklist", () => {
+  it("requires threshold distinct installs and ignores repeats from one install", async () => {
+    await report(1, "8435551234");
+    await report(2, "8435551234");
+    await env.DB.prepare("UPDATE reports SET created_at = created_at - 700").run();
+    await report(2, "8435551234");
+    expect((await blocklist()).numbers).toEqual([]);
+    await report(3, "8435551234", "text");
+    const b = await blocklist();
+    expect(b).toMatchObject({ threshold: 3, count: 1, numbers: ["+18435551234"] });
+    expect(typeof b.generated_at).toBe("number");
+    const r = await call("GET", "/v1/blocklist");
+    expect(r.headers.get("cache-control")).toBe("public, max-age=900");
+  });
+  it("is sorted ascending and excludes emails, short codes and protected numbers", async () => {
+    for (const a of ["+18005550000", "+12125550000", "+14045550000"]) for (const n of [1, 2, 3]) await report(n, a);
+    for (const n of [1, 2, 3]) {
+      await report(n, "12345", "text");
+      await report(n, "spam@example.com", "email");
+    }
+    // protected table entry in +1 form
+    for (const n of [1, 2, 3]) await report(n, "+15555550100");
+    await env.DB.prepare("INSERT INTO protected_numbers (number, note) VALUES ('+15555550100', 'test')").run();
+    expect((await blocklist()).numbers).toEqual(["+12125550000", "+14045550000", "+18005550000"]);
+  });
+  it("supports since", async () => {
+    for (const n of [1, 2, 3]) await report(n, "8435551234");
+    expect((await (await call("GET", "/v1/blocklist?since=9999999999")).json() as any).numbers).toEqual([]);
+    expect((await (await call("GET", "/v1/blocklist?since=1")).json() as any).count).toBe(1);
+    expect((await call("GET", "/v1/blocklist?since=abc")).status).toBe(400);
+  });
+  it("seeds protected numbers", async () => {
+    const r = await env.DB.prepare("SELECT number FROM protected_numbers").all<{ number: string }>();
+    expect(r.results.map((x) => x.number)).toEqual(expect.arrayContaining(["911", "988", "411", "311", "211", "511", "611", "711", "811"]));
+  });
+  it("respects BLOCK_THRESHOLD", async () => {
+    for (const n of [1, 2]) await report(n, "8435551234");
+    const r = await worker.fetch(new Request("https://junk.test/v1/blocklist"), { ...env, BLOCK_THRESHOLD: "2" } as any);
+    expect(((await r.json()) as any).numbers).toEqual(["+18435551234"]);
+  });
+});
+
+describe("GET /v1/lookup", () => {
+  it("returns stats, zeros for unknown, and 400 for bad input", async () => {
+    for (const n of [1, 2, 3]) await report(n, "843-555-1234");
+    const j = (await (await call("GET", "/v1/lookup?address=%28843%29%20555-1234")).json()) as any;
+    expect(j).toMatchObject({ address: "+18435551234", reports: 3, distinct_reporters: 3, blocked: true });
+    expect(new Date(j.first_reported_at).toISOString()).toBe(j.first_reported_at);
+    const u = (await (await call("GET", "/v1/lookup?address=8005550000")).json()) as any;
+    expect(u).toMatchObject({ address: "+18005550000", reports: 0, distinct_reporters: 0, blocked: false });
+    expect((await call("GET", "/v1/lookup?address=zz")).status).toBe(400);
+    expect((await call("GET", "/v1/lookup")).status).toBe(400);
+  });
+  it("never reports short codes as blocked", async () => {
+    for (const n of [1, 2, 3, 4]) await report(n, "12345", "text");
+    const j = (await (await call("GET", "/v1/lookup?address=12345")).json()) as any;
+    expect(j).toMatchObject({ reports: 4, distinct_reporters: 4, blocked: false });
+  });
+});
+
+describe("POST /v1/telemetry", () => {
+  const ev = (name: string, props?: unknown) => ({ name, at: "2026-01-01T00:00:00Z", props });
+  const post = (events: unknown[], install_id = U(1)) => call("POST", "/v1/telemetry", { install_id, app_version: "1.0.0", os_version: "26.1", events });
+  it("accepts allowlisted events and silently drops unknown", async () => {
+    const r = await post([ev("app_open"), ev("report_saved", { kind: "call" }), ev("evil_event"), { nope: 1 }]);
+    expect(await r.json()).toEqual({ accepted: 2 });
+    const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM telemetry_events").first<{ n: number }>();
+    expect(n!.n).toBe(2);
+  });
+  it("enforces props limits by dropping the event", async () => {
+    const nine = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`k${i}`, "v"]));
+    const eight = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`k${i}`, "v"]));
+    const r = await post([ev("error", nine), ev("error", { a: "x".repeat(65) }), ev("error", { a: 1 }), ev("error", { a: "x".repeat(64) }), ev("error", eight)]);
+    expect(await r.json()).toEqual({ accepted: 2 });
+  });
+  it("limits to 50 events and validates install_id and JSON", async () => {
+    expect((await post(Array.from({ length: 50 }, () => ev("app_open")))).status).toBe(200);
+    expect((await post(Array.from({ length: 51 }, () => ev("app_open")))).status).toBe(400);
+    expect((await post([ev("app_open")], "bad")).status).toBe(400);
+    expect((await call("POST", "/v1/telemetry", undefined, "x")).status).toBe(400);
+    expect((await call("POST", "/v1/telemetry", { install_id: U(1) })).status).toBe(400);
+  });
+});
+
+describe("DELETE /v1/installs/{id}", () => {
+  it("deletes data and recomputes aggregates", async () => {
+    for (const n of [1, 2, 3]) await report(n, "8435551234");
+    await report(1, "8005550000");
+    await call("POST", "/v1/telemetry", { install_id: U(1), events: [{ name: "app_open" }, { name: "app_open" }] });
+    expect((await blocklist()).numbers).toEqual(["+18435551234"]);
+
+    const r = await call("DELETE", `/v1/installs/${U(1)}`);
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ deleted: { reports: 2, telemetry: 2 } });
+    expect((await blocklist()).numbers).toEqual([]);
+    const j = (await (await call("GET", "/v1/lookup?address=8435551234")).json()) as any;
+    expect(j).toMatchObject({ reports: 2, distinct_reporters: 2, blocked: false });
+    // address with no remaining reports disappears from stats
+    const k = (await (await call("GET", "/v1/lookup?address=8005550000")).json()) as any;
+    expect(k.reports).toBe(0);
+    expect(await call("DELETE", "/v1/installs/not-a-uuid").then((x) => x.status)).toBe(400);
+    expect(await (await call("DELETE", `/v1/installs/${U(9)}`)).json()).toEqual({ deleted: { reports: 0, telemetry: 0 } });
+  });
+});
+
+describe("retention cron", () => {
+  it("deletes telemetry older than 395 days and stale rate-limit rows", async () => {
+    await call("POST", "/v1/telemetry", { install_id: U(1), events: [{ name: "app_open" }, { name: "app_open" }, { name: "error" }] });
+    const t = Math.floor(Date.now() / 1000);
+    await env.DB.prepare("UPDATE telemetry_events SET created_at = ? WHERE id = (SELECT MIN(id) FROM telemetry_events)").bind(t - 396 * 86400).run();
+    await env.DB.prepare("UPDATE telemetry_events SET created_at = ? WHERE id = (SELECT MAX(id) FROM telemetry_events)").bind(t - 394 * 86400).run();
+    await report(1, "8435551234");
+    await env.DB.prepare("INSERT INTO rate_limits (install_id, bucket, count) VALUES (?, ?, 5)").bind(U(2), Math.floor(t / 3600) - 10).run();
+    expect(await runRetention(env, t)).toEqual({ telemetry: 1, rate_limits: 1 });
+    const n = await env.DB.prepare("SELECT (SELECT COUNT(*) FROM telemetry_events) AS t, (SELECT COUNT(*) FROM rate_limits) AS r, (SELECT COUNT(*) FROM reports) AS p").first<any>();
+    expect(n).toEqual({ t: 2, r: 1, p: 1 });
+  });
+  it("is wired as the scheduled handler", async () => {
+    await call("POST", "/v1/telemetry", { install_id: U(1), events: [{ name: "app_open" }] });
+    await env.DB.prepare("UPDATE telemetry_events SET created_at = 1").run();
+    const waits: Promise<unknown>[] = [];
+    await worker.scheduled!({} as any, env as any, { waitUntil: (p: Promise<unknown>) => waits.push(p) } as any);
+    await Promise.all(waits);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM telemetry_events").first<any>()).n).toBe(0);
+  });
+});
+
+describe("routing and health", () => {
+  it("health", async () => {
+    const r = await call("GET", "/health");
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ ok: true, db: true });
+  });
+  it("404 and 405", async () => {
+    expect((await call("GET", "/nope")).status).toBe(404);
+    expect((await call("GET", "/v1/reports")).status).toBe(405);
+    expect((await call("POST", "/v1/blocklist")).status).toBe(405);
+    expect((await call("POST", "/health")).status).toBe(405);
+    expect((await call("GET", `/v1/installs/${U(1)}`)).status).toBe(405);
+    const r = await call("GET", "/nope");
+    expect(((await r.json()) as any).error).toBeTruthy();
+  });
+  it("stores no network identity columns", async () => {
+    const cols = await env.DB.prepare("SELECT group_concat(name) AS c FROM pragma_table_info('reports')").first<{ c: string }>();
+    expect(cols!.c).not.toMatch(/ip|agent|header/i);
+  });
+});

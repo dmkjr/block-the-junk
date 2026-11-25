@@ -2,3 +2,5 @@ build/
 xcuserdata/
 *.xcuserstate
 .DS_Store
+server/node_modules
+.wrangler
