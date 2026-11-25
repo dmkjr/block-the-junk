@@ -104,6 +104,8 @@ targets:
           - ReportBlocker.entitlements
       - path: Shared/BlocklistKit.swift
       - path: Shared/JunkKit.swift
+      - path: Shared/SharedStorage.swift
+      - path: Shared/Destinations.swift
     info:
       path: CallDirectory/Info.plist
       properties:

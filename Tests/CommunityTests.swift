@@ -218,3 +218,29 @@ private func report(kind: String, body: String = "", address: String = "+1843555
         confirmation: "", source: "test"
     )
 }
+
+final class BlocklistStorageTests: XCTestCase {
+    func testNumberListRoundTripsThroughSharedBacking() throws {
+        let backing = MemoryBacking()
+        let when = Date(timeIntervalSince1970: 1_795_000_000)
+        let saved = try BlocklistStore.save(numbers: [18435550199, 911, 18005550000, 18435550199], at: when, backing: backing)
+        XCTAssertEqual(saved.numbers, [18005550000, 18435550199])
+        let loaded = BlocklistStore.load(backing: backing)
+        XCTAssertEqual(loaded.numbers, [18005550000, 18435550199])
+        XCTAssertEqual(loaded.updatedAt, when)
+    }
+
+    func testCommunityCacheRoundTripsAndEmptyIsStale() {
+        let backing = MemoryBacking()
+        XCTAssertTrue(CommunityBlocklistStore.load(backing: backing).isStale())
+        let cache = CommunityBlocklistCache(numbers: [18435551234], fetchedAt: Date(timeIntervalSince1970: 1_795_000_000))
+        CommunityBlocklistStore.save(cache, backing: backing)
+        XCTAssertEqual(CommunityBlocklistStore.load(backing: backing), cache)
+    }
+
+    func testCorruptDataLoadsEmpty() {
+        let backing = MemoryBacking()
+        backing.set(Data([1, 2, 3]), for: BlocklistStore.key)
+        XCTAssertEqual(BlocklistStore.load(backing: backing), .empty)
+    }
+}

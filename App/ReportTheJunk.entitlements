@@ -6,9 +6,5 @@
 	<array>
 		<string>$(AppIdentifierPrefix)net.sitekings.reportthejunk</string>
 	</array>
-	<key>com.apple.security.application-groups</key>
-	<array>
-		<string>group.net.sitekings.reportthejunk</string>
-	</array>
 </dict>
 </plist>

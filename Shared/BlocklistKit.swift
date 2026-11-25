@@ -45,7 +45,7 @@ enum BlocklistBuilder {
     }
 }
 
-/// The community blocklist last fetched from `/v1/blocklist`, kept in the app group.
+/// The community blocklist last fetched from `/v1/blocklist`.
 struct CommunityBlocklistCache: Codable, Equatable {
     var numbers: [Int64]
     var fetchedAt: Date
@@ -58,72 +58,60 @@ struct CommunityBlocklistCache: Codable, Equatable {
     }
 }
 
-enum CommunityBlocklistStore {
-    private static var fileURL: URL? {
-        FileManager.default
-            .containerURL(forSecurityApplicationGroupIdentifier: BlocklistStore.appGroupID)?
-            .appendingPathComponent("community-blocklist.json")
-    }
+/// Number lists live in the shared team Keychain group (the same one SharedStorage uses), so the app,
+/// Shortcuts and the Call Directory extension read them without an App Group.
+/// Encoding: 8-byte little-endian timestamp (seconds since 1970, Double bits) followed by Int64 numbers.
+enum NumberListCodec {
+    /// Upper bound so one Keychain item stays under ~1.6 MB.
+    static let maxNumbers = 200_000
 
-    static func load() -> CommunityBlocklistCache {
-        guard let fileURL,
-              let data = try? Data(contentsOf: fileURL),
-              let cache = try? JSONDecoder.blocklist.decode(CommunityBlocklistCache.self, from: data) else {
-            return .empty
+    static func encode(_ numbers: [Int64], date: Date) -> Data {
+        var data = Data(capacity: 8 * (numbers.count + 1))
+        var stamp = date.timeIntervalSince1970.bitPattern.littleEndian
+        withUnsafeBytes(of: &stamp) { data.append(contentsOf: $0) }
+        for n in numbers.prefix(maxNumbers) {
+            var v = n.littleEndian
+            withUnsafeBytes(of: &v) { data.append(contentsOf: $0) }
         }
-        return cache
+        return data
     }
 
-    static func save(_ cache: CommunityBlocklistCache) {
-        guard let fileURL, let data = try? JSONEncoder.blocklist.encode(cache) else { return }
-        try? data.write(to: fileURL, options: .atomic)
+    static func decode(_ data: Data) -> (numbers: [Int64], date: Date)? {
+        guard data.count >= 8, data.count % 8 == 0 else { return nil }
+        let words: [UInt64] = data.withUnsafeBytes { raw in
+            (0..<(data.count / 8)).map { UInt64(littleEndian: raw.loadUnaligned(fromByteOffset: $0 * 8, as: UInt64.self)) }
+        }
+        let date = Date(timeIntervalSince1970: Double(bitPattern: words[0]))
+        return (words.dropFirst().map { Int64(bitPattern: $0) }, date)
+    }
+}
+
+enum CommunityBlocklistStore {
+    static let key = "community-blocklist.v1"
+
+    static func load(backing: KeyValueBacking = SharedStorage.backing) -> CommunityBlocklistCache {
+        guard let data = backing.data(for: key), let decoded = NumberListCodec.decode(data) else { return .empty }
+        return CommunityBlocklistCache(numbers: decoded.numbers, fetchedAt: decoded.date)
+    }
+
+    static func save(_ cache: CommunityBlocklistCache, backing: KeyValueBacking = SharedStorage.backing) {
+        backing.set(NumberListCodec.encode(BlocklistBuilder.merge(cache.numbers), date: cache.fetchedAt), for: key)
     }
 }
 
 enum BlocklistStore {
-    static let appGroupID = "group.net.sitekings.reportthejunk"
+    static let key = "call-blocklist.v1"
 
-    private static var fileURL: URL? {
-        FileManager.default
-            .containerURL(forSecurityApplicationGroupIdentifier: appGroupID)?
-            .appendingPathComponent("call-blocklist.json")
+    static func load(backing: KeyValueBacking = SharedStorage.backing) -> BlocklistSnapshot {
+        guard let data = backing.data(for: key), let decoded = NumberListCodec.decode(data) else { return .empty }
+        return BlocklistSnapshot(numbers: decoded.numbers, updatedAt: decoded.date)
     }
 
-    static func load() -> BlocklistSnapshot {
-        guard let fileURL,
-              let data = try? Data(contentsOf: fileURL),
-              let snapshot = try? JSONDecoder.blocklist.decode(BlocklistSnapshot.self, from: data) else {
-            return .empty
-        }
-        return snapshot
-    }
-
-    static func save(numbers: [Int64], at date: Date = Date()) throws -> BlocklistSnapshot {
-        guard let fileURL else {
-            throw CocoaError(.fileNoSuchFile, userInfo: [
-                NSLocalizedDescriptionKey: "The shared call-protection container is unavailable."
-            ])
-        }
-        let snapshot = BlocklistSnapshot(numbers: BlocklistBuilder.merge(numbers), updatedAt: date)
-        let data = try JSONEncoder.blocklist.encode(snapshot)
-        try data.write(to: fileURL, options: .atomic)
-        return snapshot
+    @discardableResult
+    static func save(numbers: [Int64], at date: Date = Date(), backing: KeyValueBacking = SharedStorage.backing) throws -> BlocklistSnapshot {
+        let merged = Array(BlocklistBuilder.merge(numbers).prefix(NumberListCodec.maxNumbers))
+        backing.set(NumberListCodec.encode(merged, date: date), for: key)
+        return BlocklistSnapshot(numbers: merged, updatedAt: date)
     }
 }
 
-private extension JSONDecoder {
-    static let blocklist: JSONDecoder = {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return decoder
-    }()
-}
-
-private extension JSONEncoder {
-    static let blocklist: JSONEncoder = {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return encoder
-    }()
-}
