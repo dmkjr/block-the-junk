@@ -2,6 +2,8 @@
 
 ## Changelog
 
+- Added a first-run setup assistant that guides new users through identity, contact information, FCC mailing address, optional account setup, and a final readiness review.
+- Saves setup progress on-device and makes the assistant available again from the You screen.
 - Rebuilt the Reports, Report, How it works, detail, and profile screens with a cohesive consumer-shield visual system.
 - Added native illustrations, evidence statistics, report status cards, and a three-step explanation of capture, review, and FCC filing.
 - Added keyboard Previous, Next, and Done controls to report and profile forms.
@@ -11,6 +13,9 @@
 
 ## What to Test
 
+- On a fresh install, complete the setup assistant and confirm the review shows contact details, filing address, and the correct on-device or signed-in filing status.
+- Choose Set up later, then reopen the assistant from You and confirm saved information is restored.
+- Create an account or sign in from the assistant and confirm the final review shows sync and in-app filing are ready.
 - Open Report, tap the sender field, and use Previous, Next, and Done to move between every field.
 - Confirm Save to evidence log stays visible and tappable while the keyboard is open.
 - Paste a phone number, text, or email and confirm the sender and type are detected correctly.

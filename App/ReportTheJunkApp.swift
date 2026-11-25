@@ -118,7 +118,10 @@ private enum AppTab: Hashable {
 }
 
 struct RootView: View {
+    @EnvironmentObject private var model: AppModel
+    @AppStorage("setupWizardCompleted.v1") private var setupWizardCompleted = false
     @State private var selection: AppTab = .log
+    @State private var showSetupWizard = false
 
     var body: some View {
         TabView(selection: $selection) {
@@ -136,6 +139,28 @@ struct RootView: View {
                 .tabItem { Label("You", systemImage: "person.crop.circle") }
         }
         .tint(JunkTheme.mint)
+        .fullScreenCover(isPresented: $showSetupWizard) {
+            SetupWizard(
+                onComplete: {
+                    setupWizardCompleted = true
+                    showSetupWizard = false
+                },
+                onSkip: {
+                    setupWizardCompleted = true
+                    showSetupWizard = false
+                }
+            )
+            .environmentObject(model)
+        }
+        .onAppear {
+            let arguments = ProcessInfo.processInfo.arguments
+            guard !arguments.contains("--skip-onboarding") else { return }
+            let profileIsBlank = [model.vault.profile.first, model.vault.profile.last, model.vault.profile.email, model.vault.profile.phone]
+                .allSatisfy { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            if arguments.contains("--force-onboarding") || (!setupWizardCompleted && profileIsBlank && model.vault.reports.isEmpty) {
+                showSetupWizard = true
+            }
+        }
     }
 }
 
@@ -769,6 +794,7 @@ struct SettingsView: View {
     @EnvironmentObject private var model: AppModel
     @State private var profile = Profile()
     @State private var password = ""
+    @State private var showSetupWizard = false
     @FocusState private var focusedField: Field?
 
     var body: some View {
@@ -799,6 +825,15 @@ struct SettingsView: View {
             .toolbar { settingsKeyboardToolbar }
             .onAppear { profile = model.vault.profile }
             .onDisappear { model.saveProfile(profile) }
+            .fullScreenCover(isPresented: $showSetupWizard, onDismiss: {
+                profile = model.vault.profile
+            }) {
+                SetupWizard(
+                    onComplete: { showSetupWizard = false },
+                    onSkip: { showSetupWizard = false }
+                )
+                .environmentObject(model)
+            }
         }
     }
 
@@ -828,6 +863,13 @@ struct SettingsView: View {
                 }
                 Text("Your details are used to prepare a complaint. They remain on this iPhone until you sign in and choose to file.")
                     .font(.subheadline).foregroundStyle(JunkTheme.secondaryText)
+                Button("Open setup assistant", systemImage: "wand.and.stars") {
+                    model.saveProfile(profile)
+                    showSetupWizard = true
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(JunkTheme.mint)
+                .accessibilityIdentifier("profile.openSetupWizard")
             }
         }
     }

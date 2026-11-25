@@ -3,6 +3,7 @@ import XCTest
 final class KeyboardNavigationUITests: XCTestCase {
     func testReportFormCanBeCompletedAndSavedWithKeyboardOpen() {
         let app = XCUIApplication()
+        app.launchArguments = ["--skip-onboarding"]
         app.launch()
 
         app.tabBars.buttons["Report"].tap()
