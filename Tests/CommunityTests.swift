@@ -90,7 +90,7 @@ final class DestinationTests: XCTestCase {
 
         XCTAssertEqual(draft.fields["request[anonymous_requester_email]"], profile.email)
         XCTAssertEqual(draft.fields["request[custom_fields][22625614]"], "843-555-0142")
-        XCTAssertEqual(draft.fields["request[custom_fields][22664804]"], "470-555-0145")
+        XCTAssertEqual(draft.callerID, "470-555-0145")
         XCTAssertEqual(draft.choices["22540114"], "South Carolina")
         XCTAssertEqual(draft.choices["22636844"], "No")
         XCTAssertNil(draft.choices["22625624"])
@@ -98,6 +98,16 @@ final class DestinationTests: XCTestCase {
         XCTAssertEqual(Destination.fcc.action(for: evidence), .fccForm)
         XCTAssertTrue(FCCDraft.trusts(FCCDraft.url))
         XCTAssertFalse(FCCDraft.trusts(URL(string: "https://consumercomplaints.fcc.gov.example.com")))
+    }
+
+    func testFCCDraftPutsInternationalCallerIDInAdditionalInformation() {
+        var evidence = report(kind: "call", body: "")
+        evidence.address = "+3584012345"
+        evidence.note = "Voicemail left"
+        let draft = FCCDraft(profile: Profile(), report: evidence, description: "Unwanted call")
+
+        XCTAssertEqual(draft.callerID, "")
+        XCTAssertEqual(draft.additionalInformation, "Voicemail left\nCaller ID: +3584012345")
     }
 
     func testApplicabilityPerKind() {

@@ -22,8 +22,23 @@ struct FCCDraft {
             "request[custom_fields][22540124]": profile.zip,
             "request[custom_fields][22625614]": phone,
             "request[custom_fields][22615094]": phone,
-            "request[custom_fields][22664804]": Self.formattedPhone(report.address),
         ].mapValues { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+    }
+
+    var callerID: String {
+        let address = report.address
+        guard !address.hasPrefix("+") || (address.hasPrefix("+1") && address.count == 12) else { return "" }
+        return Self.formattedPhone(address)
+    }
+
+    var additionalInformation: String {
+        var lines = [report.note.trimmingCharacters(in: .whitespacesAndNewlines)]
+        if callerID.isEmpty, report.address.hasPrefix("+"),
+           (8...15).contains(report.address.dropFirst().count),
+           report.address.dropFirst().allSatisfy({ $0.isASCII && $0.isNumber }) {
+            lines.append("Caller ID: \(report.address)")
+        }
+        return lines.filter { !$0.isEmpty }.joined(separator: "\n")
     }
 
     var choices: [String: String] {
@@ -120,13 +135,18 @@ enum AgencyFilingKind: String, Identifiable {
     }
 
     func prefillArguments(_ draft: FCCDraft) -> [String: Any] {
-        if self == .fcc { return ["fields": draft.fields, "choices": draft.choices] }
+        if self == .fcc {
+            return [
+                "fields": draft.fields, "choices": draft.choices, "callerID": draft.callerID,
+                "additional": draft.additionalInformation, "isText": draft.report.kind.lowercased() == "text",
+            ]
+        }
         let p = draft.profile
         let report = draft.report
         let state = p.state.trimmingCharacters(in: .whitespacesAndNewlines)
         let stateCode = FCCDraft.states.first(where: { $0.value.caseInsensitiveCompare(state) == .orderedSame })?.key ?? state.uppercased()
         let phone = draft.fields["request[custom_fields][22625614]"] ?? ""
-        let caller = draft.fields["request[custom_fields][22664804]"] ?? ""
+        let caller = draft.callerID
         // The log timestamp is when a user saved the evidence, which may differ from the call time.
         let note = [
             "Caller ID: \(report.headline)",
@@ -159,6 +179,7 @@ struct FCCFilingView: View {
     let draft: FCCDraft
     let fallbackPacket: String
     let attempted: () -> Void
+    let rejected: () -> Void
     let reportedFiled: () -> Void
     let submitted: () -> Void
     @State private var state = FCCFormState.loading
@@ -173,7 +194,7 @@ struct FCCFilingView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(state.message(for: kind))
                         .accessibilityIdentifier("fcc.filingStatus")
-                    if kind == .fcc && (state == .review || state == .manual) {
+                    if kind == .fcc && [.review, .manual, .needsAnswers, .awaitingReceipt, .unconfirmed].contains(state) {
                         Button("Next required field") { requiredFieldRequest += 1 }
                             .accessibilityIdentifier("fcc.nextRequiredField")
                     }
@@ -192,7 +213,7 @@ struct FCCFilingView: View {
                     FCCWebForm(kind: kind, draft: draft, requiredFieldRequest: requiredFieldRequest, attempted: {
                         attempted()
                         state = .awaitingReceipt
-                    }) { value in
+                    }, rejected: rejected) { value in
                         state = value
                         if value == .submitted { submitted() }
                     }
@@ -240,7 +261,7 @@ struct FCCFilingView: View {
 }
 
 private enum FCCFormState: Equatable {
-    case loading, review, manual, unavailable, awaitingReceipt, unconfirmed, submitted
+    case loading, review, manual, unavailable, needsAnswers, awaitingReceipt, unconfirmed, submitted
 
     func message(for kind: AgencyFilingKind) -> String {
         let agency = kind.destination.shortTitle
@@ -248,12 +269,13 @@ private enum FCCFormState: Equatable {
         case .loading: "Preparing the official \(agency) form…"
         case .review:
             switch kind {
-            case .fcc: "Review your details and confirm you’re filing for yourself. Complete any required answers, then check the FCC declaration and tap Submit."
+            case .fcc: "We fill in details from You and this report as questions appear. Tap Next required field to work through the remaining questions."
             case .ftcUnwantedCall: "Review the prefilled number. Enter when the call happened and answer the remaining questions before submitting."
             case .ftcFraud: "Review the prefilled details and answer any remaining questions before submitting."
             }
         case .manual: "Some fields may need your input. You can copy your complaint and paste it into the form below."
         case .unavailable: "The \(agency) form couldn’t load. Retry here when you’re connected."
+        case .needsAnswers: "The FCC form needs corrections. Use Next required field to review them before submitting again."
         case .awaitingReceipt: "Waiting for \(agency) confirmation. Review any errors the form shows."
         case .unconfirmed: "No confirmation came back. Check your confirmation before trying again."
         case .submitted: "\(agency) confirmed that your report was submitted."
@@ -266,9 +288,10 @@ private struct FCCWebForm: UIViewRepresentable {
     let draft: FCCDraft
     let requiredFieldRequest: Int
     let attempted: () -> Void
+    let rejected: () -> Void
     let update: (FCCFormState) -> Void
 
-    func makeCoordinator() -> Coordinator { Coordinator(kind: kind, draft: draft, attempted: attempted, update: update) }
+    func makeCoordinator() -> Coordinator { Coordinator(kind: kind, draft: draft, attempted: attempted, rejected: rejected, update: update) }
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
@@ -299,16 +322,21 @@ private struct FCCWebForm: UIViewRepresentable {
         let kind: AgencyFilingKind
         let draft: FCCDraft
         let attempted: () -> Void
+        let rejected: () -> Void
         let update: (FCCFormState) -> Void
         private var attemptedPrefill = false
         private var submitAttempted = false
         private var confirmed = false
+        private var needsAnswers = false
+        private var documentNumber = 0
         private var lastRequiredFieldRequest = 0
 
-        init(kind: AgencyFilingKind, draft: FCCDraft, attempted: @escaping () -> Void, update: @escaping (FCCFormState) -> Void) {
+        init(kind: AgencyFilingKind, draft: FCCDraft, attempted: @escaping () -> Void,
+             rejected: @escaping () -> Void, update: @escaping (FCCFormState) -> Void) {
             self.kind = kind
             self.draft = draft
             self.attempted = attempted
+            self.rejected = rejected
             self.update = update
         }
 
@@ -326,15 +354,21 @@ private struct FCCWebForm: UIViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-            guard kind.trusts(webView.url), !confirmed, !submitAttempted,
-                  kind != .fcc || !attemptedPrefill else { return }
+            guard kind.trusts(webView.url), !confirmed, kind == .fcc || !submitAttempted else { return }
             attemptedPrefill = true
+            documentNumber += 1
+            let currentDocument = documentNumber
             Task {
                 let prepared = try? await webView.callAsyncJavaScript(
                     kind == .fcc ? Self.prefillScript : Self.ftcPrefillScript, arguments: kind.prefillArguments(draft),
                     contentWorld: .page
                 ) as? Bool
-                if !confirmed && !submitAttempted { update(prepared == true ? .review : .manual) }
+                guard documentNumber == currentDocument, !confirmed, !submitAttempted else { return }
+                if needsAnswers {
+                    _ = try? await webView.evaluateJavaScript(Self.revealRequiredFieldScript)
+                } else {
+                    update(prepared == true ? .review : .manual)
+                }
             }
         }
 
@@ -342,6 +376,12 @@ private struct FCCWebForm: UIViewRepresentable {
                      decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
             if response.isForMainFrame, let http = response.response as? HTTPURLResponse,
                http.statusCode >= 400 {
+                if kind == .fcc, submitAttempted, kind.trusts(http.url),
+                   [400, 422].contains(http.statusCode),
+                   ["/hc/en-us/requests", "/hc/en-us/requests/new"].contains(http.url?.path ?? "") {
+                    decisionHandler(.allow)
+                    return
+                }
                 showLoadFailure()
                 decisionHandler(.cancel)
                 return
@@ -357,6 +397,12 @@ private struct FCCWebForm: UIViewRepresentable {
                   let event = message.body as? String, !confirmed else { return }
             if event == "attempt" {
                 recordAttempt()
+            } else if event == "validation", kind == .fcc, submitAttempted {
+                submitAttempted = false
+                needsAnswers = true
+                rejected()
+                update(.needsAnswers)
+                message.webView?.evaluateJavaScript(Self.revealRequiredFieldScript, completionHandler: nil)
             } else if event == "receipt", submitAttempted || attemptedPrefill {
                 confirmed = true
                 update(.submitted)
@@ -365,6 +411,7 @@ private struct FCCWebForm: UIViewRepresentable {
 
         private func recordAttempt() {
             guard !submitAttempted, !confirmed else { return }
+            needsAnswers = false
             submitAttempted = true
             attempted()
         }
@@ -381,6 +428,12 @@ private struct FCCWebForm: UIViewRepresentable {
           const form = document.querySelector('form#new_request, form#new-request-form, #new-request-form form');
           if (!form) return;
           const visible = e => !!e?.getClientRects().length && getComputedStyle(e).visibility === 'visible';
+          const highlight = target => {
+            target.animate([{outline: '3px solid #126e5b', outlineOffset: '3px'}],
+              {duration: 5000, fill: 'none'});
+            target.scrollIntoView({block: 'center'});
+          };
+          let firstEmpty;
           const role = form.querySelector('#request_custom_fields_22636844');
           const attest = form.querySelector('input[type="checkbox"][name="request[custom_fields][22625624]"]');
           for (const field of form.elements) {
@@ -388,8 +441,11 @@ private struct FCCWebForm: UIViewRepresentable {
             const wrapper = field.closest('.form-field, .form-group');
             const required = field === role || field === attest || field.required ||
               field.getAttribute('aria-required') === 'true' || wrapper?.matches('.required') ||
-              wrapper?.querySelector('[aria-required="true"]');
-            if (!required) continue;
+              wrapper?.querySelector('[aria-required="true"], .required-indicator, label abbr[title="required"]') ||
+              wrapper?.querySelector('label')?.textContent.trim().endsWith('*');
+            const invalid = field.matches('[aria-invalid="true"], :user-invalid') ||
+              [...(wrapper?.querySelectorAll('.notification-error, .error_message, .field-error, [aria-invalid="true"]') ?? [])].some(visible);
+            if (!required && !invalid) continue;
             const widget = wrapper?.querySelector('a.nesty-input, [role="combobox"]');
             const editor = field.name === 'request[description]' ? wrapper?.querySelector('[contenteditable="true"]') : null;
             const target = [widget, editor, field].find(visible);
@@ -398,13 +454,11 @@ private struct FCCWebForm: UIViewRepresentable {
             const empty = field.type === 'checkbox' ? !field.checked :
               field.type === 'radio' ? !Array.from(form.elements).some(e => e.name === field.name && e.checked) :
               !((target === editor ? editor.textContent : field.value) || '').trim() || field.value === '-';
-            if (!empty) continue;
-            target.scrollIntoView({block: 'center'});
-            target.focus({preventScroll: true});
-            return;
+            if (invalid && (empty || !field.validity.valid)) { highlight(target); return; }
+            if (empty && !firstEmpty) firstEmpty = target;
           }
           const submit = [...form.querySelectorAll('[type="submit"]')].find(visible);
-          submit?.scrollIntoView({block: 'center'});
+          if (firstEmpty || submit) highlight(firstEmpty || submit);
         })()
         """#
 
@@ -428,21 +482,38 @@ private struct FCCWebForm: UIViewRepresentable {
           const post = event => window.webkit.messageHandlers.fccReceipt.postMessage(event);
           const visible = element => !!element?.getClientRects().length
               && getComputedStyle(element).visibility === 'visible';
+          const watchValidation = \(kind == .fcc);
+          const formSelector = 'form#new_request, form#new-request-form, #new-request-form form';
+          const validation = () => [...(document.querySelector(formSelector)
+            ?.querySelectorAll('.notification-error, .error_message, .field-error, [aria-invalid="true"]') ?? [])]
+            .filter(visible).map(e => e.id + ':' + e.textContent.trim()).join('|');
+          let lastValidation = '';
           document.addEventListener('click', event => {
             if (!event.isTrusted) return;
             const button = event.target.closest('\(kind.submitSelector)');
             if (visible(button) && !button.disabled &&
-                /^submit(?: report| complaint)?$/i.test((button.value || button.textContent).trim())) post('attempt');
+                /^submit(?: report| complaint)?$/i.test((button.value || button.textContent).trim())) {
+              if (watchValidation) lastValidation = validation();
+              post('attempt');
+            }
           }, true);
           document.addEventListener('submit', event => {
-            if (event.isTrusted && event.target.matches('#new_request, #new-request-form')) post('attempt');
+            if (event.isTrusted && event.target.matches(formSelector)) post('attempt');
+          }, true);
+          document.addEventListener('invalid', event => {
+            if (watchValidation && event.isTrusted && event.target.closest(formSelector)) post('validation');
           }, true);
           const hasReceipt = () => { \(kind.receiptScript) };
           const observer = new MutationObserver(checkReceipt);
           function checkReceipt() {
-            if (!hasReceipt()) return;
-            observer.disconnect();
-            post('receipt');
+            if (hasReceipt()) {
+              observer.disconnect();
+              post('receipt');
+            } else if (watchValidation) {
+              const currentValidation = validation();
+              if (currentValidation && currentValidation !== lastValidation) post('validation');
+              lastValidation = currentValidation;
+            }
           }
           observer.observe(document.body, {childList: true, subtree: true, characterData: true, attributes: true});
           checkReceipt();
@@ -495,71 +566,132 @@ private struct FCCWebForm: UIViewRepresentable {
         """#
 
         private static let prefillScript = #"""
-        const allowedPage = () => location.origin === 'https://consumercomplaints.fcc.gov'
-          && location.pathname === '/hc/en-us/requests/new'
-          && new URLSearchParams(location.search).get('ticket_form_id') === '39744';
+        const allowedPage = () => location.origin === 'https://consumercomplaints.fcc.gov' &&
+          ['/hc/en-us/requests/new', '/hc/en-us/requests'].includes(location.pathname);
         if (!allowedPage()) return false;
-
-        const pause = () => new Promise(resolve => setTimeout(resolve, 120));
-        for (let i = 0; i < 16 && !document.querySelector('#new_request'); i++) await pause();
-        const form = document.querySelector('#new_request');
-        if (!allowedPage() || !form || new URL(form.action).origin !== location.origin) return false;
-
-        const visible = element => !!element?.getClientRects().length;
-        const normalize = text => (text || '').replace(/\s+/g, ' ').trim().toLowerCase();
-        function setValue(element, value) {
-          if (!element || !value || (element.value && element.value !== '-')) return false;
-          element.value = value;
-          for (const name of ['input', 'change']) element.dispatchEvent(new Event(name, {bubbles: true}));
-          return element.value === value;
+        const formSelector = 'form#new_request, form#new-request-form, #new-request-form form';
+        const choiceIDs = ['22619354', '360000167206', '22540114', '22636844'];
+        function requestForm() {
+          const ticketID = new URLSearchParams(location.search).get('ticket_form_id');
+          if (!allowedPage() || (ticketID && ticketID !== '39744')) return null;
+          const form = document.querySelector(formSelector);
+          if (!form || new URL(form.action).origin !== location.origin) return null;
+          if (ticketID === '39744') return form;
+          return form.querySelector('#request_custom_fields_360000167206') ? form : null;
         }
+        const pause = () => new Promise(resolve => setTimeout(resolve, 120));
+        for (let i = 0; i < 16 && !requestForm(); i++) await pause();
+        if (!requestForm()) return false;
+        if (window.__rtjFCCForm) return true;
+        window.__rtjFCCForm = true;
 
-        async function selectChoice(id, label) {
-          const input = form.querySelector('#request_custom_fields_' + id);
-          if (!input || !label || !allowedPage()) return false;
-          if (input.tagName === 'SELECT') {
-            const option = [...input.options].find(item => normalize(item.textContent) === normalize(label));
-            if (!option || !visible(input)) return false;
-            if (!input.value || input.value === '-') setValue(input, option.value);
-            return input.value === option.value;
+        const touched = new Set();
+        const triedWidgets = new WeakSet();
+        const visible = element => !!element?.getClientRects().length &&
+          getComputedStyle(element).visibility === 'visible';
+        const normalize = text => (text || '').replace(/\s+/g, ' ').trim().toLowerCase();
+        const blank = field => !field.value?.trim() || field.value === '-';
+        function setValue(field, value, surface = field) {
+          if (!field || !value || !visible(surface) || field.disabled || field.readOnly ||
+              !blank(field) || touched.has(field.name)) return;
+          field.value = field.maxLength > 0 ? value.slice(0, field.maxLength) : value;
+          for (const name of ['input', 'change']) field.dispatchEvent(new Event(name, {bubbles: true}));
+        }
+        function findField(form, labelStart) {
+          const label = [...form.querySelectorAll('label')].find(label =>
+            visible(label) && normalize(label.textContent).startsWith(labelStart));
+          return label?.control || (label?.htmlFor ? document.getElementById(label.htmlFor) : null);
+        }
+        async function selectChoice(form, field, label) {
+          if (!label || !field || !blank(field) || field.disabled || touched.has(field.name)) return;
+          if (field.tagName === 'SELECT') {
+            const option = [...field.options].find(item => !item.disabled && normalize(item.textContent) === normalize(label));
+            if (option) setValue(field, option.value);
+            return;
           }
-          const wrapper = input.closest('.form-field');
-          const trigger = wrapper?.querySelector('a.nesty-input, [role="combobox"]');
-          if (!visible(trigger)) return false;
-          if (input.value && input.value !== '-') return normalize(trigger.textContent) === normalize(label);
+          const trigger = field.closest('.form-field, .form-group')?.querySelector('a.nesty-input, [role="combobox"]');
+          if (!visible(trigger) || triedWidgets.has(trigger) ||
+              [...document.querySelectorAll('.nesty-panel, [role="listbox"]')].some(visible)) return;
+          triedWidgets.add(trigger);
           trigger.click();
           await pause();
+          if (requestForm() !== form || !trigger.isConnected || !blank(field) || touched.has(field.name)) return;
           const options = [...document.querySelectorAll('.nesty-panel li, [role="listbox"] [role="option"]')];
           const option = options.find(item => visible(item) && normalize(item.textContent) === normalize(label));
-          if (!option || !allowedPage()) {
-            document.body.click();
-            return false;
-          }
-          option.click();
-          await pause();
-          return !!input.value && normalize(trigger.textContent) === normalize(label);
+          if (option) option.click();
+          else if (visible(trigger)) trigger.click();
         }
 
-        let selected = true;
-        for (const id of ['22619354', '360000167206', '22540114', '22636844']) {
-          const choice = await selectChoice(id, choices[id]);
-          selected = selected && choice;
+        for (const name of ['input', 'change']) {
+          document.addEventListener(name, event => {
+            if (!event.isTrusted || !event.target.closest(formSelector)) return;
+            const field = event.target.closest('[contenteditable]') ? 'request[description]' : event.target.name;
+            if (field) touched.add(field);
+            scheduleFill();
+          }, true);
         }
-        if (!allowedPage()) return false;
-        for (const [name, value] of Object.entries(fields)) {
-          const field = form.elements.namedItem(name);
-          if (name === 'request[description]') {
-            const editor = form.querySelector('[contenteditable="true"]');
-            if (visible(editor) && !editor.textContent.trim()) {
-              editor.textContent = value;
-              editor.dispatchEvent(new Event('input', {bubbles: true}));
+        // Zendesk’s dropdowns update hidden inputs via synthetic events. Track the user's widget clicks.
+        document.addEventListener('click', event => {
+          if (!event.isTrusted) return;
+          const trigger = event.target.closest('a.nesty-input, [role="combobox"]');
+          if (!trigger?.closest(formSelector)) return;
+          const field = trigger.closest('.form-field, .form-group')?.querySelector('input[type="hidden"]');
+          if (field?.name) touched.add(field.name);
+        }, true);
+
+        let timer;
+        let filling = false;
+        let fillAgain = false;
+        function scheduleFill() {
+          if (filling) { fillAgain = true; return; }
+          clearTimeout(timer);
+          timer = setTimeout(fill, 80);
+        }
+        async function fill() {
+          const form = requestForm();
+          if (!form) return;
+          filling = true;
+          try {
+            for (const id of choiceIDs) {
+              if (requestForm() !== form) return;
+              await selectChoice(form, form.querySelector('#request_custom_fields_' + id), choices[id]);
+            }
+            if (requestForm() !== form) return;
+            if (isText) {
+              await selectChoice(form, findField(form, 'type of call or message'), 'Text Message');
+            }
+            if (requestForm() !== form) return;
+            const hasCallerID = findField(form, 'did you receive caller id information');
+            if (callerID) await selectChoice(form, hasCallerID, 'Yes');
+            if (requestForm() !== form) return;
+            setValue(findField(form, 'caller id number'), callerID);
+            setValue(findField(form, 'additional information'), additional);
+            for (const [name, value] of Object.entries(fields)) {
+              const field = form.elements.namedItem(name);
+              if (name !== 'request[description]') {
+                setValue(field, value);
+                continue;
+              }
+              const editor = form.querySelector('[contenteditable="true"]');
+              if (value && visible(editor) && !editor.textContent.trim() && !touched.has(name)) {
+                editor.textContent = value;
+                editor.dispatchEvent(new Event('input', {bubbles: true}));
+              }
+              setValue(field, value, visible(editor) ? editor : field);
+            }
+          } finally {
+            filling = false;
+            if (fillAgain) {
+              fillAgain = false;
+              scheduleFill();
             }
           }
-          setValue(field, value);
         }
-        return selected
-          && form.elements.namedItem('request[description]')?.value === fields['request[description]']
-          && Object.entries(fields).every(([name, value]) => !value || form.elements.namedItem(name)?.value === value);
+        new MutationObserver(scheduleFill).observe(document.body, {
+          childList: true, subtree: true, attributes: true, characterData: true
+        });
+        await fill();
+        return true;
         """#
     }
 }

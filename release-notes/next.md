@@ -2,6 +2,8 @@
 
 ## Changelog
 
+- The FCC form fills known details as new questions appear, including the caller ID number. Next required field highlights unanswered questions, and FCC validation errors prompt corrections in the app.
+
 - FCC complaints prepared from You prefill the personal filing option and provide a shortcut to the next required field. The user makes the FCC declaration on the official form.
 
 - FCC and FTC Submit actions now show Awaiting receipt until the agency confirms. Existing filings can be recorded separately under Already filed.
@@ -33,6 +35,8 @@
 - Added an App Store privacy manifest and removed the insecure-network exception.
 
 ## What to Test
+
+- Open FCC from a call with a known number. Confirm Caller ID Number fills when that field appears, the advertiser’s phone stays blank, and Next required field guides you to permission, business name, and the declaration as applicable. Check that editing a filled number preserves your change.
 
 - Verify Filing on Behalf of Someone is set to No and remains editable. Tap Next required field to reach the first blank answer or the declaration. Verify the declaration stays unchecked until the user checks it.
 

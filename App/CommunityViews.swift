@@ -114,6 +114,7 @@ struct SendMorePlacesCard: View {
                                 description: packet(for: kind.destination, includeFooter: false)),
                 fallbackPacket: packet(for: kind.destination),
                 attempted: { model.recordAgencyAttempt(kind.destination, on: report) },
+                rejected: { model.clearRejectedAgencyAttempt(kind.destination, on: report) },
                 reportedFiled: { model.recordAgencyConfirmationFromUser(kind.destination, on: report) },
                 submitted: { model.markSent(kind.destination, on: report) }
             )

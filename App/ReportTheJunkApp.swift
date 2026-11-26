@@ -108,6 +108,11 @@ final class AppModel: ObservableObject {
         reload()
     }
 
+    func clearRejectedAgencyAttempt(_ destination: Destination, on report: JunkReport) {
+        JunkStore.modify(id: report.id) { $0.destinationsAwaitingReceipt.removeAll { $0 == destination.rawValue } }
+        reload()
+    }
+
     func recordAgencyConfirmationFromUser(_ destination: Destination, on report: JunkReport) {
         JunkStore.modify(id: report.id) { current in
             let key = destination.rawValue
