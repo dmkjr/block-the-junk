@@ -1,6 +1,29 @@
 import XCTest
 
 final class FirstRunWizardUITests: XCTestCase {
+    func testDeleteEntryRequiresConfirmationAndRemovesItFromLog() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo-data", "--skip-onboarding"]
+        app.launch()
+
+        let rows = app.buttons.matching(identifier: "report.row")
+        let firstRow = rows.firstMatch
+        XCTAssertTrue(firstRow.waitForExistence(timeout: 4))
+        let originalCount = rows.count
+        firstRow.tap()
+
+        let delete = app.buttons["detail.delete"]
+        app.scrollTo(delete)
+        XCTAssertTrue(delete.isHittable)
+        delete.tap()
+        app.alerts.buttons["Cancel"].tap()
+        XCTAssertTrue(delete.exists)
+        delete.tap()
+        app.alerts.buttons["Delete entry"].tap()
+        XCTAssertTrue(firstRow.waitForExistence(timeout: 4))
+        XCTAssertEqual(rows.count, originalCount - 1)
+    }
+
     override func setUp() {
         continueAfterFailure = false
     }

@@ -78,6 +78,15 @@ final class AppModel: ObservableObject {
         reload()
     }
 
+    func deleteFromLog(_ report: JunkReport) {
+        JunkStore.delete(id: report.id)
+        reload()
+        Task {
+            await CommunitySubmitter.shared.discardPendingReport(report.id)
+            if report.kind == "call" { await refreshCallProtection(force: false) }
+        }
+    }
+
     func markDone(_ destination: Destination, on report: JunkReport) {
         JunkStore.modify(id: report.id) { current in
             if !current.destinationsDone.contains(destination.rawValue) {
@@ -649,10 +658,12 @@ private struct AddHero: View {
 
 struct ReportDetail: View {
     @EnvironmentObject private var model: AppModel
+    @Environment(\.dismiss) private var dismiss
     let report: JunkReport
     @State private var note = ""
     @State private var copied = false
     @State private var lookup: CommunityClient.Lookup?
+    @State private var confirmDeletion = false
     @FocusState private var noteFocused: Bool
 
     var body: some View {
@@ -666,6 +677,12 @@ struct ReportDetail: View {
                     SendMorePlacesCard(report: current)
                     contextCard(current)
                     actionCard(current)
+                    Button("Delete from log", systemImage: "trash", role: .destructive) {
+                        noteFocused = false
+                        confirmDeletion = true
+                    }
+                    .tint(JunkTheme.coral)
+                    .accessibilityIdentifier("detail.delete")
                     SiteKingsMark()
                 }
                 .padding(18)
@@ -676,10 +693,30 @@ struct ReportDetail: View {
         .navigationBarTitleDisplayMode(.inline)
         .junkNavigationStyle()
         .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    Button("Delete from log", systemImage: "trash", role: .destructive) {
+                        noteFocused = false
+                        confirmDeletion = true
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .accessibilityLabel("Entry actions")
+                }
+            }
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
                 Button("Done") { noteFocused = false }.fontWeight(.semibold)
             }
+        }
+        .alert("Delete this entry?", isPresented: $confirmDeletion) {
+            Button("Cancel", role: .cancel) {}
+            Button("Delete entry", role: .destructive) {
+                model.deleteFromLog(current)
+                dismiss()
+            }
+        } message: {
+            Text("This permanently removes the entry from this iPhone. Reports already shared with the community or filed elsewhere stay there.")
         }
         .onAppear { note = current.note }
         .task(id: current.address) {
@@ -809,7 +846,7 @@ struct GuideView: View {
         JunkCard {
             VStack(alignment: .leading, spacing: 18) {
                 Eyebrow(text: "Three easy ways to capture")
-                FeatureRow(number: "01", title: "Share from Messages", detail: "Open the spam message, tap Share, then choose Report the Junk. Pin it from More the first time.", icon: "square.and.arrow.up", color: JunkTheme.sky)
+                FeatureRow(number: "01", title: "Share a message or voicemail", detail: "Tap Share, then choose Report the Junk. Look under More if you don’t see it. For audio, confirm the caller’s number to log the call.", icon: "square.and.arrow.up", color: JunkTheme.sky)
                 Divider().overlay(JunkTheme.line)
                 FeatureRow(number: "02", title: "Use Shortcuts", detail: "The app adds Log junk and Log a junk call actions. No shortcut file import is needed.", icon: "square.stack.3d.up.fill")
                 Divider().overlay(JunkTheme.line)

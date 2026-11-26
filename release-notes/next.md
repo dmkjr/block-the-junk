@@ -2,6 +2,9 @@
 
 ## Changelog
 
+- Added a confirmed Delete from log action on Evidence detail.
+- Added voicemail and shared audio intake with an editable caller number.
+
 - Removed accounts. There is no sign-up, sign-in, or password, and the app no longer talks to the private test server.
 - Your name, address, phone, and email stay only on this iPhone and fill the complaint text you send yourself. Existing logs carry over; old account details are dropped.
 - Added the shared community database at junk.sitekings.net. Each saved report (sender, message, type, time) is shared automatically in the background from the app, the Share sheet, and Shortcuts, with an offline retry queue.
@@ -15,6 +18,9 @@
 - Added an App Store privacy manifest and removed the insecure-network exception.
 
 ## What to Test
+
+- Delete a sample entry from Evidence detail and verify the Reports count updates.
+- On an iPhone, share a voicemail from Phone, choose Report the Junk, review the caller number, and confirm the call appears in Reports. The audio stays in Phone.
 
 - Fresh install: complete setup, confirm every place in Where reports go starts on, and that Skip for now works on the name and address steps.
 - Upgrade over build 3 with an existing log: confirm your reports and profile are still there and no sign-in appears anywhere.

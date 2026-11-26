@@ -279,6 +279,7 @@ actor CommunitySubmitter {
     /// Call after a report is saved anywhere (app, Share extension, Shortcuts).
     @discardableResult
     func reportSaved(_ report: JunkReport) async -> CommunityStatus {
+        guard JunkStore.report(id: report.id) != nil else { return .notShared }
         let settings = SettingsStore.load(backing: backing)
         guard settings.communityEnabled, report.address != "unknown", !report.address.isEmpty else {
             JunkStore.modify(id: report.id) { $0.community = .notShared }
@@ -301,6 +302,10 @@ actor CommunitySubmitter {
         defer { draining = false }
         let installID = InstallIDStore(backing: backing).current()
         for item in queue.items {
+            guard JunkStore.report(id: item.reportID) != nil else {
+                queue.remove(item.reportID)
+                continue
+            }
             do {
                 let result = try await client.submit(item, installID: installID)
                 queue.remove(item.reportID)
@@ -337,6 +342,10 @@ actor CommunitySubmitter {
     }
 
     var pendingCount: Int { queue.items.count }
+
+    func discardPendingReport(_ id: UUID) {
+        queue.remove(id)
+    }
 }
 
 /// Fake but plausible numbers for `-demo-data` screenshots (555-01xx is reserved for fiction).

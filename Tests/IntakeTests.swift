@@ -2,6 +2,12 @@ import XCTest
 @testable import ReportTheJunk
 
 final class IntakeTests: XCTestCase {
+    func testSharedAudioPrefillsOnlyAnUnambiguousPhoneNumber() {
+        XCTAssertEqual(Intake.audioCaller(from: "+1 (470) 555-0145.m4a"), "+14705550145")
+        XCTAssertNil(Intake.audioCaller(from: "Voicemail 2026-11-25 15.28.m4a"))
+        XCTAssertNil(Intake.audioCaller(from: "Recording.m4a"))
+    }
+
     func testLegacyAccountVaultMigratesWithoutTokenOrServer() throws {
         let legacy = """
         {"profile": {"first": "Jamie", "last": "Reporter", "street": "1 Main", "city": "Charleston",

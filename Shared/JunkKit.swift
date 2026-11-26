@@ -127,6 +127,17 @@ struct Vault: Codable {
 }
 
 enum Intake {
+    static func audioCaller(from title: String) -> String? {
+        let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let withoutExtension = name.replacingOccurrences(
+            of: #"\.(m4a|mp3|wav|aac|caf|aiff)$"#,
+            with: "", options: [.regularExpression, .caseInsensitive]
+        )
+        guard let number = BlocklistBuilder.phoneNumber(from: withoutExtension),
+              number >= BlocklistBuilder.minimumBlockable else { return nil }
+        return "+\(number)"
+    }
+
     static func parse(_ raw: String, hint: String = "auto") -> (kind: String, address: String, text: String) {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         var kind = hint.lowercased()
@@ -207,7 +218,7 @@ enum ComplaintText {
 }
 
 enum JunkStore {
-    private static let lock = NSLock()
+    private static let lock = NSRecursiveLock()
     /// Team keychain group. The App Store profiles allow 37Y7346V62.*, so the app and the share extension can share the log without an App Group.
     private static let accessGroup = "37Y7346V62.net.sitekings.reportthejunk"
     private static let service = "net.sitekings.reportthejunk.vault"
@@ -284,14 +295,26 @@ enum JunkStore {
     @discardableResult
     static func add(raw: String, hint: String, note: String, source: String) -> JunkReport {
         let parsed = Intake.parse(raw, hint: hint)
+        return insert(kind: parsed.kind, address: parsed.address, body: parsed.text, note: note, source: source)
+    }
+
+    @discardableResult
+    static func addSharedAudio(caller: String?) -> JunkReport {
+        insert(kind: "call", address: caller ?? "unknown",
+               body: "Shared audio. The recording stays in its original app.", note: "", source: "share")
+    }
+
+    private static func insert(kind: String, address: String, body: String, note: String, source: String) -> JunkReport {
+        lock.lock()
+        defer { lock.unlock() }
         var vault = load()
         let report = JunkReport(
             id: UUID(),
             remoteID: nil,
             createdAt: Date(),
-            kind: parsed.kind,
-            address: parsed.address,
-            body: parsed.text,
+            kind: kind,
+            address: address,
+            body: body,
             note: note,
             status: "new",
             confirmation: "",
@@ -303,6 +326,8 @@ enum JunkStore {
     }
 
     static func update(_ report: JunkReport) {
+        lock.lock()
+        defer { lock.unlock() }
         var vault = load()
         guard let idx = vault.reports.firstIndex(where: { $0.id == report.id }) else { return }
         vault.reports[idx] = report
@@ -315,9 +340,20 @@ enum JunkStore {
 
     /// Applies a change to one stored report, reading the latest vault first.
     static func modify(id: UUID, _ change: (inout JunkReport) -> Void) {
+        lock.lock()
+        defer { lock.unlock() }
         var vault = load()
         guard let idx = vault.reports.firstIndex(where: { $0.id == id }) else { return }
         change(&vault.reports[idx])
+        save(vault)
+    }
+
+    static func delete(id: UUID) {
+        lock.lock()
+        defer { lock.unlock() }
+        var vault = load()
+        guard let index = vault.reports.firstIndex(where: { $0.id == id }) else { return }
+        vault.reports.remove(at: index)
         save(vault)
     }
 }
