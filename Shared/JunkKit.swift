@@ -85,11 +85,14 @@ struct JunkReport: Codable, Identifiable, Equatable {
     var community: CommunityStatus = .notShared
     /// Destinations with a verified web confirmation or a system composer send result.
     var destinationsSent: [String] = []
+    var destinationsAwaitingReceipt: [String] = []
+    var destinationsReportedFiled: [String] = []
 
     var headline: String { address.isEmpty ? "unknown" : address }
 
     enum CodingKeys: String, CodingKey {
         case id, remoteID, createdAt, kind, address, body, note, status, confirmation, source, community, destinationsSent
+        case destinationsAwaitingReceipt, destinationsReportedFiled
     }
 }
 
@@ -109,6 +112,8 @@ extension JunkReport {
         community = try c.decodeIfPresent(CommunityStatus.self, forKey: .community) ?? .notShared
         // Older "done" markers could mean only that a webpage opened.
         destinationsSent = try c.decodeIfPresent([String].self, forKey: .destinationsSent) ?? []
+        destinationsAwaitingReceipt = try c.decodeIfPresent([String].self, forKey: .destinationsAwaitingReceipt) ?? []
+        destinationsReportedFiled = try c.decodeIfPresent([String].self, forKey: .destinationsReportedFiled) ?? []
     }
 }
 

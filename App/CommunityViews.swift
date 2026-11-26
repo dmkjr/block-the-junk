@@ -67,7 +67,8 @@ struct SendMorePlacesCard: View {
     let report: JunkReport
     @State private var compose: ComposeRequest?
     @State private var profilePrompt = false
-    @State private var showFCCForm = false
+    @State private var agency: AgencyFilingKind?
+    @State private var chooseFTCForm = false
 
     private var destinations: [Destination] {
         Destination.guided(for: report, settings: model.settings, canSendText: DeviceCapabilities.canSendText)
@@ -102,14 +103,20 @@ struct SendMorePlacesCard: View {
         } message: {
             Text("The FCC form asks for your name and mailing address. Add them under You, or fill them in on the form.")
         }
-        .sheet(isPresented: $showFCCForm) {
+        .confirmationDialog("What are you reporting to the FTC?", isPresented: $chooseFTCForm, titleVisibility: .visible) {
+            Button("Unwanted call") { agency = .ftcUnwantedCall }
+            Button("Scam or fraud") { agency = .ftcFraud }
+        }
+        .sheet(item: $agency) { kind in
             FCCFilingView(
+                kind: kind,
                 draft: FCCDraft(profile: model.vault.profile, report: report,
-                                description: packet(for: .fcc, includeFooter: false)),
-                fallbackPacket: packet(for: .fcc)
-            ) {
-                model.markSent(.fcc, on: report)
-            }
+                                description: packet(for: kind.destination, includeFooter: false)),
+                fallbackPacket: packet(for: kind.destination),
+                attempted: { model.recordAgencyAttempt(kind.destination, on: report) },
+                reportedFiled: { model.recordAgencyConfirmationFromUser(kind.destination, on: report) },
+                submitted: { model.markSent(kind.destination, on: report) }
+            )
         }
         .sheet(item: $compose) { request in
             switch request {
@@ -128,7 +135,11 @@ struct SendMorePlacesCard: View {
     }
 
     private func row(_ destination: Destination) -> some View {
-        let done = model.vault.reports.first { $0.id == report.id }?.destinationsSent.contains(destination.rawValue) == true
+        let current = model.vault.reports.first { $0.id == report.id } ?? report
+        let done = current.destinationsSent.contains(destination.rawValue)
+        let filed = current.destinationsReportedFiled.contains(destination.rawValue)
+        let pending = current.destinationsAwaitingReceipt.contains(destination.rawValue)
+        let agencyForm = destination == .fcc || destination == .ftc
         return Button {
             if destination == .fcc, !model.vault.profile.readyForFCC {
                 profilePrompt = true
@@ -152,9 +163,13 @@ struct SendMorePlacesCard: View {
                 }
                 Spacer(minLength: 6)
                 if done {
-                    StatusPill(text: destination == .fcc ? "Submitted" : "Sent", color: JunkTheme.mint)
+                    StatusPill(text: agencyForm ? "Submitted" : "Sent", color: JunkTheme.mint)
+                } else if filed {
+                    StatusPill(text: "Reported filed", color: JunkTheme.sky)
+                } else if pending {
+                    StatusPill(text: "Awaiting receipt", color: JunkTheme.amber)
                 } else {
-                    StatusPill(text: destination == .fcc ? "Review" : "To send", color: JunkTheme.sky)
+                    StatusPill(text: agencyForm ? "Review" : "To send", color: JunkTheme.sky)
                 }
             }
             .padding(12)
@@ -162,7 +177,7 @@ struct SendMorePlacesCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(done)
+        .disabled(done || filed)
         .accessibilityIdentifier("destination.\(destination.rawValue)")
     }
 
@@ -172,7 +187,10 @@ struct SendMorePlacesCard: View {
         case .automatic:
             return
         case .fccForm:
-            showFCCForm = true
+            agency = .fcc
+        case .ftcForm:
+            if report.kind.lowercased() == "call" { chooseFTCForm = true }
+            else { agency = .ftcFraud }
         case .copyAndOpen(let url):
             UIPasteboard.general.string = packet(for: destination)
             openURL(url)
@@ -353,7 +371,7 @@ struct DestinationToggleList: View {
                                     .fixedSize(horizontal: false, vertical: true)
                                 HStack(spacing: 6) {
                                     StatusPill(
-                                        text: destination.mode == .automatic ? "Automatic" : destination == .fcc ? "Prefilled" : "Manual",
+                                        text: destination.mode == .automatic ? "Automatic" : [.fcc, .ftc].contains(destination) ? "Prefilled" : "Manual",
                                         color: destination.mode == .automatic ? JunkTheme.mint : JunkTheme.sky
                                     )
                                     Text(destination.kindsLabel)

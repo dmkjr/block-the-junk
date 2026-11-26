@@ -35,7 +35,7 @@ struct FCCDraft {
         ]
     }
 
-    private static let states = [
+    static let states = [
         "AL": "Alabama", "AK": "Alaska", "AZ": "Arizona", "AR": "Arkansas", "CA": "California",
         "CO": "Colorado", "CT": "Connecticut", "DE": "Delaware", "DC": "District of Columbia",
         "FL": "Florida", "GA": "Georgia", "HI": "Hawaii", "ID": "Idaho", "IL": "Illinois",
@@ -64,35 +64,136 @@ struct FCCDraft {
     }
 }
 
+enum AgencyFilingKind: String, Identifiable {
+    case fcc, ftcUnwantedCall, ftcFraud
+
+    var id: String { rawValue }
+    var destination: Destination { self == .fcc ? .fcc : .ftc }
+    var title: String { self == .fcc ? "FCC complaint" : "FTC report" }
+    var url: URL {
+        switch self {
+        case .fcc: FCCDraft.url
+        case .ftcUnwantedCall: URL(string: "https://www.donotcall.gov/report.html")!
+        case .ftcFraud: URL(string: "https://reportfraud.ftc.gov/assistant")!
+        }
+    }
+    var origins: [String] {
+        switch self {
+        case .fcc: ["https://consumercomplaints.fcc.gov"]
+        case .ftcUnwantedCall: ["https://www.donotcall.gov", "https://donotcall.gov"]
+        case .ftcFraud: ["https://reportfraud.ftc.gov"]
+        }
+    }
+
+    func trusts(_ url: URL?) -> Bool {
+        guard let url, let host = url.host, url.scheme == "https",
+              url.port == nil || url.port == 443 else { return false }
+        return origins.contains("https://" + host)
+    }
+
+    var receiptScript: String {
+        switch self {
+        case .fcc:
+            return #"""
+            return [...document.querySelectorAll('[data-test-id="notification"], [role="alert"], [role="status"], .notification-notice, .notification-success, main h1, main h2')]
+              .some(e => visible(e) && [e, ...e.querySelectorAll('strong, h1, h2, p')].some(text =>
+                /^(?:your )?(?:request|complaint) (?:was|has been) successfully submitted[.!]?$/i.test(text.textContent.trim())));
+            """#
+        case .ftcUnwantedCall:
+            return "return visible(document.querySelector('#StepTwoAcceptedPanel'));"
+        case .ftcFraud:
+            return #"""
+            return location.pathname === '/form/confirmation' &&
+              [...document.querySelectorAll('h1,h2,h3,p,strong')].some(e => visible(e) &&
+                /^(?:your report has been successfully submitted|thank you for submitting your report)[.!]?$/i.test(e.textContent.trim()));
+            """#
+        }
+    }
+
+    var submitSelector: String {
+        switch self {
+        case .fcc: "#new_request [type=submit], #new-request-form [type=submit]"
+        case .ftcUnwantedCall: "#StepTwoSubmitButton"
+        case .ftcFraud: "app-root button"
+        }
+    }
+
+    func prefillArguments(_ draft: FCCDraft) -> [String: Any] {
+        if self == .fcc { return ["fields": draft.fields, "choices": draft.choices] }
+        let p = draft.profile
+        let report = draft.report
+        let state = p.state.trimmingCharacters(in: .whitespacesAndNewlines)
+        let stateCode = FCCDraft.states.first(where: { $0.value.caseInsensitiveCompare(state) == .orderedSame })?.key ?? state.uppercased()
+        let phone = draft.fields["request[custom_fields][22625614]"] ?? ""
+        let caller = draft.fields["request[custom_fields][22664804]"] ?? ""
+        // The log timestamp is when a user saved the evidence, which may differ from the call time.
+        let note = [
+            "Caller ID: \(report.headline)",
+            report.body, report.note,
+        ].filter { !$0.isEmpty }.joined(separator: "\n")
+        let fields: [String: String]
+        if self == .ftcUnwantedCall {
+            fields = [
+                "#PhoneTextBox": phone, "#CallerPhoneNumberTextBox": caller,
+                "#FirstNameTextBox": p.first, "#LastNameTextBox": p.last, "#StreetAddressTextBox": p.street,
+                "#CityTextBox": p.city, "#StateDropDownList": stateCode, "#ZipCodeTextBox": p.zip,
+                "#CommentTextBox": String(note.prefix(1000)),
+            ]
+        } else {
+            let contactMethod = ["call": "Phone Call", "text": "Text", "email": "Email"][report.kind.lowercased()] ?? ""
+            fields = [
+                "#rdcontact": contactMethod, "#rcphone": caller, "#rayfirstName": p.first, "#raylastName": p.last, "#reportAboutYouAddress": p.street,
+                "#raycity": p.city, "#rayotherState": state, "#USZipCode": p.zip,
+                "#rayphone": phone, "#rayemail": p.email, "textarea[formcontrolname=comments]": String(note.prefix(1000)),
+            ]
+        }
+        return ["fields": fields.mapValues { $0.trimmingCharacters(in: .whitespacesAndNewlines) },
+                "origins": origins, "isUnwantedCall": self == .ftcUnwantedCall]
+    }
+}
+
 struct FCCFilingView: View {
     @Environment(\.dismiss) private var dismiss
+    var kind: AgencyFilingKind = .fcc
     let draft: FCCDraft
     let fallbackPacket: String
+    let attempted: () -> Void
+    let reportedFiled: () -> Void
     let submitted: () -> Void
     @State private var state = FCCFormState.loading
     @State private var formInstance = UUID()
     @State private var copied = false
+    @State private var confirmAlreadyFiled = false
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                Text(state.message)
-                    .font(.footnote)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(12)
-                    .background(.thinMaterial)
-                    .accessibilityIdentifier("fcc.filingStatus")
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(state.message(for: kind))
+                        .accessibilityIdentifier("fcc.filingStatus")
+                    if state != .submitted {
+                        Button("Already filed?") { confirmAlreadyFiled = true }
+                            .accessibilityIdentifier("agency.alreadyFiled")
+                    }
+                }
+                .font(.footnote)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+                .background(.thinMaterial)
                 if AppEnvironment.isOffline {
                     Spacer()
                 } else {
-                    FCCWebForm(draft: draft) { value in
+                    FCCWebForm(kind: kind, draft: draft, attempted: {
+                        attempted()
+                        state = .awaitingReceipt
+                    }) { value in
                         state = value
                         if value == .submitted { submitted() }
                     }
                     .id(formInstance)
                 }
             }
-            .navigationTitle("FCC complaint")
+            .navigationTitle(kind.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -100,7 +201,7 @@ struct FCCFilingView: View {
                 }
                 if state == .unavailable {
                     ToolbarItem(placement: .secondaryAction) {
-                        Button("Retry FCC form") {
+                        Button("Retry form") {
                             guard !AppEnvironment.isOffline else { return }
                             state = .loading
                             formInstance = UUID()
@@ -116,6 +217,15 @@ struct FCCFilingView: View {
                     }
                 }
             }
+            .alert("Record a filing you already confirmed?", isPresented: $confirmAlreadyFiled) {
+                Button("I received confirmation") {
+                    reportedFiled()
+                    dismiss()
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This records your confirmation in the log. It does not send another report.")
+            }
         }
         .onAppear {
             if AppEnvironment.isOffline { state = .unavailable }
@@ -124,37 +234,43 @@ struct FCCFilingView: View {
 }
 
 private enum FCCFormState: Equatable {
-    case loading, review, manual, unavailable, unconfirmed, submitted
+    case loading, review, manual, unavailable, awaitingReceipt, unconfirmed, submitted
 
-    var message: String {
-        switch self {
-        case .loading: "Preparing the FCC’s official form…"
-        case .review: "Review the prefilled details, complete any remaining fields, and submit on this form. The FCC asks you to make the declaration yourself."
+    func message(for kind: AgencyFilingKind) -> String {
+        let agency = kind.destination.shortTitle
+        return switch self {
+        case .loading: "Preparing the official \(agency) form…"
+        case .review: kind == .ftcUnwantedCall
+            ? "Review the prefilled number. Enter when the call happened and answer the remaining questions before submitting."
+            : "Review the prefilled details and answer any remaining questions before submitting."
         case .manual: "Some fields may need your input. You can copy your complaint and paste it into the form below."
-        case .unavailable: "The FCC form couldn’t load. Retry here when you’re connected."
-        case .unconfirmed: "No confirmation came back. Check for an FCC confirmation email before trying again."
-        case .submitted: "The FCC confirmed that your complaint was submitted."
+        case .unavailable: "The \(agency) form couldn’t load. Retry here when you’re connected."
+        case .awaitingReceipt: "Waiting for \(agency) confirmation. Review any errors the form shows."
+        case .unconfirmed: "No confirmation came back. Check your confirmation before trying again."
+        case .submitted: "\(agency) confirmed that your report was submitted."
         }
     }
 }
 
 private struct FCCWebForm: UIViewRepresentable {
+    let kind: AgencyFilingKind
     let draft: FCCDraft
+    let attempted: () -> Void
     let update: (FCCFormState) -> Void
 
-    func makeCoordinator() -> Coordinator { Coordinator(draft: draft, update: update) }
+    func makeCoordinator() -> Coordinator { Coordinator(kind: kind, draft: draft, attempted: attempted, update: update) }
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         config.userContentController.add(context.coordinator, contentWorld: .defaultClient, name: "fccReceipt")
         config.userContentController.addUserScript(WKUserScript(
-            source: Coordinator.receiptObserver,
+            source: context.coordinator.receiptObserver,
             injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient
         ))
         let view = WKWebView(frame: .zero, configuration: config)
         view.navigationDelegate = context.coordinator
-        view.load(URLRequest(url: FCCDraft.url, timeoutInterval: 25))
+        view.load(URLRequest(url: kind.url, timeoutInterval: 25))
         return view
     }
 
@@ -168,34 +284,44 @@ private struct FCCWebForm: UIViewRepresentable {
 
     @MainActor
     final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
+        let kind: AgencyFilingKind
         let draft: FCCDraft
+        let attempted: () -> Void
         let update: (FCCFormState) -> Void
         private var attemptedPrefill = false
+        private var submitAttempted = false
         private var confirmed = false
 
-        init(draft: FCCDraft, update: @escaping (FCCFormState) -> Void) {
+        init(kind: AgencyFilingKind, draft: FCCDraft, attempted: @escaping () -> Void, update: @escaping (FCCFormState) -> Void) {
+            self.kind = kind
             self.draft = draft
+            self.attempted = attempted
             self.update = update
         }
 
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-            if action.targetFrame?.isMainFrame == true && !FCCDraft.trusts(action.request.url) {
+            if action.targetFrame?.isMainFrame == true && !kind.trusts(action.request.url) {
                 decisionHandler(.cancel)
                 return
+            }
+            if kind == .fcc, action.targetFrame?.isMainFrame == true,
+               action.navigationType == .formSubmitted, action.request.httpMethod == "POST" {
+                recordAttempt()
             }
             decisionHandler(.allow)
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-            guard FCCDraft.trusts(webView.url), !attemptedPrefill, !confirmed else { return }
+            guard kind.trusts(webView.url), !confirmed, !submitAttempted,
+                  kind != .fcc || !attemptedPrefill else { return }
             attemptedPrefill = true
             Task {
                 let prepared = try? await webView.callAsyncJavaScript(
-                    Self.prefillScript, arguments: ["fields": draft.fields, "choices": draft.choices],
+                    kind == .fcc ? Self.prefillScript : Self.ftcPrefillScript, arguments: kind.prefillArguments(draft),
                     contentWorld: .page
                 ) as? Bool
-                if !confirmed { update(prepared == true ? .review : .manual) }
+                if !confirmed && !submitAttempted { update(prepared == true ? .review : .manual) }
             }
         }
 
@@ -211,11 +337,23 @@ private struct FCCWebForm: UIViewRepresentable {
         }
 
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+            let origin = message.frameInfo.securityOrigin
             guard message.name == "fccReceipt", message.frameInfo.isMainFrame,
-                  FCCDraft.trusts(message.frameInfo.request.url),
-                  message.body as? Bool == true, attemptedPrefill, !confirmed else { return }
-            confirmed = true
-            update(.submitted)
+                  origin.protocol == "https", origin.port == 0 || origin.port == 443,
+                  kind.origins.contains("https://" + origin.host),
+                  let event = message.body as? String, !confirmed else { return }
+            if event == "attempt" {
+                recordAttempt()
+            } else if event == "receipt", submitAttempted || attemptedPrefill {
+                confirmed = true
+                update(.submitted)
+            }
+        }
+
+        private func recordAttempt() {
+            guard !submitAttempted, !confirmed else { return }
+            submitAttempted = true
+            attempted()
         }
 
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
@@ -227,29 +365,82 @@ private struct FCCWebForm: UIViewRepresentable {
         }
 
         private func showLoadFailure() {
-            if !confirmed { update(attemptedPrefill ? .unconfirmed : .unavailable) }
+            if !confirmed { update(submitAttempted ? .unconfirmed : .unavailable) }
         }
 
-        private static let receiptScript = """
-        if (location.origin !== 'https://consumercomplaints.fcc.gov') return false;
-        const receipt = document.querySelector('[data-test-id="notification"] strong');
-        return !!receipt?.getClientRects().length
-          && receipt.textContent.trim() === 'Your request was successfully submitted.';
-        """
-
-        static let receiptObserver = """
+        var receiptObserver: String {
+            let origins = String(decoding: (try? JSONEncoder().encode(kind.origins)) ?? Data("[]".utf8), as: UTF8.self)
+            return """
         (() => {
-          const hasReceipt = () => { \(receiptScript) };
+          if (!\(origins).includes(location.origin)) return;
+          const post = event => window.webkit.messageHandlers.fccReceipt.postMessage(event);
+          const visible = element => !!element?.getClientRects().length
+              && getComputedStyle(element).visibility === 'visible';
+          document.addEventListener('click', event => {
+            if (!event.isTrusted) return;
+            const button = event.target.closest('\(kind.submitSelector)');
+            if (visible(button) && !button.disabled &&
+                /^submit(?: report| complaint)?$/i.test((button.value || button.textContent).trim())) post('attempt');
+          }, true);
+          document.addEventListener('submit', event => {
+            if (event.isTrusted && event.target.matches('#new_request, #new-request-form')) post('attempt');
+          }, true);
+          const hasReceipt = () => { \(kind.receiptScript) };
           const observer = new MutationObserver(checkReceipt);
           function checkReceipt() {
             if (!hasReceipt()) return;
             observer.disconnect();
-            window.webkit.messageHandlers.fccReceipt.postMessage(true);
+            post('receipt');
           }
           observer.observe(document.body, {childList: true, subtree: true, characterData: true, attributes: true});
           checkReceipt();
         })();
         """
+        }
+
+        private static let ftcPrefillScript = #"""
+        if (!origins.includes(location.origin)) return false;
+        if (isUnwantedCall ? location.pathname !== '/report.html'
+                           : !['/assistant', '/form/main'].includes(location.pathname)) return false;
+        if (window.__rtjFTCForm) return true;
+        window.__rtjFTCForm = true;
+
+        const touched = new WeakSet();
+        const visible = element => !!element?.getClientRects().length
+            && getComputedStyle(element).visibility === 'visible';
+        function fill() {
+          if (!origins.includes(location.origin)) return;
+          if (isUnwantedCall ? location.pathname !== '/report.html'
+                             : location.pathname !== '/form/main') return;
+          for (const [selector, value] of Object.entries(fields)) {
+            const field = document.querySelector(selector);
+            if (!value || !visible(field) || field.disabled || field.readOnly || touched.has(field)) continue;
+            if (field.value && field.value !== '-') {
+              touched.add(field);
+              continue;
+            }
+            const option = field.tagName === 'SELECT'
+              ? [...field.options].find(option => option.value === value || option.textContent.trim() === value)
+              : null;
+            if (field.tagName === 'SELECT' && !option) continue;
+            touched.add(field);
+            field.value = option?.value ?? (field.maxLength > 0 ? value.slice(0, field.maxLength) : value);
+            for (const event of ['input', 'change']) field.dispatchEvent(new Event(event, {bubbles: true}));
+          }
+          if (isUnwantedCall) {
+            const intro = document.querySelector('#MainContinueButton');
+            if (visible(intro) && !touched.has(intro)) { touched.add(intro); intro.click(); }
+            const call = document.querySelector('#PhoneCallRadioButton');
+            if (visible(call) && !touched.has(call)) {
+              touched.add(call);
+              if (!document.querySelector('input[name="TextMsg"]:checked')) call.click();
+            }
+          }
+        }
+        new MutationObserver(fill).observe(document.body, {childList: true, subtree: true, attributes: true});
+        fill();
+        return true;
+        """#
 
         private static let prefillScript = #"""
         const allowedPage = () => location.origin === 'https://consumercomplaints.fcc.gov'

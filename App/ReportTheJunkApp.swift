@@ -89,9 +89,31 @@ final class AppModel: ObservableObject {
 
     func markSent(_ destination: Destination, on report: JunkReport) {
         JunkStore.modify(id: report.id) { current in
+            current.destinationsAwaitingReceipt.removeAll { $0 == destination.rawValue }
+            current.destinationsReportedFiled.removeAll { $0 == destination.rawValue }
             if !current.destinationsSent.contains(destination.rawValue) {
                 current.destinationsSent.append(destination.rawValue)
             }
+        }
+        reload()
+    }
+
+    func recordAgencyAttempt(_ destination: Destination, on report: JunkReport) {
+        JunkStore.modify(id: report.id) { current in
+            let key = destination.rawValue
+            guard !current.destinationsSent.contains(key), !current.destinationsReportedFiled.contains(key),
+                  !current.destinationsAwaitingReceipt.contains(key) else { return }
+            current.destinationsAwaitingReceipt.append(key)
+        }
+        reload()
+    }
+
+    func recordAgencyConfirmationFromUser(_ destination: Destination, on report: JunkReport) {
+        JunkStore.modify(id: report.id) { current in
+            let key = destination.rawValue
+            guard !current.destinationsSent.contains(key), !current.destinationsReportedFiled.contains(key) else { return }
+            current.destinationsAwaitingReceipt.removeAll { $0 == key }
+            current.destinationsReportedFiled.append(key)
         }
         reload()
     }

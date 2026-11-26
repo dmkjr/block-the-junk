@@ -2,6 +2,9 @@
 
 ## Changelog
 
+- FCC and FTC Submit actions now show Awaiting receipt until the agency confirms. Existing filings can be recorded separately under Already filed.
+- FTC reporting opens inside Report the Junk, selects the unwanted-call form when requested, and prefills the known caller, complaint and profile fields.
+
 - Added an in-app FCC review form that prepares the complaint from You and the evidence log. The user reviews, attests, and submits on the FCC form.
 - FCC form retries stay in the app. A failed or interrupted submission is shown separately from an FCC receipt.
 - Agency links and older opened-form markers no longer show Done. The FCC row shows Submitted only after the FCC confirmation appears.
@@ -28,6 +31,9 @@
 - Added an App Store privacy manifest and removed the insecure-network exception.
 
 ## What to Test
+
+- Open FTC from a call, choose Unwanted call, and verify the receiving number and call selection prefill. Try Scam or fraud separately and verify your contact details and evidence are filled as those steps appear. Do not submit test complaints.
+- Verify an attempted FCC or FTC submission without confirmation remains Awaiting receipt and that Already filed records a user-confirmed filing without sending another report.
 
 - Open FCC from a call report with a completed You profile, then review the populated fields without submitting a test complaint.
 - Close the FCC form or open FTC and confirm that neither shows Submitted. Check an older report previously marked Done and confirm it no longer claims a submission.

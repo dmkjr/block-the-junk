@@ -31,6 +31,39 @@ final class InstallIDTests: XCTestCase {
 }
 
 final class DestinationTests: XCTestCase {
+    func testAgencyRoutesAndFTCFieldsRespectKnownEvidence() {
+        var profile = Profile()
+        profile.phone = "8435550142"
+        profile.email = "sample@example.com"
+        profile.state = "South Carolina"
+        var evidence = report(kind: "call", body: "")
+        evidence.address = "+14705550145"
+        let draft = FCCDraft(profile: profile, report: evidence, description: "")
+        let dnc = AgencyFilingKind.ftcUnwantedCall
+        let fields = dnc.prefillArguments(draft)["fields"] as? [String: String]
+        XCTAssertEqual(fields?["#PhoneTextBox"], "843-555-0142")
+        XCTAssertEqual(fields?["#CallerPhoneNumberTextBox"], "470-555-0145")
+        XCTAssertEqual(fields?["#StateDropDownList"], "SC")
+        XCTAssertNil(fields?["#DateOfCallTextBox"])
+        XCTAssertNil(fields?["#PrerecordMessageYESRadioButton"])
+        XCTAssertTrue(dnc.trusts(dnc.url))
+        XCTAssertFalse(dnc.trusts(AgencyFilingKind.ftcFraud.url))
+        let fraudFields = AgencyFilingKind.ftcFraud.prefillArguments(draft)["fields"] as? [String: String]
+        XCTAssertEqual(fraudFields?["#rayemail"], "sample@example.com")
+        XCTAssertEqual(fraudFields?["#rcphone"], "470-555-0145")
+        XCTAssertEqual(fraudFields?["#rdcontact"], "Phone Call")
+        XCTAssertEqual(Destination.ftc.action(for: evidence), .ftcForm)
+    }
+
+    func testAgencyAttemptAndReportedReceiptAreDistinctFromConfirmedReceipt() throws {
+        var item = report(kind: "call", body: "")
+        item.destinationsAwaitingReceipt = ["ftc"]
+        item.destinationsReportedFiled = ["fcc"]
+        let restored = try JSONDecoder.iso.decode(JunkReport.self, from: JSONEncoder.iso.encode(item))
+        XCTAssertEqual(restored.destinationsAwaitingReceipt, ["ftc"])
+        XCTAssertEqual(restored.destinationsReportedFiled, ["fcc"])
+        XCTAssertTrue(restored.destinationsSent.isEmpty)
+    }
     func testLegacyDoneDoesNotBecomeASubmission() throws {
         let original = report(kind: "call", body: "")
         let data = try JSONEncoder.iso.encode(original)

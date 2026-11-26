@@ -16,6 +16,7 @@ enum Destination: String, CaseIterable, Identifiable, Codable {
         /// Sent in the background, no tap needed.
         case automatic
         case fccForm
+        case ftcForm
         /// Copy the complaint packet, then open a web form.
         case copyAndOpen(URL)
         /// Open a web page.
@@ -59,7 +60,7 @@ enum Destination: String, CaseIterable, Identifiable, Codable {
         case .fcc:
             "Fills the official form from You and this report. You review, attest, and submit."
         case .ftc:
-            "Prepares a complaint to paste into ReportFraud.ftc.gov. Submit it on their site."
+            "Opens the FTC form here and fills known details. Review and submit when ready."
         case .carrier7726:
             "Opens a text to 7726 (SPAM) with the message. Your carrier then replies asking for the sender’s number."
         case .apwg:
@@ -114,7 +115,7 @@ enum Destination: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .community: .automatic
         case .fcc: .fccForm
-        case .ftc: .copyAndOpen(URL(string: "https://reportfraud.ftc.gov")!)
+        case .ftc: .ftcForm
         case .carrier7726: .textMessage(recipient: "7726")
         case .apwg:
             report.kind.lowercased() == "email"

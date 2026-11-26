@@ -1,6 +1,24 @@
 import XCTest
 
 final class FirstRunWizardUITests: XCTestCase {
+    func testFCCAlreadyFiledUsesSeparateReportedStatus() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo-data", "--skip-onboarding"]
+        app.launch()
+        let row = app.buttons["report.row"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 4))
+        row.tap()
+        let fcc = app.buttons["destination.fcc"]
+        app.scrollTo(fcc)
+        fcc.tap()
+        app.buttons["agency.alreadyFiled"].tap()
+        app.alerts.buttons["I received confirmation"].tap()
+        XCTAssertTrue(fcc.waitForExistence(timeout: 4))
+        XCTAssertFalse(fcc.isEnabled)
+        XCTAssertTrue(fcc.label.localizedCaseInsensitiveContains("reported filed"))
+        XCTAssertFalse(fcc.label.localizedCaseInsensitiveContains("submitted"))
+    }
+
     func testOpeningAndClosingFCCFormDoesNotMarkReportSubmitted() {
         let app = XCUIApplication()
         app.launchArguments = ["-demo-data", "--skip-onboarding"]
