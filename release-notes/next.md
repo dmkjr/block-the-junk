@@ -2,6 +2,8 @@
 
 ## Changelog
 
+- FCC and FTC filing sheets close when the agency confirms submission. Attorney general complaints use the state saved in You. South Carolina opens the Department of Consumer Affairs complaint portal.
+
 - The FCC form fills known details as new questions appear, including the caller ID number. Next required field highlights unanswered questions, and FCC validation errors prompt corrections in the app.
 
 - FCC complaints prepared from You prefill the personal filing option and provide a shortcut to the next required field. The user makes the FCC declaration on the official form.
@@ -35,6 +37,9 @@
 - Added an App Store privacy manifest and removed the insecure-network exception.
 
 ## What to Test
+
+- Verify an FCC or FTC receipt closes the filing sheet and shows Submitted in evidence detail. Closing an unsubmitted form leaves the report available.
+- Set State in You to South Carolina or SC. Open Attorney general and verify the copy action opens the Department of Consumer Affairs sign-in in the app. Verify a different state opens its own consumer protection office, and a blank state opens the directory. Record a state filing only after getting its confirmation.
 
 - Open FCC from a call with a known number. Confirm Caller ID Number fills when that field appears, the advertiser’s phone stays blank, and Next required field guides you to permission, business name, and the declaration as applicable. Check that editing a filled number preserves your change.
 

@@ -17,8 +17,7 @@ enum Destination: String, CaseIterable, Identifiable, Codable {
         case automatic
         case fccForm
         case ftcForm
-        /// Copy the complaint packet, then open a web form.
-        case copyAndOpen(URL)
+        case stateComplaint
         /// Open a web page.
         case open(URL)
         /// Compose a text to this short code with the message as the body.
@@ -66,7 +65,7 @@ enum Destination: String, CaseIterable, Identifiable, Codable {
         case .apwg:
             "Sends phishing emails and texts with links to the Anti-Phishing Working Group."
         case .stateAG:
-            "Copies your complaint and opens the state directory. Submit it on your state’s site."
+            "Prepares your complaint and opens the consumer protection office for the state in You."
         }
     }
 
@@ -121,7 +120,7 @@ enum Destination: String, CaseIterable, Identifiable, Codable {
             report.kind.lowercased() == "email"
                 ? .email(recipient: "reportphishing@apwg.org")
                 : .open(URL(string: "https://apwg.org/sms")!)
-        case .stateAG: .copyAndOpen(URL(string: "https://www.naag.org/find-my-ag/")!)
+        case .stateAG: .stateComplaint
         }
     }
 
@@ -136,6 +135,109 @@ enum Destination: String, CaseIterable, Identifiable, Codable {
             $0.mode == .guided && settings.isEnabled($0) && $0.applies(to: report)
         }
     }
+}
+
+
+struct StateComplaintRoute {
+    static let directoryURL = URL(string: "https://www.usa.gov/state-consumer")!
+
+    let name: String?
+    let url: URL
+    let requiresSouthCarolinaAccount: Bool
+
+    init(state: String) {
+        let code = Self.code(for: state)
+        name = code.flatMap { Self.states[$0] }
+        url = code.flatMap { Self.routes[$0] }.flatMap(URL.init(string:)) ?? Self.directoryURL
+        requiresSouthCarolinaAccount = code == "SC"
+    }
+
+    static func code(for state: String) -> String? {
+        let value = state.trimmingCharacters(in: .whitespacesAndNewlines)
+        let abbreviation = value.uppercased()
+        if states[abbreviation] != nil { return abbreviation }
+        return states.first { $0.value.caseInsensitiveCompare(value) == .orderedSame }?.key
+    }
+
+    static func name(for state: String) -> String? {
+        code(for: state).flatMap { states[$0] }
+    }
+
+    private static let states = [
+        "AL": "Alabama", "AK": "Alaska", "AZ": "Arizona", "AR": "Arkansas", "CA": "California",
+        "CO": "Colorado", "CT": "Connecticut", "DE": "Delaware", "DC": "District of Columbia",
+        "FL": "Florida", "GA": "Georgia", "HI": "Hawaii", "ID": "Idaho", "IL": "Illinois",
+        "IN": "Indiana", "IA": "Iowa", "KS": "Kansas", "KY": "Kentucky", "LA": "Louisiana",
+        "ME": "Maine", "MD": "Maryland", "MA": "Massachusetts", "MI": "Michigan", "MN": "Minnesota",
+        "MS": "Mississippi", "MO": "Missouri", "MT": "Montana", "NE": "Nebraska", "NV": "Nevada",
+        "NH": "New Hampshire", "NJ": "New Jersey", "NM": "New Mexico", "NY": "New York",
+        "NC": "North Carolina", "ND": "North Dakota", "OH": "Ohio", "OK": "Oklahoma", "OR": "Oregon",
+        "PA": "Pennsylvania", "RI": "Rhode Island", "SC": "South Carolina", "SD": "South Dakota",
+        "TN": "Tennessee", "TX": "Texas", "UT": "Utah", "VT": "Vermont", "VA": "Virginia",
+        "WA": "Washington", "WV": "West Virginia", "WI": "Wisconsin", "WY": "Wyoming",
+        "AS": "American Samoa", "GU": "Guam", "MP": "Northern Mariana Islands",
+        "PR": "Puerto Rico", "VI": "Virgin Islands",
+    ]
+
+    // https://www.usa.gov/state-consumer lists these offices. SC and NC link directly to filing.
+    private static let routes = [
+        "AK": "https://www.law.alaska.gov/department/civil/consumer/cpindex.html",
+        "AL": "https://www.alabamaag.gov/consumer-complaint/",
+        "AR": "https://arkansasag.gov/divisions/public-protection/consumer-protection/",
+        "AS": "https://legalaffairs.as.gov/consumers",
+        "AZ": "https://www.azag.gov/consumer",
+        "CA": "https://www.dca.ca.gov/",
+        "CO": "https://coag.gov/office-sections/consumer-protection/",
+        "CT": "https://portal.ct.gov/dcp",
+        "DC": "https://oag.dc.gov/consumer-protection",
+        "DE": "https://attorneygeneral.delaware.gov/fraud/cpu/",
+        "FL": "https://www.fdacs.gov/Divisions-Offices/Consumer-Services",
+        "GA": "https://consumer.georgia.gov/",
+        "GU": "https://guamattorneygeneral.org/consumer-protection/",
+        "HI": "https://cca.hawaii.gov/ocp/",
+        "IA": "https://www.iowaattorneygeneral.gov/about-us/divisions/consumer-protection",
+        "ID": "https://www.ag.idaho.gov/consumer-protection/",
+        "IL": "https://illinoisattorneygeneral.gov/consumer-protection/",
+        "IN": "https://www.in.gov/attorneygeneral/consumer-protection-division/",
+        "KS": "https://www.ag.ks.gov/divisions/public-protection/consumer-protection",
+        "KY": "https://www.ag.ky.gov/about/Office-Divisions/OCP/Pages/default.aspx",
+        "LA": "https://www.ag.state.la.us/Division/PublicProtection#consumer-protection",
+        "MA": "https://www.mass.gov/orgs/office-of-consumer-affairs-and-business-regulation",
+        "MD": "https://www.marylandattorneygeneral.gov/Pages/CPD/default.aspx",
+        "ME": "https://www.maine.gov/ag/consumer/index.shtml",
+        "MI": "https://www.michigan.gov/consumerprotection",
+        "MN": "https://www.ag.state.mn.us/default.asp",
+        "MO": "https://ago.mo.gov/civil-division/consumer",
+        "MP": "https://www.cnmioag.org/divisions/consumer-protection/",
+        "MS": "https://attorneygenerallynnfitch.com/divisions/consumer-protection/",
+        "MT": "https://dojmt.gov/office-of-consumer-protection/",
+        "NC": "https://ncdoj.gov/report-robocalls/",
+        "ND": "https://attorneygeneral.nd.gov/consumer-resources/",
+        "NE": "https://protectthegoodlife.nebraska.gov/",
+        "NH": "https://www.doj.nh.gov/citizens/consumer-protection-antitrust-bureau",
+        "NJ": "https://www.njconsumeraffairs.gov/",
+        "NM": "https://nmdoj.gov/about-the-office/consumer-affairs/#consumer-protection",
+        "NV": "https://ag.nv.gov/About/Consumer_Protection/Bureau_of_Consumer_Protection/",
+        "NY": "https://dos.ny.gov/consumer-protection",
+        "OH": "https://www.ohioattorneygeneral.gov/about-ag/service-divisions/consumer-protection",
+        "OK": "https://oklahoma.gov/oag/about/divisions/cpu.html",
+        "OR": "https://www.doj.state.or.us/consumer-protection/",
+        "PA": "https://www.attorneygeneral.gov/submit-a-complaint/",
+        "PR": "https://www.daco.pr.gov/",
+        "RI": "https://riag.ri.gov/consumerprotection",
+        "SC": "https://applications.sc.gov/DCAComplaintSystem/Login/ConsumerLogin.aspx",
+        "SD": "https://consumer.sd.gov/",
+        "TN": "https://www.tn.gov/attorneygeneral/working-for-tennessee/consumer-affairs.html",
+        "TX": "https://www.texasattorneygeneral.gov/consumer-protection",
+        "UT": "https://dcp.utah.gov/",
+        "VA": "https://www.oag.state.va.us/consumer-protection/",
+        "VI": "https://www.dlca.vi.gov/consumeraffairs/",
+        "VT": "https://ago.vermont.gov/cap",
+        "WA": "https://www.atg.wa.gov/consumer-protection",
+        "WI": "https://datcp.wi.gov/Pages/Programs_Services/ConsumerProtection.aspx",
+        "WV": "https://ago.wv.gov/consumer-protection/preventing-robocalls",
+        "WY": "https://ag.wyo.gov/law-office-division/consumer-protection-and-antitrust-unit",
+    ]
 }
 
 enum LinkDetector {

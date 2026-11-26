@@ -38,6 +38,31 @@ final class FirstRunWizardUITests: XCTestCase {
         XCTAssertFalse(fcc.staticTexts["Submitted"].exists)
     }
 
+    func testStateComplaintShowsSavedStateAndRecordsUserConfirmation() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo-data", "--skip-onboarding"]
+        app.launch()
+        let row = app.buttons["report.row"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 4))
+        row.tap()
+        let stateComplaint = app.buttons["destination.stateAG"]
+        app.scrollTo(stateComplaint)
+        XCTAssertTrue(stateComplaint.label.localizedCaseInsensitiveContains("South Carolina"))
+        stateComplaint.tap()
+        XCTAssertTrue(app.staticTexts["stateComplaint.jurisdiction"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["stateComplaint.openPortal"].exists)
+
+        app.navigationBars["State complaint"].buttons["Close"].tap()
+        XCTAssertTrue(stateComplaint.waitForExistence(timeout: 4))
+        XCTAssertTrue(stateComplaint.isEnabled)
+        stateComplaint.tap()
+        app.buttons["stateComplaint.alreadyFiled"].tap()
+        app.alerts.buttons["I received confirmation"].tap()
+        XCTAssertTrue(stateComplaint.waitForExistence(timeout: 4))
+        XCTAssertFalse(stateComplaint.isEnabled)
+        XCTAssertTrue(stateComplaint.label.localizedCaseInsensitiveContains("reported filed"))
+    }
+
     func testDeleteEntryRequiresConfirmationAndRemovesItFromLog() {
         let app = XCUIApplication()
         app.launchArguments = ["-demo-data", "--skip-onboarding"]

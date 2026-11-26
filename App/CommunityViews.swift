@@ -1,4 +1,5 @@
 import MessageUI
+import SafariServices
 import SwiftUI
 
 enum DeviceCapabilities {
@@ -69,6 +70,9 @@ struct SendMorePlacesCard: View {
     @State private var profilePrompt = false
     @State private var agency: AgencyFilingKind?
     @State private var chooseFTCForm = false
+    @State private var showStateComplaint = false
+
+    private var stateRoute: StateComplaintRoute { StateComplaintRoute(state: model.vault.profile.state) }
 
     private var destinations: [Destination] {
         Destination.guided(for: report, settings: model.settings, canSendText: DeviceCapabilities.canSendText)
@@ -119,6 +123,11 @@ struct SendMorePlacesCard: View {
                 submitted: { model.markSent(kind.destination, on: report) }
             )
         }
+        .sheet(isPresented: $showStateComplaint) {
+            StateComplaintFilingView(route: stateRoute, packet: packet(for: .stateAG, includeFooter: false)) {
+                model.recordAgencyConfirmationFromUser(.stateAG, on: report)
+            }
+        }
         .sheet(item: $compose) { request in
             switch request {
             case .text(let recipient, let body, let destination):
@@ -156,7 +165,7 @@ struct SendMorePlacesCard: View {
                     .background(RoundedRectangle(cornerRadius: 12).fill((done ? JunkTheme.mint : JunkTheme.sky).opacity(0.13)))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(destination.shortTitle).font(.headline).foregroundStyle(JunkTheme.text)
-                    Text(destination.detail)
+                    Text(destination == .stateAG ? stateComplaintDetail : destination.detail)
                         .font(.caption)
                         .foregroundStyle(JunkTheme.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
@@ -182,6 +191,11 @@ struct SendMorePlacesCard: View {
         .accessibilityIdentifier("destination.\(destination.rawValue)")
     }
 
+    private var stateComplaintDetail: String {
+        guard let state = stateRoute.name else { return "Add your state under You or choose it from the directory." }
+        return "Prepare and file with consumer protection in \(state)."
+    }
+
     private func run(_ destination: Destination) {
         Task { await Telemetry.shared.record("destination_opened", ["destination": destination.rawValue, "kind": report.kind]) }
         switch destination.action(for: report) {
@@ -192,9 +206,8 @@ struct SendMorePlacesCard: View {
         case .ftcForm:
             if report.kind.lowercased() == "call" { chooseFTCForm = true }
             else { agency = .ftcFraud }
-        case .copyAndOpen(let url):
-            UIPasteboard.general.string = packet(for: destination)
-            openURL(url)
+        case .stateComplaint:
+            showStateComplaint = true
         case .open(let url):
             openURL(url)
         case .textMessage(let recipient):
@@ -228,12 +241,84 @@ struct SendMorePlacesCard: View {
                 "Do Not Call complaints: https://www.donotcall.gov/report.html",
             ]
         case .stateAG:
-            footer = ["Find your attorney general's complaint form at https://www.naag.org/find-my-ag/"]
+            footer = ["State consumer complaint: \(stateRoute.url.absoluteString)"]
         default:
             footer = ComplaintText.fccFooter
         }
         return ComplaintText.packet(report: report, profile: model.vault.profile, sameSender: count, footer: includeFooter ? footer : [])
     }
+}
+
+private struct StateComplaintFilingView: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var showPortal = false
+    @State private var confirmFiled = false
+    let route: StateComplaintRoute
+    let packet: String
+    let reportedFiled: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Label(route.name ?? "Choose your state", systemImage: "scalemass.fill")
+                        .accessibilityIdentifier("stateComplaint.jurisdiction")
+                    Text(instructions)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Button(route.name == nil ? "Copy complaint and choose state" : "Copy complaint and open portal") {
+                        UIPasteboard.general.string = packet
+                        showPortal = true
+                    }
+                    .accessibilityIdentifier("stateComplaint.openPortal")
+                }
+                Section {
+                    Button("Already filed?") { confirmFiled = true }
+                        .accessibilityIdentifier("stateComplaint.alreadyFiled")
+                } footer: {
+                    Text("After the state confirms your filing, record it in your evidence log.")
+                }
+            }
+            .navigationTitle("State complaint")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                }
+            }
+            .sheet(isPresented: $showPortal) {
+                StateComplaintBrowser(url: route.url)
+                    .ignoresSafeArea()
+            }
+            .alert("Record a filing you already confirmed?", isPresented: $confirmFiled) {
+                Button("I received confirmation") {
+                    reportedFiled()
+                    dismiss()
+                }
+                Button("Cancel", role: .cancel) {}
+            }
+        }
+    }
+
+    private var instructions: String {
+        if route.requiresSouthCarolinaAccount {
+            return "Sign in or register with the South Carolina Department of Consumer Affairs. Paste your prepared complaint into its form, then review and submit."
+        }
+        if route.name == nil {
+            return "Add a state under You for direct routing, or choose your state in the directory. Paste your prepared complaint into the state’s form."
+        }
+        return "Follow your state’s filing instructions and paste your prepared complaint into its form."
+    }
+}
+
+private struct StateComplaintBrowser: UIViewControllerRepresentable {
+    let url: URL
+
+    func makeUIViewController(context: Context) -> SFSafariViewController {
+        SFSafariViewController(url: url)
+    }
+
+    func updateUIViewController(_ viewController: SFSafariViewController, context: Context) {}
 }
 
 struct SavedReportSheet: View {

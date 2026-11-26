@@ -46,26 +46,10 @@ struct FCCDraft {
         return [
             "22619354": "Unwanted Calls/Texts (including do not call and spoofing)",
             "360000167206": "All Other Unwanted Calls/Texts",
-            "22540114": Self.states[state.uppercased()] ?? state,
+            "22540114": StateComplaintRoute.name(for: state) ?? state,
             "22636844": "No",
         ]
     }
-
-    static let states = [
-        "AL": "Alabama", "AK": "Alaska", "AZ": "Arizona", "AR": "Arkansas", "CA": "California",
-        "CO": "Colorado", "CT": "Connecticut", "DE": "Delaware", "DC": "District of Columbia",
-        "FL": "Florida", "GA": "Georgia", "HI": "Hawaii", "ID": "Idaho", "IL": "Illinois",
-        "IN": "Indiana", "IA": "Iowa", "KS": "Kansas", "KY": "Kentucky", "LA": "Louisiana",
-        "ME": "Maine", "MD": "Maryland", "MA": "Massachusetts", "MI": "Michigan", "MN": "Minnesota",
-        "MS": "Mississippi", "MO": "Missouri", "MT": "Montana", "NE": "Nebraska", "NV": "Nevada",
-        "NH": "New Hampshire", "NJ": "New Jersey", "NM": "New Mexico", "NY": "New York",
-        "NC": "North Carolina", "ND": "North Dakota", "OH": "Ohio", "OK": "Oklahoma", "OR": "Oregon",
-        "PA": "Pennsylvania", "RI": "Rhode Island", "SC": "South Carolina", "SD": "South Dakota",
-        "TN": "Tennessee", "TX": "Texas", "UT": "Utah", "VT": "Vermont", "VA": "Virginia",
-        "WA": "Washington", "WV": "West Virginia", "WI": "Wisconsin", "WY": "Wyoming",
-        "AS": "American Samoa", "GU": "Guam", "MP": "Northern Mariana Islands",
-        "PR": "Puerto Rico", "VI": "Virgin Islands",
-    ]
 
     private static func formattedPhone(_ value: String) -> String {
         var digits = value.filter { $0.isASCII && $0.isNumber }
@@ -144,7 +128,7 @@ enum AgencyFilingKind: String, Identifiable {
         let p = draft.profile
         let report = draft.report
         let state = p.state.trimmingCharacters(in: .whitespacesAndNewlines)
-        let stateCode = FCCDraft.states.first(where: { $0.value.caseInsensitiveCompare(state) == .orderedSame })?.key ?? state.uppercased()
+        let stateCode = StateComplaintRoute.code(for: state) ?? state.uppercased()
         let phone = draft.fields["request[custom_fields][22625614]"] ?? ""
         let caller = draft.callerID
         // The log timestamp is when a user saved the evidence, which may differ from the call time.
@@ -215,7 +199,10 @@ struct FCCFilingView: View {
                         state = .awaitingReceipt
                     }, rejected: rejected) { value in
                         state = value
-                        if value == .submitted { submitted() }
+                        if value == .submitted {
+                            submitted()
+                            dismiss()
+                        }
                     }
                     .id(formInstance)
                 }

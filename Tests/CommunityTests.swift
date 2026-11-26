@@ -110,6 +110,26 @@ final class DestinationTests: XCTestCase {
         XCTAssertEqual(draft.additionalInformation, "Voicemail left\nCaller ID: +3584012345")
     }
 
+    func testStateComplaintRoutesUseSavedJurisdictionAndFallBackToDirectory() {
+        let southCarolina = StateComplaintRoute(state: " sc ")
+        XCTAssertEqual(southCarolina.name, "South Carolina")
+        XCTAssertEqual(southCarolina.url.absoluteString, "https://applications.sc.gov/DCAComplaintSystem/Login/ConsumerLogin.aspx")
+        XCTAssertTrue(southCarolina.requiresSouthCarolinaAccount)
+        XCTAssertEqual(StateComplaintRoute(state: "south carolina").url, southCarolina.url)
+
+        let washington = StateComplaintRoute(state: "Washington")
+        XCTAssertEqual(washington.name, "Washington")
+        XCTAssertEqual(washington.url.host, "www.atg.wa.gov")
+        XCTAssertFalse(washington.requiresSouthCarolinaAccount)
+
+        for state in ["", "unknown"] {
+            let fallback = StateComplaintRoute(state: state)
+            XCTAssertNil(fallback.name)
+            XCTAssertEqual(fallback.url, StateComplaintRoute.directoryURL)
+        }
+        XCTAssertEqual(Destination.stateAG.action(for: report(kind: "call", body: "")), .stateComplaint)
+    }
+
     func testApplicabilityPerKind() {
         let call = report(kind: "call", body: "Car warranty")
         let plainText = report(kind: "text", body: "Your prize is waiting, reply YES")
