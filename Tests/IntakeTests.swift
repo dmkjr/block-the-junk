@@ -1,8 +1,31 @@
 import XCTest
+import UIKit
 import UniformTypeIdentifiers
 @testable import ReportTheJunk
 
 final class IntakeTests: XCTestCase {
+    func testScreenshotUsesHeaderCallerAndIgnoresTranscriptCallback() throws {
+        func scan(header: String) throws -> String? {
+            let image = UIGraphicsImageRenderer(size: CGSize(width: 470, height: 940)).image { context in
+                UIColor.white.setFill()
+                context.fill(CGRect(x: 0, y: 0, width: 470, height: 940))
+                let style: [NSAttributedString.Key: Any] = [
+                    .font: UIFont.monospacedSystemFont(ofSize: 24, weight: .semibold),
+                    .foregroundColor: UIColor.black,
+                ]
+                (header as NSString).draw(at: CGPoint(x: 50, y: 125), withAttributes: style)
+                ("866-555-0145" as NSString).draw(at: CGPoint(x: 50, y: 690), withAttributes: style)
+            }
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".png")
+            defer { try? FileManager.default.removeItem(at: file) }
+            try XCTUnwrap(image.pngData()).write(to: file)
+            return Intake.screenshotCaller(from: file)
+        }
+
+        XCTAssertEqual(try scan(header: "+1 (470) 555-0145"), "+14705550145")
+        XCTAssertNil(try scan(header: "Unknown Caller"))
+    }
+
     func testSharedAudioFallsBackToProvidedFilename() async {
         let file = URL(fileURLWithPath: "/tmp/+1 (470) 555-0145.m4a")
         let provider = NSItemProvider(item: file as NSURL, typeIdentifier: UTType.fileURL.identifier)

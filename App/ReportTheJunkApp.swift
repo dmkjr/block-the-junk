@@ -846,7 +846,7 @@ struct GuideView: View {
         JunkCard {
             VStack(alignment: .leading, spacing: 18) {
                 Eyebrow(text: "Three easy ways to capture")
-                FeatureRow(number: "01", title: "Share a message or voicemail", detail: "Tap Share, then choose Report the Junk. Look under More if you don’t see it. For audio, confirm the caller’s number to log the call.", icon: "square.and.arrow.up", color: JunkTheme.sky)
+                FeatureRow(number: "01", title: "Share from iPhone", detail: "Share a message, contact card, or screenshot from Phone. Choose Report the Junk under More and confirm the caller before saving.", icon: "square.and.arrow.up", color: JunkTheme.sky)
                 Divider().overlay(JunkTheme.line)
                 FeatureRow(number: "02", title: "Use Shortcuts", detail: "The app adds Log junk and Log a junk call actions. No shortcut file import is needed.", icon: "square.stack.3d.up.fill")
                 Divider().overlay(JunkTheme.line)

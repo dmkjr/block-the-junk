@@ -2,6 +2,8 @@
 
 ## Changelog
 
+- Added on-device caller detection for shared Phone screenshots, with review before saving.
+
 - Improved voicemail caller prefill using the shared caption and audio filename when the standard share title omits the number.
 
 - Added missed-call contact card sharing from Phone, with a choice of which number to log.
@@ -22,6 +24,8 @@
 - Added an App Store privacy manifest and removed the insecure-network exception.
 
 ## What to Test
+
+- Share a Phone voicemail screenshot with a different callback number in the transcript. Confirm that only the caller in the header is suggested and that Cancel creates no entry.
 
 - Share a voicemail with the caller’s number in the audio filename. Confirm the number prefills, then try a recording without a number and confirm manual entry is available.
 

@@ -54,6 +54,21 @@ final class ShareViewController: UIViewController {
                 return
             }
         }
+        if let image = items.lazy.flatMap({ $0.attachments ?? [] }).first(where: {
+            $0.hasItemConformingToTypeIdentifier(UTType.image.identifier)
+        }) {
+            label.text = "Reading the screenshot…"
+            let caller = await screenshotCaller(from: image)
+            confirmCall(
+                caller: caller,
+                message: caller == nil
+                    ? "Couldn’t identify one caller at the top of the screenshot. Enter the caller’s number to log it."
+                    : "Check this number against the caller shown at the top of Phone. The screenshot stays on this device.",
+                allowUnknown: false,
+                makeReport: { $0.map { JunkStore.addSharedScreenshot(caller: $0) } }
+            )
+            return
+        }
         var pieces: [String] = []
         for item in items {
             var itemPieces: [String] = []
@@ -69,6 +84,18 @@ final class ShareViewController: UIViewController {
             return
         }
         await save(JunkStore.add(raw: raw, hint: "auto", note: "", source: "share"))
+    }
+
+    private func screenshotCaller(from provider: NSItemProvider) async -> String? {
+        guard let imageType = provider.registeredTypeIdentifiers.first(where: {
+            UTType($0)?.conforms(to: .image) == true
+        }) else { return nil }
+        return await withCheckedContinuation { continuation in
+            provider.loadFileRepresentation(forTypeIdentifier: imageType) { url, _ in
+                // The provider's temporary file is only available during this callback.
+                continuation.resume(returning: url.flatMap(Intake.screenshotCaller(from:)))
+            }
+        }
     }
 
     private func loadContactNumbers(_ provider: NSItemProvider) async -> [String] {
@@ -127,13 +154,20 @@ final class ShareViewController: UIViewController {
 
     private func confirmAudio(caller: String?) {
         label.text = "Log shared audio"
-        let alert = UIAlertController(
-            title: "Log a call",
+        confirmCall(
+            caller: caller,
             message: caller == nil
                 ? "No caller number came through with this recording. Paste or enter it, or leave it blank to log an unknown caller."
                 : "Confirm the caller’s number. The recording stays in its original app.",
-            preferredStyle: .alert
+            allowUnknown: true,
+            makeReport: { JunkStore.addSharedAudio(caller: $0) }
         )
+    }
+
+    private func confirmCall(
+        caller: String?, message: String, allowUnknown: Bool, makeReport: @escaping (String?) -> JunkReport?
+    ) {
+        let alert = UIAlertController(title: "Log a call", message: message, preferredStyle: .alert)
         alert.addTextField { field in
             field.placeholder = "Caller’s phone number"
             field.keyboardType = .phonePad
@@ -142,12 +176,14 @@ final class ShareViewController: UIViewController {
         let log = UIAlertAction(title: "Add to log", style: .default) { [weak self, weak alert] _ in
             guard let self else { return }
             let text = alert?.textFields?.first?.text ?? ""
-            Task { await self.save(JunkStore.addSharedAudio(caller: Intake.audioCaller(from: text))) }
+            guard let report = makeReport(Intake.audioCaller(from: text)) else { return }
+            Task { await self.save(report) }
         }
+        log.isEnabled = caller != nil || allowUnknown
         if let field = alert.textFields?.first {
             field.addAction(UIAction { [weak field, weak log] _ in
                 let text = field?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                log?.isEnabled = text.isEmpty || Intake.audioCaller(from: text) != nil
+                log?.isEnabled = (allowUnknown && text.isEmpty) || Intake.audioCaller(from: text) != nil
             }, for: .editingChanged)
         }
         alert.addAction(log)

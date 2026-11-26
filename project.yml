@@ -84,7 +84,8 @@ targets:
                   (ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.url" AND
                    NOT (ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.file-url")) OR
                   ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.audio" OR
-                  ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.contact"
+                  ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.contact" OR
+                  ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.image"
                 ).@count > 0
               ).@count > 0
           NSExtensionPointIdentifier: com.apple.share-services

@@ -1,6 +1,8 @@
 import Contacts
 import Foundation
+import ImageIO
 import UniformTypeIdentifiers
+import Vision
 
 enum ServiceEndpoint {
     /// Public community service. HTTPS only; no accounts.
@@ -129,6 +131,31 @@ struct Vault: Codable {
 }
 
 enum Intake {
+    static func screenshotCaller(from url: URL) -> String? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 2400,
+              ] as CFDictionary) else { return nil }
+
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.usesLanguageCorrection = false
+        // Phone shows caller ID near the top. Never look through the transcript for a number.
+        request.regionOfInterest = CGRect(x: 0, y: 0.72, width: 1, height: 0.23)
+        guard (try? VNImageRequestHandler(cgImage: image).perform([request])) != nil else { return nil }
+
+        let callers = Set((request.results ?? []).compactMap { observation -> String? in
+            guard let candidate = observation.topCandidates(1).first else { return nil }
+            let line = candidate.string.replacingOccurrences(
+                of: #"\s*[›❯>]\s*$"#, with: "", options: .regularExpression
+            )
+            return audioCaller(from: line)
+        })
+        return callers.count == 1 ? callers.first : nil
+    }
+
     static func contactNumbers(from data: Data) -> [String] {
         guard let contacts = try? CNContactVCardSerialization.contacts(with: data) else { return [] }
         return contactNumbers(from: contacts)
@@ -359,6 +386,11 @@ enum JunkStore {
     static func addSharedContact(caller: String) -> JunkReport {
         insert(kind: "call", address: caller,
                body: "Number imported from a shared contact card.", note: "", source: "share")
+    }
+
+    static func addSharedScreenshot(caller: String) -> JunkReport {
+        insert(kind: "call", address: caller,
+               body: "Caller number confirmed from a shared screenshot.", note: "", source: "share")
     }
 
     private static func insert(kind: String, address: String, body: String, note: String, source: String) -> JunkReport {
