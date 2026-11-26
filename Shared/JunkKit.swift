@@ -41,10 +41,6 @@ struct Profile: Codable, Equatable {
     var readyForFCC: Bool {
         [first, last, street, city, state, zip, phone, email].allSatisfy { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
     }
-    /// What the FCC form needs before a guided complaint makes sense.
-    var hasNameAndAddress: Bool {
-        [first, last, street, city, state, zip].allSatisfy { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-    }
 
     init() {}
 
@@ -87,13 +83,13 @@ struct JunkReport: Codable, Identifiable, Equatable {
     var confirmation: String
     var source: String
     var community: CommunityStatus = .notShared
-    /// Raw values of guided destinations the user has opened for this report.
-    var destinationsDone: [String] = []
+    /// Destinations with a verified web confirmation or a system composer send result.
+    var destinationsSent: [String] = []
 
     var headline: String { address.isEmpty ? "unknown" : address }
 
     enum CodingKeys: String, CodingKey {
-        case id, remoteID, createdAt, kind, address, body, note, status, confirmation, source, community, destinationsDone
+        case id, remoteID, createdAt, kind, address, body, note, status, confirmation, source, community, destinationsSent
     }
 }
 
@@ -111,7 +107,8 @@ extension JunkReport {
         confirmation = try c.decodeIfPresent(String.self, forKey: .confirmation) ?? ""
         source = try c.decodeIfPresent(String.self, forKey: .source) ?? "app"
         community = try c.decodeIfPresent(CommunityStatus.self, forKey: .community) ?? .notShared
-        destinationsDone = try c.decodeIfPresent([String].self, forKey: .destinationsDone) ?? []
+        // Older "done" markers could mean only that a webpage opened.
+        destinationsSent = try c.decodeIfPresent([String].self, forKey: .destinationsSent) ?? []
     }
 }
 
@@ -258,7 +255,7 @@ enum Intake {
 
 enum ComplaintText {
     static let fccFooter = [
-        "File at https://consumercomplaints.fcc.gov/hc/en-us/requests/new",
+        "File at https://consumercomplaints.fcc.gov/hc/en-us/requests/new?ticket_form_id=39744",
         "Issue: Unwanted calls/texts. Sub-issue: All other unwanted calls/texts.",
     ]
 
@@ -279,7 +276,7 @@ enum ComplaintText {
             "Reports from this sender in my log: \(sameSender)",
             "",
             "Description:",
-            "On \(when) I received an unwanted \(kindWord) from \(report.address). I did not consent to receive this communication and I have no business relationship with the sender.",
+            "On \(when) I logged an unwanted \(kindWord) from \(report.address).",
         ]
         if !body.isEmpty {
             lines += ["", "Content as received:", "\"\(body.replacingOccurrences(of: "\"", with: "'"))\""]

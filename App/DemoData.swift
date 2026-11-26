@@ -24,7 +24,7 @@ enum DemoData {
                 createdAt: now.addingTimeInterval(-minutesAgo * 60),
                 kind: kind, address: address, body: body, note: note,
                 status: "new", confirmation: "", source: "app",
-                community: community, destinationsDone: done.map(\.rawValue)
+                community: community, destinationsSent: done.map(\.rawValue)
             )
         }
 

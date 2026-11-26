@@ -15,6 +15,7 @@ enum Destination: String, CaseIterable, Identifiable, Codable {
     enum Action: Equatable {
         /// Sent in the background, no tap needed.
         case automatic
+        case fccForm
         /// Copy the complaint packet, then open a web form.
         case copyAndOpen(URL)
         /// Open a web page.
@@ -56,15 +57,15 @@ enum Destination: String, CaseIterable, Identifiable, Codable {
         case .community:
             "Adds the sender and message to the shared list that powers community call blocking. Sent automatically."
         case .fcc:
-            "Copies your complaint and opens the FCC form. The FCC asks for your name and mailing address."
+            "Fills the official form from You and this report. You review, attest, and submit."
         case .ftc:
-            "Copies your complaint and opens ReportFraud.ftc.gov."
+            "Prepares a complaint to paste into ReportFraud.ftc.gov. Submit it on their site."
         case .carrier7726:
             "Opens a text to 7726 (SPAM) with the message. Your carrier then replies asking for the sender’s number."
         case .apwg:
             "Sends phishing emails and texts with links to the Anti-Phishing Working Group."
         case .stateAG:
-            "Opens the directory to find your state attorney general’s complaint form."
+            "Copies your complaint and opens the state directory. Submit it on your state’s site."
         }
     }
 
@@ -99,8 +100,6 @@ enum Destination: String, CaseIterable, Identifiable, Codable {
             + (self == .apwg ? " with links" : "")
     }
 
-    var needsProfile: Bool { self == .fcc }
-
     /// Whether this destination is meaningful for the report at all.
     func applies(to report: JunkReport) -> Bool {
         let kind = report.kind.lowercased()
@@ -114,7 +113,7 @@ enum Destination: String, CaseIterable, Identifiable, Codable {
     func action(for report: JunkReport) -> Action {
         switch self {
         case .community: .automatic
-        case .fcc: .copyAndOpen(URL(string: "https://consumercomplaints.fcc.gov/hc/en-us/requests/new")!)
+        case .fcc: .fccForm
         case .ftc: .copyAndOpen(URL(string: "https://reportfraud.ftc.gov")!)
         case .carrier7726: .textMessage(recipient: "7726")
         case .apwg:

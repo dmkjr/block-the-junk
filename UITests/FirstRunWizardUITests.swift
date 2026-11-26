@@ -1,6 +1,24 @@
 import XCTest
 
 final class FirstRunWizardUITests: XCTestCase {
+    func testOpeningAndClosingFCCFormDoesNotMarkReportSubmitted() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo-data", "--skip-onboarding"]
+        app.launch()
+        let row = app.buttons["report.row"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 4))
+        row.tap()
+        let fcc = app.buttons["destination.fcc"]
+        app.scrollTo(fcc)
+        XCTAssertTrue(fcc.isEnabled)
+        fcc.tap()
+        XCTAssertTrue(app.staticTexts["fcc.filingStatus"].waitForExistence(timeout: 4))
+        app.navigationBars["FCC complaint"].buttons["Close"].tap()
+        XCTAssertTrue(fcc.waitForExistence(timeout: 4))
+        XCTAssertTrue(fcc.isEnabled)
+        XCTAssertFalse(fcc.staticTexts["Submitted"].exists)
+    }
+
     func testDeleteEntryRequiresConfirmationAndRemovesItFromLog() {
         let app = XCUIApplication()
         app.launchArguments = ["-demo-data", "--skip-onboarding"]

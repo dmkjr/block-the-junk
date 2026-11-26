@@ -94,10 +94,10 @@ final class IntakeTests: XCTestCase {
         let vault = try decoder.decode(Vault.self, from: Data(legacy.utf8))
 
         XCTAssertEqual(vault.profile.name, "Jamie Reporter")
-        XCTAssertTrue(vault.profile.hasNameAndAddress)
+        XCTAssertEqual(vault.profile.street, "1 Main")
         XCTAssertEqual(vault.reports.first?.address, "+18435550100")
         XCTAssertEqual(vault.reports.first?.community, .notShared, "Old reports are not shared after upgrade")
-        XCTAssertEqual(vault.reports.first?.destinationsDone, [])
+        XCTAssertEqual(vault.reports.first?.destinationsSent, [])
 
         let saved = String(decoding: try JSONEncoder().encode(vault), as: UTF8.self)
         XCTAssertFalse(saved.contains("token"))

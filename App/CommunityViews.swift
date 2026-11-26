@@ -67,6 +67,7 @@ struct SendMorePlacesCard: View {
     let report: JunkReport
     @State private var compose: ComposeRequest?
     @State private var profilePrompt = false
+    @State private var showFCCForm = false
 
     private var destinations: [Destination] {
         Destination.guided(for: report, settings: model.settings, canSendText: DeviceCapabilities.canSendText)
@@ -86,7 +87,7 @@ struct SendMorePlacesCard: View {
                         .font(.subheadline)
                         .foregroundStyle(JunkTheme.secondaryText)
                 } else {
-                    Text("One tap each. You review and send on their site.")
+                    Text("Review each report before sending. Opening a form does not submit it.")
                         .font(.subheadline)
                         .foregroundStyle(JunkTheme.secondaryText)
                     ForEach(destinations) { destination in
@@ -96,21 +97,30 @@ struct SendMorePlacesCard: View {
             }
         }
         .alert("Finish your profile first", isPresented: $profilePrompt) {
-            Button("Copy anyway and open") { run(.fcc) }
+            Button("Continue with available details") { run(.fcc) }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("The FCC form asks for your name and mailing address. Add them under You, or fill them in on the form.")
+        }
+        .sheet(isPresented: $showFCCForm) {
+            FCCFilingView(
+                draft: FCCDraft(profile: model.vault.profile, report: report,
+                                description: packet(for: .fcc, includeFooter: false)),
+                fallbackPacket: packet(for: .fcc)
+            ) {
+                model.markSent(.fcc, on: report)
+            }
         }
         .sheet(item: $compose) { request in
             switch request {
             case .text(let recipient, let body, let destination):
                 MessageComposer(recipient: recipient, body: body) { sent in
-                    if sent { model.markDone(destination, on: report) }
+                    if sent { model.markSent(destination, on: report) }
                 }
                 .ignoresSafeArea()
             case .mail(let recipient, let subject, let body, let destination):
                 MailComposer(recipient: recipient, subject: subject, body: body) { sent in
-                    if sent { model.markDone(destination, on: report) }
+                    if sent { model.markSent(destination, on: report) }
                 }
                 .ignoresSafeArea()
             }
@@ -118,9 +128,9 @@ struct SendMorePlacesCard: View {
     }
 
     private func row(_ destination: Destination) -> some View {
-        let done = report.destinationsDone.contains(destination.rawValue)
+        let done = model.vault.reports.first { $0.id == report.id }?.destinationsSent.contains(destination.rawValue) == true
         return Button {
-            if destination.needsProfile, !model.vault.profile.hasNameAndAddress {
+            if destination == .fcc, !model.vault.profile.readyForFCC {
                 profilePrompt = true
             } else {
                 run(destination)
@@ -142,11 +152,9 @@ struct SendMorePlacesCard: View {
                 }
                 Spacer(minLength: 6)
                 if done {
-                    StatusPill(text: "Done", color: JunkTheme.mint)
+                    StatusPill(text: destination == .fcc ? "Submitted" : "Sent", color: JunkTheme.mint)
                 } else {
-                    Image(systemName: "arrow.up.right")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(JunkTheme.mint)
+                    StatusPill(text: destination == .fcc ? "Review" : "To send", color: JunkTheme.sky)
                 }
             }
             .padding(12)
@@ -154,20 +162,22 @@ struct SendMorePlacesCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .disabled(done)
         .accessibilityIdentifier("destination.\(destination.rawValue)")
     }
 
     private func run(_ destination: Destination) {
+        Task { await Telemetry.shared.record("destination_opened", ["destination": destination.rawValue, "kind": report.kind]) }
         switch destination.action(for: report) {
         case .automatic:
             return
+        case .fccForm:
+            showFCCForm = true
         case .copyAndOpen(let url):
             UIPasteboard.general.string = packet(for: destination)
             openURL(url)
-            model.markDone(destination, on: report)
         case .open(let url):
             openURL(url)
-            model.markDone(destination, on: report)
         case .textMessage(let recipient):
             compose = .text(recipient: recipient, body: report.body, destination: destination)
         case .email(let recipient):
@@ -184,13 +194,12 @@ struct SendMorePlacesCard: View {
                 ]
                 if let url = components.url {
                     openURL(url)
-                    model.markDone(destination, on: report)
                 }
             }
         }
     }
 
-    private func packet(for destination: Destination) -> String {
+    private func packet(for destination: Destination, includeFooter: Bool = true) -> String {
         let count = model.vault.reports.filter { $0.address == report.address }.count
         let footer: [String]
         switch destination {
@@ -204,7 +213,7 @@ struct SendMorePlacesCard: View {
         default:
             footer = ComplaintText.fccFooter
         }
-        return ComplaintText.packet(report: report, profile: model.vault.profile, sameSender: count, footer: footer)
+        return ComplaintText.packet(report: report, profile: model.vault.profile, sameSender: count, footer: includeFooter ? footer : [])
     }
 }
 
@@ -344,7 +353,7 @@ struct DestinationToggleList: View {
                                     .fixedSize(horizontal: false, vertical: true)
                                 HStack(spacing: 6) {
                                     StatusPill(
-                                        text: destination.mode == .automatic ? "Automatic" : "One tap",
+                                        text: destination.mode == .automatic ? "Automatic" : destination == .fcc ? "Prefilled" : "Manual",
                                         color: destination.mode == .automatic ? JunkTheme.mint : JunkTheme.sky
                                     )
                                     Text(destination.kindsLabel)

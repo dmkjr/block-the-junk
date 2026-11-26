@@ -31,6 +31,40 @@ final class InstallIDTests: XCTestCase {
 }
 
 final class DestinationTests: XCTestCase {
+    func testLegacyDoneDoesNotBecomeASubmission() throws {
+        let original = report(kind: "call", body: "")
+        let data = try JSONEncoder.iso.encode(original)
+        var legacy = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        legacy.removeValue(forKey: "destinationsSent")
+        legacy["destinationsDone"] = ["fcc", "ftc"]
+        let decoded = try JSONDecoder.iso.decode(JunkReport.self, from: JSONSerialization.data(withJSONObject: legacy))
+        XCTAssertTrue(decoded.destinationsSent.isEmpty)
+
+        var confirmed = decoded
+        confirmed.destinationsSent = ["fcc"]
+        let restored = try JSONDecoder.iso.decode(JunkReport.self, from: JSONEncoder.iso.encode(confirmed))
+        XCTAssertEqual(restored.destinationsSent, ["fcc"])
+    }
+
+    func testFCCDraftUsesProfileAndEvidenceWithoutAttesting() {
+        var profile = Profile()
+        profile.email = "reporter@example.com"
+        profile.state = "SC"
+        profile.phone = "+1 (843) 555-0142"
+        var evidence = report(kind: "call", body: "")
+        evidence.address = "+14705550145"
+        let draft = FCCDraft(profile: profile, report: evidence, description: "User review required.")
+
+        XCTAssertEqual(draft.fields["request[anonymous_requester_email]"], profile.email)
+        XCTAssertEqual(draft.fields["request[custom_fields][22625614]"], "843-555-0142")
+        XCTAssertEqual(draft.fields["request[custom_fields][22664804]"], "470-555-0145")
+        XCTAssertEqual(draft.choices["22540114"], "South Carolina")
+        XCTAssertNil(draft.fields["request[custom_fields][22625624]"])
+        XCTAssertEqual(Destination.fcc.action(for: evidence), .fccForm)
+        XCTAssertTrue(FCCDraft.trusts(FCCDraft.url))
+        XCTAssertFalse(FCCDraft.trusts(URL(string: "https://consumercomplaints.fcc.gov.example.com")))
+    }
+
     func testApplicabilityPerKind() {
         let call = report(kind: "call", body: "Car warranty")
         let plainText = report(kind: "text", body: "Your prize is waiting, reply YES")

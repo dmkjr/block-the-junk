@@ -87,14 +87,13 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func markDone(_ destination: Destination, on report: JunkReport) {
+    func markSent(_ destination: Destination, on report: JunkReport) {
         JunkStore.modify(id: report.id) { current in
-            if !current.destinationsDone.contains(destination.rawValue) {
-                current.destinationsDone.append(destination.rawValue)
+            if !current.destinationsSent.contains(destination.rawValue) {
+                current.destinationsSent.append(destination.rawValue)
             }
         }
         reload()
-        Task { await Telemetry.shared.record("destination_opened", ["destination": destination.rawValue, "kind": report.kind]) }
     }
 
     func setDestination(_ destination: Destination, enabled: Bool) {
@@ -338,7 +337,7 @@ private struct EmptyLogView: View {
                     Divider().overlay(JunkTheme.line)
                     FeatureRow(number: "02", title: "Share", detail: "The sender and message join the shared database that powers community call blocking.", icon: "person.3.fill", color: JunkTheme.sky)
                     Divider().overlay(JunkTheme.line)
-                    FeatureRow(number: "03", title: "Send to more places", detail: "One tap each for the FCC, the FTC, your carrier, and more.", icon: "paperplane.fill", color: JunkTheme.coral)
+                    FeatureRow(number: "03", title: "Send to more places", detail: "Prepare an FCC complaint from your profile or open the other reporting options.", icon: "paperplane.fill", color: JunkTheme.coral)
                 }
             }
             Button(action: addAction) {
@@ -860,7 +859,7 @@ struct GuideView: View {
             VStack(alignment: .leading, spacing: 16) {
                 Eyebrow(text: "From evidence to action")
                 Text("Save once. Send everywhere.").font(.title3.bold())
-                Text("Every entry becomes a dated record and joins the shared junk database. Then send it to the FCC, the FTC, or your carrier with one tap each.")
+                Text("Each entry becomes a dated record. Prepare it for the FCC, the FTC, or your carrier and review it before sending.")
                     .font(.subheadline).foregroundStyle(JunkTheme.secondaryText)
                 HStack(spacing: 10) {
                     StatusPill(text: "Capture", color: JunkTheme.sky)

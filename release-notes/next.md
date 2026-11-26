@@ -2,6 +2,9 @@
 
 ## Changelog
 
+- Added an in-app FCC review form that prepares the complaint from You and the evidence log. The user reviews, attests, and submits on the FCC form.
+- Agency links and older opened-form markers no longer show Done. The FCC row shows Submitted only after the FCC confirmation appears.
+
 - Added on-device caller detection for shared Phone screenshots, with review before saving.
 
 - Improved voicemail caller prefill using the shared caption and audio filename when the standard share title omits the number.
@@ -24,6 +27,9 @@
 - Added an App Store privacy manifest and removed the insecure-network exception.
 
 ## What to Test
+
+- Open FCC from a call report with a completed You profile, then review the populated fields without submitting a test complaint.
+- Close the FCC form or open FTC and confirm that neither shows Submitted. Check an older report previously marked Done and confirm it no longer claims a submission.
 
 - Share a Phone voicemail screenshot with a different callback number in the transcript. Confirm that only the caller in the header is suggested and that Cancel creates no entry.
 
