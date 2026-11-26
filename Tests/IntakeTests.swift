@@ -1,7 +1,34 @@
 import XCTest
+import UniformTypeIdentifiers
 @testable import ReportTheJunk
 
 final class IntakeTests: XCTestCase {
+    func testSharedAudioFallsBackToProvidedFilename() async {
+        let file = URL(fileURLWithPath: "/tmp/+1 (470) 555-0145.m4a")
+        let provider = NSItemProvider(item: file as NSURL, typeIdentifier: UTType.fileURL.identifier)
+        provider.suggestedName = "Audio Recording"
+        let caller = await Intake.sharedAudioCaller(provider, title: "Voicemail", caption: nil)
+        XCTAssertEqual(caller, "+14705550145")
+    }
+
+    func testSharedAudioReadsFilenameFromAnAudioFileRepresentation() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("+1 (470) 555-0145.m4a")
+        try Data([0]).write(to: file)
+        let provider = NSItemProvider()
+        provider.registerFileRepresentation(
+            forTypeIdentifier: UTType.mpeg4Audio.identifier, fileOptions: [], visibility: .all
+        ) { completion in
+            completion(file, false, nil)
+            return nil
+        }
+
+        let caller = await Intake.sharedAudioCaller(provider, title: nil, caption: nil)
+        XCTAssertEqual(caller, "+14705550145")
+    }
+
     func testSharedContactExtractsOnlyDistinctPhoneNumbers() {
         let card = """
         BEGIN:VCARD
@@ -21,7 +48,12 @@ final class IntakeTests: XCTestCase {
 
     func testSharedAudioPrefillsOnlyAnUnambiguousPhoneNumber() {
         XCTAssertEqual(Intake.audioCaller(from: "+1 (470) 555-0145.m4a"), "+14705550145")
+        XCTAssertEqual(Intake.audioCaller(from: "Voicemail from +1 (470) 555-0145.m4a"), "+14705550145")
+        XCTAssertEqual(Intake.audioCaller(from: "Caller: (470) 555‑0145"), "+14705550145")
         XCTAssertNil(Intake.audioCaller(from: "Voicemail 2026-11-25 15.28.m4a"))
+        XCTAssertNil(Intake.audioCaller(from: "Please call me at 470-555-0145"))
+        XCTAssertNil(Intake.audioCaller(from: "2026-11-25.m4a"))
+        XCTAssertNil(Intake.audioCaller(from: "2026-11-25 13.m4a"))
         XCTAssertNil(Intake.audioCaller(from: "Recording.m4a"))
     }
 

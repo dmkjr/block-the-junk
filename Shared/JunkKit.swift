@@ -1,5 +1,6 @@
 import Contacts
 import Foundation
+import UniformTypeIdentifiers
 
 enum ServiceEndpoint {
     /// Public community service. HTTPS only; no accounts.
@@ -152,9 +153,41 @@ enum Intake {
             of: #"\.(m4a|mp3|wav|aac|caf|aiff)$"#,
             with: "", options: [.regularExpression, .caseInsensitive]
         )
-        guard let number = BlocklistBuilder.phoneNumber(from: withoutExtension),
+        let numberText = withoutExtension.replacingOccurrences(
+            of: #"^(?:voicemail from\s+|caller:\s*|tel:\s*)"#,
+            with: "", options: [.regularExpression, .caseInsensitive]
+        )
+        .replacingOccurrences(of: #"[\u2010-\u2015\u2212]"#, with: "-", options: .regularExpression)
+        .replacingOccurrences(of: #"[\u00a0\u202f]"#, with: " ", options: .regularExpression)
+        guard numberText.range(of: #"^\d{4}-\d{2}-\d{2}(?:\D|$)"#, options: .regularExpression) == nil,
+              let number = BlocklistBuilder.phoneNumber(from: numberText),
               number >= BlocklistBuilder.minimumBlockable else { return nil }
         return "+\(number)"
+    }
+
+    static func sharedAudioCaller(_ provider: NSItemProvider, title: String?, caption: String?) async -> String? {
+        for candidate in [provider.suggestedName, title, caption].compactMap({ $0 }) {
+            if let caller = audioCaller(from: candidate) { return caller }
+        }
+
+        if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+            let caller: String? = await withCheckedContinuation { continuation in
+                provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
+                    let url = item as? URL
+                    continuation.resume(returning: url.flatMap { $0.isFileURL ? audioCaller(from: $0.lastPathComponent) : nil })
+                }
+            }
+            if let caller { return caller }
+        }
+
+        guard let audioType = provider.registeredTypeIdentifiers.first(where: {
+            UTType($0)?.conforms(to: .audio) == true
+        }) else { return nil }
+        return await withCheckedContinuation { continuation in
+            provider.loadFileRepresentation(forTypeIdentifier: audioType) { url, _ in
+                continuation.resume(returning: url.flatMap { audioCaller(from: $0.lastPathComponent) })
+            }
+        }
     }
 
     static func parse(_ raw: String, hint: String = "auto") -> (kind: String, address: String, text: String) {

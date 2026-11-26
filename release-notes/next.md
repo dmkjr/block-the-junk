@@ -2,6 +2,8 @@
 
 ## Changelog
 
+- Improved voicemail caller prefill using the shared caption and audio filename when the standard share title omits the number.
+
 - Added missed-call contact card sharing from Phone, with a choice of which number to log.
 
 - Added a confirmed Delete from log action on Evidence detail.
@@ -20,6 +22,8 @@
 - Added an App Store privacy manifest and removed the insecure-network exception.
 
 ## What to Test
+
+- Share a voicemail with the caller’s number in the audio filename. Confirm the number prefills, then try a recording without a number and confirm manual entry is available.
 
 - Open a missed call in Phone, tap Share Contact, choose Report the Junk, and confirm the selected number appears in Reports as a call.
 

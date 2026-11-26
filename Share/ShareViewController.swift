@@ -47,10 +47,9 @@ final class ShareViewController: UIViewController {
         }
         for item in items {
             if let audio = item.attachments?.first(where: { $0.hasItemConformingToTypeIdentifier(UTType.audio.identifier) }) {
-                let caller = [audio.suggestedName, item.attributedTitle?.string]
-                    .compactMap { $0 }
-                    .compactMap(Intake.audioCaller(from:))
-                    .first
+                let caller = await Intake.sharedAudioCaller(
+                    audio, title: item.attributedTitle?.string, caption: item.attributedContentText?.string
+                )
                 confirmAudio(caller: caller)
                 return
             }
@@ -130,7 +129,9 @@ final class ShareViewController: UIViewController {
         label.text = "Log shared audio"
         let alert = UIAlertController(
             title: "Log a call",
-            message: "Confirm the caller’s number, or leave it blank if unknown. The recording stays in its original app.",
+            message: caller == nil
+                ? "No caller number came through with this recording. Paste or enter it, or leave it blank to log an unknown caller."
+                : "Confirm the caller’s number. The recording stays in its original app.",
             preferredStyle: .alert
         )
         alert.addTextField { field in
