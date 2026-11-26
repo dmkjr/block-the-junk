@@ -3,6 +3,7 @@
 ## Changelog
 
 - Added an in-app FCC review form that prepares the complaint from You and the evidence log. The user reviews, attests, and submits on the FCC form.
+- FCC form retries stay in the app. A failed or interrupted submission is shown separately from an FCC receipt.
 - Agency links and older opened-form markers no longer show Done. The FCC row shows Submitted only after the FCC confirmation appears.
 
 - Added on-device caller detection for shared Phone screenshots, with review before saving.

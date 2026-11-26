@@ -13,6 +13,7 @@ final class FirstRunWizardUITests: XCTestCase {
         XCTAssertTrue(fcc.isEnabled)
         fcc.tap()
         XCTAssertTrue(app.staticTexts["fcc.filingStatus"].waitForExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["Copy & open in Safari"].exists)
         app.navigationBars["FCC complaint"].buttons["Close"].tap()
         XCTAssertTrue(fcc.waitForExistence(timeout: 4))
         XCTAssertTrue(fcc.isEnabled)

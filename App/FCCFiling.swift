@@ -66,11 +66,12 @@ struct FCCDraft {
 
 struct FCCFilingView: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.openURL) private var openURL
     let draft: FCCDraft
     let fallbackPacket: String
     let submitted: () -> Void
     @State private var state = FCCFormState.loading
+    @State private var formInstance = UUID()
+    @State private var copied = false
 
     var body: some View {
         NavigationStack {
@@ -88,6 +89,7 @@ struct FCCFilingView: View {
                         state = value
                         if value == .submitted { submitted() }
                     }
+                    .id(formInstance)
                 }
             }
             .navigationTitle("FCC complaint")
@@ -96,30 +98,41 @@ struct FCCFilingView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { dismiss() }
                 }
-                if state != .submitted {
+                if state == .unavailable {
+                    ToolbarItem(placement: .secondaryAction) {
+                        Button("Retry FCC form") {
+                            guard !AppEnvironment.isOffline else { return }
+                            state = .loading
+                            formInstance = UUID()
+                        }
+                    }
+                }
+                if state == .manual || state == .unavailable {
                     ToolbarItem(placement: .primaryAction) {
-                        Button("Copy & open in Safari") {
+                        Button(copied ? "Copied" : "Copy complaint") {
                             UIPasteboard.general.string = fallbackPacket
-                            openURL(FCCDraft.url)
+                            copied = true
                         }
                     }
                 }
             }
         }
         .onAppear {
-            if AppEnvironment.isOffline { state = .manual }
+            if AppEnvironment.isOffline { state = .unavailable }
         }
     }
 }
 
 private enum FCCFormState: Equatable {
-    case loading, review, manual, submitted
+    case loading, review, manual, unavailable, unconfirmed, submitted
 
     var message: String {
         switch self {
         case .loading: "Preparing the FCC’s official form…"
         case .review: "Review the prefilled details, complete any remaining fields, and submit on this form. The FCC asks you to make the declaration yourself."
-        case .manual: "Some fields couldn’t be filled. Complete the official form below, or copy your complaint and open it in Safari. No submission has been confirmed."
+        case .manual: "Some fields may need your input. You can copy your complaint and paste it into the form below."
+        case .unavailable: "The FCC form couldn’t load. Retry here when you’re connected."
+        case .unconfirmed: "No confirmation came back. Check for an FCC confirmation email before trying again."
         case .submitted: "The FCC confirmed that your complaint was submitted."
         }
     }
@@ -141,13 +154,15 @@ private struct FCCWebForm: UIViewRepresentable {
         ))
         let view = WKWebView(frame: .zero, configuration: config)
         view.navigationDelegate = context.coordinator
-        view.load(URLRequest(url: FCCDraft.url))
+        view.load(URLRequest(url: FCCDraft.url, timeoutInterval: 25))
         return view
     }
 
     func updateUIView(_ uiView: WKWebView, context: Context) {}
 
     static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
+        uiView.navigationDelegate = nil
+        uiView.stopLoading()
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "fccReceipt", contentWorld: .defaultClient)
     }
 
@@ -184,6 +199,17 @@ private struct FCCWebForm: UIViewRepresentable {
             }
         }
 
+        func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse,
+                     decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+            if response.isForMainFrame, let http = response.response as? HTTPURLResponse,
+               http.statusCode >= 400 {
+                showLoadFailure()
+                decisionHandler(.cancel)
+                return
+            }
+            decisionHandler(.allow)
+        }
+
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
             guard message.name == "fccReceipt", message.frameInfo.isMainFrame,
                   FCCDraft.trusts(message.frameInfo.request.url),
@@ -193,11 +219,15 @@ private struct FCCWebForm: UIViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-            if !confirmed { update(.manual) }
+            showLoadFailure()
         }
 
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-            if !confirmed { update(.manual) }
+            showLoadFailure()
+        }
+
+        private func showLoadFailure() {
+            if !confirmed { update(attemptedPrefill ? .unconfirmed : .unavailable) }
         }
 
         private static let receiptScript = """
