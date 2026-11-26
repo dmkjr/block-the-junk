@@ -1,3 +1,4 @@
+import Contacts
 import Foundation
 
 enum ServiceEndpoint {
@@ -127,6 +128,24 @@ struct Vault: Codable {
 }
 
 enum Intake {
+    static func contactNumbers(from data: Data) -> [String] {
+        guard let contacts = try? CNContactVCardSerialization.contacts(with: data) else { return [] }
+        return contactNumbers(from: contacts)
+    }
+
+    static func contactNumbers(from contacts: [CNContact]) -> [String] {
+        var seen = Set<String>()
+        return contacts.filter { $0.isKeyAvailable(CNContactPhoneNumbersKey) }
+            .flatMap { $0.phoneNumbers }.compactMap { phone in
+            let value = phone.value.stringValue
+            let raw = value.lowercased().hasPrefix("tel:") ? String(value.dropFirst(4)) : value
+            guard let number = BlocklistBuilder.phoneNumber(from: raw),
+                  number >= BlocklistBuilder.minimumBlockable else { return nil }
+            let normalized = "+\(number)"
+            return seen.insert(normalized).inserted ? normalized : nil
+        }
+    }
+
     static func audioCaller(from title: String) -> String? {
         let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let withoutExtension = name.replacingOccurrences(
@@ -302,6 +321,11 @@ enum JunkStore {
     static func addSharedAudio(caller: String?) -> JunkReport {
         insert(kind: "call", address: caller ?? "unknown",
                body: "Shared audio. The recording stays in its original app.", note: "", source: "share")
+    }
+
+    static func addSharedContact(caller: String) -> JunkReport {
+        insert(kind: "call", address: caller,
+               body: "Number imported from a shared contact card.", note: "", source: "share")
     }
 
     private static func insert(kind: String, address: String, body: String, note: String, source: String) -> JunkReport {

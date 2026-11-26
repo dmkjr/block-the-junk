@@ -1,3 +1,4 @@
+import Contacts
 import UIKit
 import UniformTypeIdentifiers
 
@@ -32,6 +33,18 @@ final class ShareViewController: UIViewController {
 
     private func ingest() async {
         let items = extensionContext?.inputItems as? [NSExtensionItem] ?? []
+        let contacts = items.flatMap { $0.attachments ?? [] }
+            .filter { $0.hasItemConformingToTypeIdentifier(UTType.contact.identifier) }
+        if !contacts.isEmpty {
+            var numbers: [String] = []
+            for provider in contacts {
+                for number in await loadContactNumbers(provider) where !numbers.contains(number) {
+                    numbers.append(number)
+                }
+            }
+            confirmContact(numbers: numbers)
+            return
+        }
         for item in items {
             if let audio = item.attachments?.first(where: { $0.hasItemConformingToTypeIdentifier(UTType.audio.identifier) }) {
                 let caller = [audio.suggestedName, item.attributedTitle?.string]
@@ -57,6 +70,60 @@ final class ShareViewController: UIViewController {
             return
         }
         await save(JunkStore.add(raw: raw, hint: "auto", note: "", source: "share"))
+    }
+
+    private func loadContactNumbers(_ provider: NSItemProvider) async -> [String] {
+        let contactType = provider.registeredTypeIdentifiers.first {
+            UTType($0)?.conforms(to: .vCard) == true
+        } ?? provider.registeredTypeIdentifiers.first {
+            UTType($0)?.conforms(to: .contact) == true
+        } ?? UTType.contact.identifier
+
+        return await withCheckedContinuation { continuation in
+            provider.loadItem(forTypeIdentifier: contactType, options: nil) { item, _ in
+                if let contact = item as? CNContact {
+                    continuation.resume(returning: Intake.contactNumbers(from: [contact]))
+                    return
+                }
+                let sizeLimit = 2 * 1024 * 1024
+                let data: Data?
+                if let url = item as? URL, url.isFileURL,
+                   let file = try? FileHandle(forReadingFrom: url) {
+                    defer { try? file.close() }
+                    data = try? file.read(upToCount: sizeLimit + 1)
+                } else if let text = item as? String {
+                    data = Data(text.utf8)
+                } else {
+                    data = item as? Data
+                }
+                guard let data, data.count <= sizeLimit else {
+                    continuation.resume(returning: [])
+                    return
+                }
+                continuation.resume(returning: Intake.contactNumbers(from: data))
+            }
+        }
+    }
+
+    private func confirmContact(numbers: [String]) {
+        label.text = "Log a shared number"
+        let alert = UIAlertController(
+            title: numbers.isEmpty ? "No phone number found" : "Which number was the junk caller?",
+            message: numbers.isEmpty
+                ? "Include a phone number in Shared Info, or enter it manually in Report the Junk."
+                : "Only the number you choose will be used for this report.",
+            preferredStyle: .alert
+        )
+        for number in numbers {
+            alert.addAction(UIAlertAction(title: "Log \(number)", style: .default) { [weak self] _ in
+                guard let self else { return }
+                Task { await self.save(JunkStore.addSharedContact(caller: number)) }
+            })
+        }
+        alert.addAction(UIAlertAction(title: numbers.isEmpty ? "Done" : "Cancel", style: .cancel) { [weak self] _ in
+            self?.extensionContext?.completeRequest(returningItems: nil)
+        })
+        present(alert, animated: true)
     }
 
     private func confirmAudio(caller: String?) {

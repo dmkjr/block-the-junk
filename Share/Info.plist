@@ -30,7 +30,8 @@
     ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.text" OR
     (ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.url" AND
      NOT (ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.file-url")) OR
-    ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.audio"
+    ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.audio" OR
+    ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.contact"
   ).@count &gt; 0
 ).@count &gt; 0</string>
 		</dict>

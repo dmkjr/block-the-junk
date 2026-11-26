@@ -2,6 +2,23 @@ import XCTest
 @testable import ReportTheJunk
 
 final class IntakeTests: XCTestCase {
+    func testSharedContactExtractsOnlyDistinctPhoneNumbers() {
+        let card = """
+        BEGIN:VCARD
+        VERSION:3.0
+        N:Example;Test;;;
+        FN:Test Example
+        TEL;TYPE=CELL:+1 (830) 555-0120
+        TEL;TYPE=HOME:830-555-0120
+        TEL;TYPE=WORK:+44 20 7946 0958
+        EMAIL:test@example.com
+        NOTE:Reference 8435550199
+        END:VCARD
+        """
+        XCTAssertEqual(Intake.contactNumbers(from: Data(card.utf8)), ["+18305550120", "+442079460958"])
+        XCTAssertEqual(Intake.contactNumbers(from: Data("not a contact".utf8)), [])
+    }
+
     func testSharedAudioPrefillsOnlyAnUnambiguousPhoneNumber() {
         XCTAssertEqual(Intake.audioCaller(from: "+1 (470) 555-0145.m4a"), "+14705550145")
         XCTAssertNil(Intake.audioCaller(from: "Voicemail 2026-11-25 15.28.m4a"))

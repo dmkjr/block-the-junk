@@ -2,6 +2,8 @@
 
 ## Changelog
 
+- Added missed-call contact card sharing from Phone, with a choice of which number to log.
+
 - Added a confirmed Delete from log action on Evidence detail.
 - Added voicemail and shared audio intake with an editable caller number.
 
@@ -18,6 +20,8 @@
 - Added an App Store privacy manifest and removed the insecure-network exception.
 
 ## What to Test
+
+- Open a missed call in Phone, tap Share Contact, choose Report the Junk, and confirm the selected number appears in Reports as a call.
 
 - Delete a sample entry from Evidence detail and verify the Reports count updates.
 - On an iPhone, share a voicemail from Phone, choose Report the Junk, review the caller number, and confirm the call appears in Reports. The audio stays in Phone.
