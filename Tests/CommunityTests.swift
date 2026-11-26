@@ -92,6 +92,8 @@ final class DestinationTests: XCTestCase {
         XCTAssertEqual(draft.fields["request[custom_fields][22625614]"], "843-555-0142")
         XCTAssertEqual(draft.fields["request[custom_fields][22664804]"], "470-555-0145")
         XCTAssertEqual(draft.choices["22540114"], "South Carolina")
+        XCTAssertEqual(draft.choices["22636844"], "No")
+        XCTAssertNil(draft.choices["22625624"])
         XCTAssertNil(draft.fields["request[custom_fields][22625624]"])
         XCTAssertEqual(Destination.fcc.action(for: evidence), .fccForm)
         XCTAssertTrue(FCCDraft.trusts(FCCDraft.url))

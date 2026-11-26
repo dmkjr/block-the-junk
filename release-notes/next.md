@@ -2,6 +2,8 @@
 
 ## Changelog
 
+- FCC complaints prepared from You prefill the personal filing option and provide a shortcut to the next required field. The user makes the FCC declaration on the official form.
+
 - FCC and FTC Submit actions now show Awaiting receipt until the agency confirms. Existing filings can be recorded separately under Already filed.
 - FTC reporting opens inside Report the Junk, selects the unwanted-call form when requested, and prefills the known caller, complaint and profile fields.
 
@@ -31,6 +33,8 @@
 - Added an App Store privacy manifest and removed the insecure-network exception.
 
 ## What to Test
+
+- Verify Filing on Behalf of Someone is set to No and remains editable. Tap Next required field to reach the first blank answer or the declaration. Verify the declaration stays unchecked until the user checks it.
 
 - Open FTC from a call, choose Unwanted call, and verify the receiving number and call selection prefill. Try Scam or fraud separately and verify your contact details and evidence are filled as those steps appear. Do not submit test complaints.
 - Verify an attempted FCC or FTC submission without confirmation remains Awaiting receipt and that Already filed records a user-confirmed filing without sending another report.

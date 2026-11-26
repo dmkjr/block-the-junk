@@ -32,6 +32,7 @@ struct FCCDraft {
             "22619354": "Unwanted Calls/Texts (including do not call and spoofing)",
             "360000167206": "All Other Unwanted Calls/Texts",
             "22540114": Self.states[state.uppercased()] ?? state,
+            "22636844": "No",
         ]
     }
 
@@ -164,6 +165,7 @@ struct FCCFilingView: View {
     @State private var formInstance = UUID()
     @State private var copied = false
     @State private var confirmAlreadyFiled = false
+    @State private var requiredFieldRequest = 0
 
     var body: some View {
         NavigationStack {
@@ -171,6 +173,10 @@ struct FCCFilingView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(state.message(for: kind))
                         .accessibilityIdentifier("fcc.filingStatus")
+                    if kind == .fcc && (state == .review || state == .manual) {
+                        Button("Next required field") { requiredFieldRequest += 1 }
+                            .accessibilityIdentifier("fcc.nextRequiredField")
+                    }
                     if state != .submitted {
                         Button("Already filed?") { confirmAlreadyFiled = true }
                             .accessibilityIdentifier("agency.alreadyFiled")
@@ -183,7 +189,7 @@ struct FCCFilingView: View {
                 if AppEnvironment.isOffline {
                     Spacer()
                 } else {
-                    FCCWebForm(kind: kind, draft: draft, attempted: {
+                    FCCWebForm(kind: kind, draft: draft, requiredFieldRequest: requiredFieldRequest, attempted: {
                         attempted()
                         state = .awaitingReceipt
                     }) { value in
@@ -240,9 +246,12 @@ private enum FCCFormState: Equatable {
         let agency = kind.destination.shortTitle
         return switch self {
         case .loading: "Preparing the official \(agency) form…"
-        case .review: kind == .ftcUnwantedCall
-            ? "Review the prefilled number. Enter when the call happened and answer the remaining questions before submitting."
-            : "Review the prefilled details and answer any remaining questions before submitting."
+        case .review:
+            switch kind {
+            case .fcc: "Review your details and confirm you’re filing for yourself. Complete any required answers, then check the FCC declaration and tap Submit."
+            case .ftcUnwantedCall: "Review the prefilled number. Enter when the call happened and answer the remaining questions before submitting."
+            case .ftcFraud: "Review the prefilled details and answer any remaining questions before submitting."
+            }
         case .manual: "Some fields may need your input. You can copy your complaint and paste it into the form below."
         case .unavailable: "The \(agency) form couldn’t load. Retry here when you’re connected."
         case .awaitingReceipt: "Waiting for \(agency) confirmation. Review any errors the form shows."
@@ -255,6 +264,7 @@ private enum FCCFormState: Equatable {
 private struct FCCWebForm: UIViewRepresentable {
     let kind: AgencyFilingKind
     let draft: FCCDraft
+    let requiredFieldRequest: Int
     let attempted: () -> Void
     let update: (FCCFormState) -> Void
 
@@ -274,7 +284,9 @@ private struct FCCWebForm: UIViewRepresentable {
         return view
     }
 
-    func updateUIView(_ uiView: WKWebView, context: Context) {}
+    func updateUIView(_ uiView: WKWebView, context: Context) {
+        context.coordinator.revealRequiredField(in: uiView, request: requiredFieldRequest)
+    }
 
     static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
         uiView.navigationDelegate = nil
@@ -291,6 +303,7 @@ private struct FCCWebForm: UIViewRepresentable {
         private var attemptedPrefill = false
         private var submitAttempted = false
         private var confirmed = false
+        private var lastRequiredFieldRequest = 0
 
         init(kind: AgencyFilingKind, draft: FCCDraft, attempted: @escaping () -> Void, update: @escaping (FCCFormState) -> Void) {
             self.kind = kind
@@ -355,6 +368,45 @@ private struct FCCWebForm: UIViewRepresentable {
             submitAttempted = true
             attempted()
         }
+
+        func revealRequiredField(in webView: WKWebView, request: Int) {
+            guard kind == .fcc, request > lastRequiredFieldRequest, kind.trusts(webView.url) else { return }
+            lastRequiredFieldRequest = request
+            webView.evaluateJavaScript(Self.revealRequiredFieldScript, completionHandler: nil)
+        }
+
+        private static let revealRequiredFieldScript = #"""
+        (() => {
+          if (location.origin !== 'https://consumercomplaints.fcc.gov') return;
+          const form = document.querySelector('form#new_request, form#new-request-form, #new-request-form form');
+          if (!form) return;
+          const visible = e => !!e?.getClientRects().length && getComputedStyle(e).visibility === 'visible';
+          const role = form.querySelector('#request_custom_fields_22636844');
+          const attest = form.querySelector('input[type="checkbox"][name="request[custom_fields][22625624]"]');
+          for (const field of form.elements) {
+            if (field.disabled || !field.matches('input,select,textarea')) continue;
+            const wrapper = field.closest('.form-field, .form-group');
+            const required = field === role || field === attest || field.required ||
+              field.getAttribute('aria-required') === 'true' || wrapper?.matches('.required') ||
+              wrapper?.querySelector('[aria-required="true"]');
+            if (!required) continue;
+            const widget = wrapper?.querySelector('a.nesty-input, [role="combobox"]');
+            const editor = field.name === 'request[description]' ? wrapper?.querySelector('[contenteditable="true"]') : null;
+            const target = [widget, editor, field].find(visible);
+            if (!target) continue;
+            if (field.type === 'hidden' && target === field) continue;
+            const empty = field.type === 'checkbox' ? !field.checked :
+              field.type === 'radio' ? !Array.from(form.elements).some(e => e.name === field.name && e.checked) :
+              !((target === editor ? editor.textContent : field.value) || '').trim() || field.value === '-';
+            if (!empty) continue;
+            target.scrollIntoView({block: 'center'});
+            target.focus({preventScroll: true});
+            return;
+          }
+          const submit = [...form.querySelectorAll('[type="submit"]')].find(visible);
+          submit?.scrollIntoView({block: 'center'});
+        })()
+        """#
 
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
             showLoadFailure()
@@ -456,7 +508,7 @@ private struct FCCWebForm: UIViewRepresentable {
         const visible = element => !!element?.getClientRects().length;
         const normalize = text => (text || '').replace(/\s+/g, ' ').trim().toLowerCase();
         function setValue(element, value) {
-          if (!element || !value || element.value) return false;
+          if (!element || !value || (element.value && element.value !== '-')) return false;
           element.value = value;
           for (const name of ['input', 'change']) element.dispatchEvent(new Event(name, {bubbles: true}));
           return element.value === value;
@@ -465,10 +517,16 @@ private struct FCCWebForm: UIViewRepresentable {
         async function selectChoice(id, label) {
           const input = form.querySelector('#request_custom_fields_' + id);
           if (!input || !label || !allowedPage()) return false;
+          if (input.tagName === 'SELECT') {
+            const option = [...input.options].find(item => normalize(item.textContent) === normalize(label));
+            if (!option || !visible(input)) return false;
+            if (!input.value || input.value === '-') setValue(input, option.value);
+            return input.value === option.value;
+          }
           const wrapper = input.closest('.form-field');
           const trigger = wrapper?.querySelector('a.nesty-input, [role="combobox"]');
           if (!visible(trigger)) return false;
-          if (input.value) return normalize(trigger.textContent) === normalize(label);
+          if (input.value && input.value !== '-') return normalize(trigger.textContent) === normalize(label);
           trigger.click();
           await pause();
           const options = [...document.querySelectorAll('.nesty-panel li, [role="listbox"] [role="option"]')];
@@ -483,7 +541,7 @@ private struct FCCWebForm: UIViewRepresentable {
         }
 
         let selected = true;
-        for (const id of ['22619354', '360000167206', '22540114']) {
+        for (const id of ['22619354', '360000167206', '22540114', '22636844']) {
           const choice = await selectChoice(id, choices[id]);
           selected = selected && choice;
         }
