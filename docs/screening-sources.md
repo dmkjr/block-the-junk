@@ -2,7 +2,7 @@
 
 | Source ID | Publisher | Source | Use in the app |
 | --- | --- | --- | --- |
-| community | Block The Junk | Existing community reports and blocklist endpoint | Blocking when the user enables the community list |
+| community | Block The Junk | Community reports and the owner review queue | Labels for recent corroborated reports and optional blocking for approved reports |
 | fcc | FCC | [Unwanted calls dataset](https://opendata.fcc.gov/Consumer/Consumer-Complaints-Data-Unwanted-Calls/vakf-fz8e) | Suspected spam labels |
 | ftc | FTC | [Do Not Call API](https://www.ftc.gov/developer/api/v0/endpoints/do-not-call-dnc-reported-calls-data-api) and [official CSVs](https://www.ftc.gov/policy-notices/open-government/data-sets/do-not-call-data) | Suspected spam labels |
 

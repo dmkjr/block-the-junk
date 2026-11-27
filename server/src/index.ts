@@ -70,6 +70,7 @@ const BLOCKABLE_SQL = `${PHONE_SQL}
   AND address NOT IN (SELECT number FROM protected_numbers)
   AND substr(address, 3) NOT IN (SELECT number FROM protected_numbers)
   AND address NOT IN (${SUPPRESSED_SQL})`;
+const CONFIRMED_BLOCK_SQL = `${BLOCKABLE_SQL} AND review.decision = 'approved'`;
 
 function recomputeStatements(db: D1Database, address: string, t: number): D1PreparedStatement[] {
   return [
@@ -147,7 +148,7 @@ async function submitReport(req: Request, env: Env): Promise<Response> {
 
 async function blocklist(req: Request, env: Env): Promise<Response> {
   const url = new URL(req.url);
-  const th = threshold(env);
+  const th = Math.max(3, threshold(env));
   const sinceRaw = url.searchParams.get("since");
   let since = 0;
   if (sinceRaw !== null && sinceRaw !== "") {
@@ -155,10 +156,13 @@ async function blocklist(req: Request, env: Env): Promise<Response> {
     if (!Number.isFinite(since) || since < 0) throw new HttpError(400, "since must be unix seconds.");
   }
   const rows = await env.DB.prepare(
-    `SELECT address FROM address_stats WHERE distinct_reporters >= ? AND updated_at >= ? AND ${BLOCKABLE_SQL} ORDER BY address ASC`,
+    `SELECT address FROM address_stats JOIN phone_reviews review ON review.number = address
+     WHERE distinct_reporters >= ? AND MAX(updated_at, review.reviewed_at) >= ? AND ${CONFIRMED_BLOCK_SQL}
+     ORDER BY address ASC`,
   ).bind(th, since).all<{ address: string }>();
   const numbers = rows.results.map((r) => r.address);
-  return json({ generated_at: now(), threshold: th, count: numbers.length, numbers }, 200, { "Cache-Control": "public, max-age=900" });
+  return json({ generated_at: now(), threshold: th, policy: "confirmed", count: numbers.length, numbers },
+    200, { "Cache-Control": "public, max-age=900" });
 }
 
 const PUBLIC_HEADERS = { "Cache-Control": "public, max-age=900", "X-Content-Type-Options": "nosniff" };
@@ -377,9 +381,25 @@ async function externalScreeningNumbers(env: Env) {
 }
 
 async function screeningLabels(env: Env): Promise<Response> {
-  const { counts, expiresAt } = await externalScreeningNumbers(env);
-  const numbers = [...counts.keys()].sort();
-  return json({ numbers, expires_at: expiresAt }, 200, { ...PUBLIC_HEADERS, "Cache-Control": "public, max-age=300" });
+  const timestamp = now();
+  const [external, community] = await Promise.all([
+    externalScreeningNumbers(env),
+    env.DB.prepare(`
+      SELECT address, last_reported_at FROM address_stats
+      WHERE distinct_reporters >= ? AND last_reported_at > ? AND ${BLOCKABLE_SQL}
+      ORDER BY distinct_reporters DESC, last_reported_at DESC, address
+      LIMIT ?`
+    ).bind(Math.max(3, threshold(env)), timestamp - COMPLAINT_MAX_AGE, SCREENING_IMPORT_MAX)
+      .all<{ address: string; last_reported_at: number }>(),
+  ]);
+  const numbers = new Set(external.counts.keys());
+  let expiresAt = external.expiresAt;
+  for (const row of community.results) {
+    numbers.add(row.address);
+    expiresAt = Math.min(expiresAt, row.last_reported_at + COMPLAINT_MAX_AGE);
+  }
+  return json({ numbers: [...numbers].sort(), expires_at: expiresAt }, 200,
+    { ...PUBLIC_HEADERS, "Cache-Control": `public, max-age=${Math.max(0, Math.min(300, expiresAt - timestamp))}` });
 }
 
 async function combinedScreeningFeed(env: Env): Promise<Response> {
@@ -489,7 +509,8 @@ async function dashboard(req: Request, env: Env): Promise<Response> {
     db.prepare("SELECT kind, COUNT(*) AS count FROM reports GROUP BY kind"),
     db.prepare("SELECT COUNT(*) AS count FROM device_presence WHERE last_seen_day >= ?").bind(presenceCutoff(timestamp)),
     db.prepare("SELECT COUNT(*) AS count FROM address_stats"),
-    db.prepare('SELECT COUNT(*) AS count FROM address_stats WHERE distinct_reporters >= ? AND ' + BLOCKABLE_SQL).bind(threshold(env)),
+    db.prepare(`SELECT COUNT(*) AS count FROM address_stats JOIN phone_reviews review ON review.number = address
+      WHERE distinct_reporters >= ? AND ${CONFIRMED_BLOCK_SQL}`).bind(Math.max(3, threshold(env))),
     db.prepare(`SELECT json_extract(props, '$.destination') AS destination,
                        json_extract(props, '$.receipt') AS receipt, COUNT(*) AS count
                 FROM telemetry_events WHERE name = 'agency_filing_recorded' GROUP BY destination, receipt`),
@@ -513,8 +534,9 @@ async function lookup(req: Request, env: Env): Promise<Response> {
     reports: number; distinct_reporters: number; first_reported_at: number; last_reported_at: number;
   }>();
   if (!s) return json({ address, reports: 0, distinct_reporters: 0, first_reported_at: null, last_reported_at: null, blocked: false });
-  const ok = await env.DB.prepare(`SELECT 1 AS ok FROM address_stats WHERE address = ? AND distinct_reporters >= ? AND ${BLOCKABLE_SQL}`)
-    .bind(address, threshold(env)).first();
+  const ok = await env.DB.prepare(`SELECT 1 AS ok FROM address_stats JOIN phone_reviews review ON review.number = address
+    WHERE address = ? AND distinct_reporters >= ? AND ${CONFIRMED_BLOCK_SQL}`)
+    .bind(address, Math.max(3, threshold(env))).first();
   return json({
     address, reports: s.reports, distinct_reporters: s.distinct_reporters,
     first_reported_at: iso(s.first_reported_at), last_reported_at: iso(s.last_reported_at), blocked: !!ok,

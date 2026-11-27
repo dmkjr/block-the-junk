@@ -37,16 +37,19 @@ A repeat of the same install + address + kind within 10 minutes is deduplicated 
 
 ## GET /v1/blocklist?since=<unix seconds, optional>
 
-Numbers that enough different installs reported as junk calls, for the iOS Call Directory extension.
-Only `kind=call` or `text` with E.164 `+1` numbers of 11 digits. Never includes protected numbers
-(N11 like 911/988, numbers shorter than 10 digits, and entries in the `protected_numbers` table).
-Threshold: `distinct_reporters >= BLOCK_THRESHOLD` (env var, default 3).
+The iOS Call Directory blocklist contains US numbers with an approved HyperController review
+and corroboration from at least three installations. A higher `BLOCK_THRESHOLD` increases that
+minimum. Protected, suppressed and reassigned numbers are excluded. When supplied, `since`
+filters current matches by the most recent aggregate update or review.
 
 200:
 ```json
-{"generated_at": 1764100000, "threshold": 3, "count": 2, "numbers": ["+18435551234", "+18005550000"]}
+{"generated_at": 1764100000, "threshold": 3, "policy": "confirmed", "count": 2, "numbers": ["+18005550000", "+18435551234"]}
 ```
 Sorted ascending numerically. Cache-Control: `public, max-age=900`.
+
+Use full downloads to apply removals. Older clients can ignore the policy field.
+Current iOS clients accept lists tagged `confirmed` and discard previously cached community blocks.
 
 ## GET /v1/lookup?address=<value>
 

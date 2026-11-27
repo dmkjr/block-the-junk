@@ -8,6 +8,8 @@ const call = (method: string, path: string, body?: unknown, raw?: string) =>
   worker.fetch(new Request("https://junk.test" + path, { method, body: raw ?? (body === undefined ? undefined : JSON.stringify(body)) }), env as any);
 const report = (n: number, address: string, kind = "call", extra: object = {}) =>
   call("POST", "/v1/reports", { install_id: U(n), kind, address, ...extra });
+const confirm = (number: string, reviewedAt = Math.floor(Date.now() / 1000)) =>
+  env.DB.prepare("INSERT INTO phone_reviews VALUES (?, 'approved', ?)").bind(number, reviewedAt).run();
 
 async function blocklist() {
   return (await (await call("GET", "/v1/blocklist")).json()) as any;
@@ -96,8 +98,11 @@ describe("blocklist", () => {
     await report(2, "8435551234");
     expect((await blocklist()).numbers).toEqual([]);
     await report(3, "8435551234", "text");
+    expect((await blocklist()).numbers).toEqual([]);
+    expect(await (await call("GET", "/v1/screening/labels")).json()).toMatchObject({ numbers: ["+18435551234"] });
+    await confirm("+18435551234");
     const b = await blocklist();
-    expect(b).toMatchObject({ threshold: 3, count: 1, numbers: ["+18435551234"] });
+    expect(b).toMatchObject({ policy: "confirmed", threshold: 3, count: 1, numbers: ["+18435551234"] });
     expect(typeof b.generated_at).toBe("number");
     const r = await call("GET", "/v1/blocklist");
     expect(r.headers.get("cache-control")).toBe("public, max-age=900");
@@ -111,28 +116,34 @@ describe("blocklist", () => {
     // protected table entry in +1 form
     for (const n of [1, 2, 3]) await report(n, "+15555550100");
     await env.DB.prepare("INSERT INTO protected_numbers (number, note) VALUES ('+15555550100', 'test')").run();
+    for (const number of ["+18005550000", "+12125550000", "+14045550000", "+15555550100"]) await confirm(number);
     expect((await blocklist()).numbers).toEqual(["+12125550000", "+14045550000", "+18005550000"]);
   });
   it("supports since", async () => {
     for (const n of [1, 2, 3]) await report(n, "8435551234");
+    const reviewedAt = Math.floor(Date.now() / 1000);
+    await env.DB.prepare("UPDATE address_stats SET updated_at = 1").run();
+    await confirm("+18435551234", reviewedAt);
     expect((await (await call("GET", "/v1/blocklist?since=9999999999")).json() as any).numbers).toEqual([]);
-    expect((await (await call("GET", "/v1/blocklist?since=1")).json() as any).count).toBe(1);
+    expect((await (await call("GET", "/v1/blocklist?since=" + reviewedAt)).json() as any).count).toBe(1);
     expect((await call("GET", "/v1/blocklist?since=abc")).status).toBe(400);
   });
   it("seeds protected numbers", async () => {
     const r = await env.DB.prepare("SELECT number FROM protected_numbers").all<{ number: string }>();
     expect(r.results.map((x) => x.number)).toEqual(expect.arrayContaining(["911", "988", "411", "311", "211", "511", "611", "711", "811"]));
   });
-  it("respects BLOCK_THRESHOLD", async () => {
-    for (const n of [1, 2]) await report(n, "8435551234");
-    const r = await worker.fetch(new Request("https://junk.test/v1/blocklist"), { ...env, BLOCK_THRESHOLD: "2" } as any);
-    expect(((await r.json()) as any).numbers).toEqual(["+18435551234"]);
+  it("uses the higher of three corroborators and BLOCK_THRESHOLD", async () => {
+    for (const n of [1, 2, 3]) await report(n, "8435551234");
+    await confirm("+18435551234");
+    const r = await worker.fetch(new Request("https://junk.test/v1/blocklist"), { DB: env.DB, BLOCK_THRESHOLD: "4" });
+    expect(await r.json()).toMatchObject({ threshold: 4, numbers: [] });
   });
 });
 
 describe("GET /v1/lookup", () => {
   it("returns stats, zeros for unknown, and 400 for bad input", async () => {
     for (const n of [1, 2, 3]) await report(n, "843-555-1234");
+    await confirm("+18435551234");
     const j = (await (await call("GET", "/v1/lookup?address=%28843%29%20555-1234")).json()) as any;
     expect(j).toMatchObject({ address: "+18435551234", reports: 3, distinct_reporters: 3, blocked: true });
     expect(new Date(j.first_reported_at).toISOString()).toBe(j.first_reported_at);
@@ -175,6 +186,7 @@ describe("POST /v1/telemetry", () => {
 describe("DELETE /v1/installs/{id}", () => {
   it("deletes data and recomputes aggregates", async () => {
     for (const n of [1, 2, 3]) await report(n, "8435551234");
+    await confirm("+18435551234");
     await report(1, "8005550000");
     await call("POST", "/v1/telemetry", { install_id: U(1), events: [{ name: "app_open" }, { name: "app_open" }] });
     expect((await blocklist()).numbers).toEqual(["+18435551234"]);
@@ -527,6 +539,7 @@ describe("phone review queue", () => {
     expect(await (await call("GET", "/v1/public/blocklist.csv")).text()).not.toContain(number);
     expect((await review("approved")).status).toBe(200);
     expect((await review("approved")).status).toBe(200);
+    expect((await blocklist()).numbers).toEqual([number]);
     expect(await (await review()).json()).toMatchObject({ pending: [], reviewed: [{ number, decision: "approved" }] });
     expect(await (await call("GET", "/v1/public/blocklist.csv")).text()).toContain(number);
     expect(await (await call("GET", "/v1/public/phone-search?q=8435550180")).json()).toMatchObject({ results: [{ address: number }] });
@@ -541,6 +554,8 @@ describe("phone review queue", () => {
     expect((await blocklist()).numbers).not.toContain(number);
     expect((await review("restore")).status).toBe(200);
     expect(await (await review()).json()).toMatchObject({ pending: [{ number, decision: "pending" }] });
+    expect((await blocklist()).numbers).not.toContain(number);
+    expect(await (await call("GET", "/v1/screening/labels")).json()).toMatchObject({ numbers: [number] });
     const audit = await env.DB.prepare("SELECT decision FROM phone_review_events WHERE number = ? ORDER BY id").bind(number).all();
     expect(audit.results).toEqual([{ decision: "approved" }, { decision: "reassigned" }, { decision: "pending" }]);
   });
