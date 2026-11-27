@@ -203,7 +203,7 @@ async function directoryResults(env: Env, query: string) {
 async function publicDirectory(req: Request, env: Env): Promise<Response> {
   const origin = req.headers.get("Origin") ?? "";
   const headers: Record<string, string> = { ...PUBLIC_HEADERS, Vary: "Origin" };
-  if (["https://blockthejunk.com", "https://www.blockthejunk.com"].includes(origin)) {
+  if (["https://blockthejunk.com", "https://www.blockthejunk.com", "https://block-the-junk.site-kings.com"].includes(origin)) {
     headers["Access-Control-Allow-Origin"] = origin;
   }
   try {

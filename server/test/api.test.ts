@@ -342,9 +342,9 @@ describe("anonymous active installation count", () => {
 
 describe("public and mobile phone directory", () => {
   const config = { DB: env.DB, PUBLIC_FEED_NUMBERS: "+18435550180,+18435550181,+18435550183" };
-  const publicSearch = (q: string) => worker.fetch(new Request(
+  const publicSearch = (q: string, origin = "https://blockthejunk.com") => worker.fetch(new Request(
     "https://junk.test/v1/public/phone-search?q=" + encodeURIComponent(q),
-    { headers: { Origin: "https://blockthejunk.com" } },
+    { headers: { Origin: origin } },
   ), config);
   const mobile = (install_id: string, mode: string, q = "") => worker.fetch(new Request(
     "https://junk.test/v1/mobile/phone-directory", {
@@ -367,6 +367,17 @@ describe("public and mobile phone directory", () => {
     expect(await (await publicSearch("+1 (843) 555-0180")).json()).toEqual({ results: expected, truncated: false });
     expect(await (await publicSearch("8435550182")).json()).toEqual({ results: [], truncated: false });
     expect((await publicSearch("84")).status).toBe(400);
+  });
+
+  it("supports the exact DelfinIQ staging origin without granting access to other staging sites", async () => {
+    const origin = "https://block-the-junk.site-kings.com";
+    const response = await publicSearch("843", origin);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe(origin);
+    expect(response.headers.get("Access-Control-Allow-Credentials")).toBeNull();
+    expect(response.headers.get("Vary")).toBe("Origin");
+    expect((await publicSearch("843", "https://another-site.site-kings.com"))
+      .headers.get("Access-Control-Allow-Origin")).toBeNull();
   });
 
   it("caps broad prefixes at 25 matches and asks the client to narrow the query", async () => {
