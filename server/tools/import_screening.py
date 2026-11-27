@@ -33,6 +33,7 @@ class SameOriginRedirect(HTTPRedirectHandler):
 
 def download(url, data=None, headers=None):
     request = Request(url, data=data, headers=headers or {})
+    request.add_header("User-Agent", "BlockTheJunk-Importer/1.0")
     with build_opener(SameOriginRedirect()).open(request, timeout=30) as response:
         content = response.read(MAX_BYTES + 1)
     if len(content) > MAX_BYTES:
