@@ -483,3 +483,54 @@ describe("external screening snapshots", () => {
     }
   });
 });
+
+describe("phone review queue", () => {
+  const number = "+18435550180";
+  const agencyNumber = "+18435550181";
+  const token = "review-credential";
+  const config = { DB: env.DB, PHONE_REVIEW_TOKEN: token, DASHBOARD_TOKEN: "stats-only" };
+  const review = (decision?: string, caller = number, bearer = token, query = "") =>
+    worker.fetch(new Request("https://junk.test/v1/admin/phone-reviews" + query, {
+      method: decision ? "POST" : "GET", headers: bearer ? { Authorization: "Bearer " + bearer } : undefined,
+      body: decision ? JSON.stringify({ number: caller, decision }) : undefined,
+    }), config);
+
+  it("authenticates review separately and requires a valid corroborated number for approval", async () => {
+    expect((await review(undefined, number, "")).status).toBe(401);
+    expect((await review("suppressed", number, "stats-only")).status).toBe(401);
+    expect((await review("approved", "911")).status).toBe(400);
+    expect((await review("approved")).status).toBe(409);
+    await report(1, number);
+    expect((await review("approved")).status).toBe(409);
+    const match = await review(undefined, number, token, "?number=8435550180");
+    expect(match.headers.get("cache-control")).toBe("no-store");
+    expect(await match.json()).toMatchObject({ match: { number, reports: 1, decision: "pending" } });
+  });
+
+  it("publishes reviewed rows and keeps corrections out of community and agency outputs", async () => {
+    for (let n = 1; n <= 3; n++) await report(n, number);
+    const timestamp = Math.floor(Date.now() / 1000);
+    await env.DB.prepare("INSERT INTO screening_sources VALUES (?, ?, ?)").bind("fcc", timestamp,
+      JSON.stringify([{ number: agencyNumber, reports: 2, last_seen: timestamp }])).run();
+    expect(await (await review()).json()).toMatchObject({ pending: [{ number, distinct_reporters: 3, decision: "pending" }] });
+    expect(await (await call("GET", "/v1/public/blocklist.csv")).text()).not.toContain(number);
+    expect((await review("approved")).status).toBe(200);
+    expect((await review("approved")).status).toBe(200);
+    expect(await (await review()).json()).toMatchObject({ pending: [], reviewed: [{ number, decision: "approved" }] });
+    expect(await (await call("GET", "/v1/public/blocklist.csv")).text()).toContain(number);
+    expect(await (await call("GET", "/v1/public/phone-search?q=8435550180")).json()).toMatchObject({ results: [{ address: number }] });
+    expect((await review("reassigned")).status).toBe(200);
+    expect((await review("suppressed", agencyNumber)).status).toBe(200);
+    expect((await review("approved")).status).toBe(409);
+    expect((await blocklist()).numbers).not.toContain(number);
+    expect(await (await call("GET", "/v1/screening/labels")).json()).toMatchObject({ numbers: [] });
+    expect((await (await call("GET", "/v1/public/screening.csv")).text()).trim().split("\n")).toHaveLength(1);
+    expect(await (await call("GET", "/v1/public/phone-search?q=8435550180")).json()).toMatchObject({ results: [] });
+    expect((await review("pending")).status).toBe(409);
+    expect((await blocklist()).numbers).not.toContain(number);
+    expect((await review("restore")).status).toBe(200);
+    expect(await (await review()).json()).toMatchObject({ pending: [{ number, decision: "pending" }] });
+    const audit = await env.DB.prepare("SELECT decision FROM phone_review_events WHERE number = ? ORDER BY id").bind(number).all();
+    expect(audit.results).toEqual([{ decision: "approved" }, { decision: "reassigned" }, { decision: "pending" }]);
+  });
+});

@@ -31,6 +31,14 @@ Open Tools › Block The Junk in HyperController. Its owner-only page reads GET 
 
 The response includes community submissions by type, active installation count for the last 30 UTC days, reported sender count, blocklist size, and FCC, FTC, and state filings reported by the current app. Agency receipts and user-reported confirmations are separate. Agency counts come from optional client telemetry and do not backfill previously filed complaints. The service has anonymous installations rather than an account directory. No addresses, install IDs, or evidence text are returned by this endpoint.
 
+### Phone number review
+
+The owner-only review queue shows corroborated US numbers, aggregate reports, the installation count and most recent report date. Approving makes a number eligible for the community and combined public feeds and public search while it meets the community threshold. Prior binding approvals still apply until an operator records a decision for that number.
+
+Suppression and reassignment remove a number from the shared blocking list, agency labels and both public feeds. Consumers see the correction when they refresh. A suppressed number can return through the explicit Restore shared screening action. Personal rules on a device and older copies of feeds can still apply. The service keeps the decisions and their timestamps in D1. Operators can look up any exact US phone number in HyperController to review its current state.
+
+Apply migration 0004 before deploying the Worker change. Provision a new server-side secret as PHONE_REVIEW_TOKEN in the Worker and CONTROLLER_STOP_THE_JUNK_REVIEW_TOKEN in HyperController. The existing dashboard credential remains read-only. Both review actions and the exact-number lookup require the owner session and a CSRF token in HyperController.
+
 ### Anonymous installation activity
 
 The app reports activity when opened with **Share anonymous usage statistics** enabled. For this metric it sends only a randomly generated, device-local token separate from the random ID used for community reports. The Worker stores an HMAC-SHA-256 keyed with a deployment secret and the last UTC day seen. It does not persist the original token, IP address, platform identifiers, profile information, or a link to reports. HyperController receives only the aggregate count. When collection is disabled in the app, it stops sending activity. The privacy reset removes the current token's presence record. Older presence records expire after 30 days.
