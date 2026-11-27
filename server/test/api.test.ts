@@ -429,6 +429,41 @@ describe("external screening snapshots", () => {
     expect(await (await call("GET", "/v1/public/blocklist.csv")).text()).not.toContain(shared);
   });
 
+  it("combines approved community numbers and fresh public agency matches, keeping counts separate", async () => {
+    const now = timestamp();
+    const communityOnly = "+18435550180";
+    const shared = "+18435550181";
+    const agencyOnly = "+18435550182";
+    const single = "+18435550183";
+    const protectedNumber = "+18435550184";
+    for (let reporter = 1; reporter <= 3; reporter++) {
+      await report(reporter, communityOnly);
+      await report(reporter, shared);
+      await report(reporter, "+18435550185");
+    }
+    await env.DB.prepare("INSERT OR IGNORE INTO protected_numbers(number) VALUES (?)").bind(protectedNumber).run();
+    try {
+      expect((await importSnapshot("fcc", now, [
+        candidate(shared, 1, now), candidate(agencyOnly, 2, now),
+        candidate(single, 1, now), candidate(protectedNumber, 3, now),
+      ])).status).toBe(200);
+      expect((await importSnapshot("ftc", now, [candidate(shared, 2, now)])).status).toBe(200);
+      const feedConfig = { ...config, PUBLIC_FEED_NUMBERS: [communityOnly, shared].join(",") };
+      const response = await worker.fetch(new Request("https://junk.test/v1/public/screening.csv"), feedConfig);
+      expect(response.headers.get("Content-Type")).toContain("text/csv");
+      expect(await response.text()).toBe(
+        "phone_number,community_report_count,community_distinct_installations,fcc_report_count,ftc_report_count\n" +
+        `${communityOnly},3,3,0,0\n${shared},3,3,1,2\n${agencyOnly},0,0,2,0\n`,
+      );
+      const community = await worker.fetch(new Request("https://junk.test/v1/public/blocklist.csv"), feedConfig);
+      expect(await community.text()).toBe(
+        `phone_number,report_count,distinct_installations\n${communityOnly},3,3\n${shared},3,3\n`,
+      );
+    } finally {
+      await env.DB.prepare("DELETE FROM protected_numbers WHERE number = ?").bind(protectedNumber).run();
+    }
+  });
+
   it("rejects stale imports, ignores outdated source revisions, and excludes protected numbers", async () => {
     const now = timestamp();
     const protectedNumber = "+18435550184";
@@ -441,6 +476,8 @@ describe("external screening snapshots", () => {
         JSON.stringify([candidate("+18435550186", 3, now - 3 * 86400)])).run();
       const response = await worker.fetch(new Request("https://junk.test/v1/screening/labels"), config);
       expect(await response.json()).toMatchObject({ numbers: [] });
+      const feed = await call("GET", "/v1/public/screening.csv");
+      expect((await feed.text()).trim().split("\n")).toHaveLength(1);
     } finally {
       await env.DB.prepare("DELETE FROM protected_numbers WHERE number = ?").bind(protectedNumber).run();
     }

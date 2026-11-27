@@ -310,6 +310,7 @@ const SCREENING_IMPORT_MAX = 2500;
 const SCREENING_MAX_AGE = 2 * 86400;
 const COMPLAINT_MAX_AGE = 30 * 86400;
 type ScreeningCandidate = { number: string; reports: number; last_seen: number };
+type ExternalReportCounts = { fcc: number; ftc: number };
 
 async function importScreening(req: Request, env: Env): Promise<Response> {
   await requireServiceToken(req, env.SCREENING_IMPORT_TOKEN);
@@ -345,25 +346,56 @@ async function importScreening(req: Request, env: Env): Promise<Response> {
   return json({ accepted: rows.length }, 200, PRIVATE_HEADERS);
 }
 
-async function screeningLabels(env: Env): Promise<Response> {
+async function externalScreeningNumbers(env: Env) {
   const timestamp = now();
   const snapshots = await env.DB.prepare(
-    "SELECT collected_at, candidates_json FROM screening_sources WHERE collected_at > ?",
-  ).bind(timestamp - SCREENING_MAX_AGE).all<{ collected_at: number; candidates_json: string }>();
+    "SELECT source, collected_at, candidates_json FROM screening_sources WHERE collected_at > ? AND source IN ('fcc', 'ftc')",
+  ).bind(timestamp - SCREENING_MAX_AGE).all<{
+    source: keyof ExternalReportCounts; collected_at: number; candidates_json: string;
+  }>();
   const protectedRows = await env.DB.prepare("SELECT number FROM protected_numbers").all<{ number: string }>();
   const protectedNumbers = new Set(protectedRows.results.map(row => normalizeAny(row.number) ?? row.number));
-  const counts = new Map<string, number>();
+  const counts = new Map<string, ExternalReportCounts>();
   let expiresAt = timestamp + 6 * 3600;
   for (const snapshot of snapshots.results) {
     expiresAt = Math.min(expiresAt, snapshot.collected_at + SCREENING_MAX_AGE);
     for (const row of JSON.parse(snapshot.candidates_json) as ScreeningCandidate[]) {
       if (row.last_seen <= timestamp - COMPLAINT_MAX_AGE || protectedNumbers.has(row.number)) continue;
-      counts.set(row.number, (counts.get(row.number) ?? 0) + row.reports);
+      const reports = counts.get(row.number) ?? { fcc: 0, ftc: 0 };
+      reports[snapshot.source] += row.reports;
+      counts.set(row.number, reports);
       expiresAt = Math.min(expiresAt, row.last_seen + COMPLAINT_MAX_AGE);
     }
   }
-  const numbers = [...counts].filter(([, count]) => count >= 2).map(([number]) => number).sort();
+  for (const [number, reports] of counts) {
+    if (reports.fcc + reports.ftc < 2) counts.delete(number);
+  }
+  return { counts, expiresAt };
+}
+
+async function screeningLabels(env: Env): Promise<Response> {
+  const { counts, expiresAt } = await externalScreeningNumbers(env);
+  const numbers = [...counts.keys()].sort();
   return json({ numbers, expires_at: expiresAt }, 200, { ...PUBLIC_HEADERS, "Cache-Control": "public, max-age=300" });
+}
+
+async function combinedScreeningFeed(env: Env): Promise<Response> {
+  const [communityRows, external] = await Promise.all([
+    publishedNumbers(env, approvedNumbers(env)),
+    externalScreeningNumbers(env),
+  ]);
+  const community = new Map(communityRows.map(row => [row.address, row]));
+  const numbers = [...new Set([...community.keys(), ...external.counts.keys()])].sort();
+  const rows = numbers.map(number => {
+    const local = community.get(number);
+    const agency = external.counts.get(number);
+    return [number, local?.reports ?? 0, local?.distinct_reporters ?? 0, agency?.fcc ?? 0, agency?.ftc ?? 0].join(",");
+  });
+  const header = "phone_number,community_report_count,community_distinct_installations,fcc_report_count,ftc_report_count";
+  const maxAge = Math.max(0, Math.min(300, external.expiresAt - now()));
+  return new Response([header, ...rows].join("\n") + "\n", {
+    headers: { ...PUBLIC_HEADERS, "Content-Type": "text/csv; charset=utf-8", "Cache-Control": `public, max-age=${maxAge}` },
+  });
 }
 
 async function dashboard(req: Request, env: Env): Promise<Response> {
@@ -479,6 +511,7 @@ async function route(req: Request, env: Env): Promise<Response> {
   if (path === "/v1/admin/screening/snapshot") { allow(req, "POST"); return importScreening(req, env); }
   if (path === "/v1/blocklist") { allow(req, "GET"); return blocklist(req, env); }
   if (path === "/v1/public/blocklist.csv") { allow(req, "GET"); return publicFeed(env, true); }
+  if (path === "/v1/public/screening.csv") { allow(req, "GET"); return combinedScreeningFeed(env); }
   if (path === "/v1/public/phone-search") { allow(req, "GET"); return publicDirectory(req, env); }
   if (path === "/v1/mobile/phone-directory") { allow(req, "POST"); return mobileDirectory(req, env); }
   if (path === "/v1/public/feed-status") { allow(req, "GET"); return publicFeed(env, false); }

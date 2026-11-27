@@ -7,12 +7,15 @@ The community service remains the source of truth for accepted reports and the C
 | Endpoint | Response |
 | --- | --- |
 | GET /v1/public/blocklist.csv | UTF-8 CSV with phone_number, report_count, distinct_installations |
+| GET /v1/public/screening.csv | UTF-8 CSV with phone_number, community_report_count, community_distinct_installations, fcc_report_count, ftc_report_count |
 | GET /v1/public/feed-status | JSON with count and minimum_reporters |
 | GET /v1/public/phone-search?q=843 | Up to 25 approved phone numbers matching a prefix or full US number |
 
 The public feed starts empty. Set the Worker binding PUBLIC_FEED_NUMBERS to a comma-separated list of reviewed US E.164 numbers approved for public redistribution. A published number must also meet the community threshold with at least three distinct installations and be absent from the protected-number list. A report count measures submissions. It does not verify that the number belongs to the caller or that the submitters are different people. Emails, short codes, message text, reporter IDs, and profiles are excluded.
 
 Consumers should treat the list as a replaceable snapshot. A number can be removed if it is withdrawn, corrected or reassigned. Use integrations/github/feed-repository-readme.md for the public schema and correction contact. Use the stable CSV endpoint as the canonical download and keep the current snapshot in [dmkjr/stop-the-junk-feed](https://github.com/dmkjr/stop-the-junk-feed); Git history is not a revocation mechanism. Run integrations/github/refresh_snapshot.py with the destination CSV path in the public checkout to refresh the file atomically. Set up publication from a SiteKings-owned runner after the feed policy is approved.
+
+The combined download is the union of the approved community CSV and the existing external screening label numbers. It uses the fresh public FCC and FTC snapshots and preserves separate counts because the same event can appear in more than one source. Protected numbers are excluded. Link to the live combined CSV from GitHub so expired agency rows fall out without committing them to Git history. The [FCC catalog](https://catalog.data.gov/dataset/cgb-consumer-complaints-data) and [FTC catalog](https://catalog.data.gov/dataset/do-not-call-dnc-reported-calls-data-api) identify the agency sources as public. Eligibility and attribution for additional sources should be reviewed before adding them to the public export.
 
 ## iPhone number lookup
 
