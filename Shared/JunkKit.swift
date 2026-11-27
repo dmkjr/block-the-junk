@@ -87,12 +87,26 @@ struct JunkReport: Codable, Identifiable, Equatable {
     var destinationsSent: [String] = []
     var destinationsAwaitingReceipt: [String] = []
     var destinationsReportedFiled: [String] = []
+    var hiddenFromLog = false
+
+    var retainsSubmission: Bool {
+        community != .notShared || remoteID != nil || !destinationsSent.isEmpty
+            || !destinationsAwaitingReceipt.isEmpty || !destinationsReportedFiled.isEmpty
+    }
+
+    var logRemovalTitle: String { retainsSubmission ? "Hide from log" : "Delete from log" }
+    var logRemovalConfirmation: String { retainsSubmission ? "Hide entry" : "Delete entry" }
+    var logRemovalMessage: String {
+        retainsSubmission
+            ? "This hides the entry on this iPhone. Your submission and filing history are retained."
+            : "This permanently deletes the unsubmitted entry from this iPhone."
+    }
 
     var headline: String { address.isEmpty ? "unknown" : address }
 
     enum CodingKeys: String, CodingKey {
         case id, remoteID, createdAt, kind, address, body, note, status, confirmation, source, community, destinationsSent
-        case destinationsAwaitingReceipt, destinationsReportedFiled
+        case destinationsAwaitingReceipt, destinationsReportedFiled, hiddenFromLog
     }
 }
 
@@ -114,12 +128,14 @@ extension JunkReport {
         destinationsSent = try c.decodeIfPresent([String].self, forKey: .destinationsSent) ?? []
         destinationsAwaitingReceipt = try c.decodeIfPresent([String].self, forKey: .destinationsAwaitingReceipt) ?? []
         destinationsReportedFiled = try c.decodeIfPresent([String].self, forKey: .destinationsReportedFiled) ?? []
+        hiddenFromLog = try c.decodeIfPresent(Bool.self, forKey: .hiddenFromLog) ?? false
     }
 }
 
 struct Vault: Codable {
     var profile = Profile()
     var reports: [JunkReport] = []
+    var visibleReports: [JunkReport] { reports.filter { !$0.hiddenFromLog } }
 
     private enum CodingKeys: String, CodingKey { case profile, reports }
 
@@ -264,7 +280,7 @@ enum ComplaintText {
         "Issue: Unwanted calls/texts. Sub-issue: All other unwanted calls/texts.",
     ]
 
-    static func packet(report: JunkReport, profile: Profile, sameSender: Int, footer: [String] = fccFooter) -> String {
+    static func packet(report: JunkReport, profile: Profile, sameSender: Int, communitySummary: String? = nil, footer: [String] = fccFooter) -> String {
         let kindWord = ["call": "phone call", "text": "text message", "email": "email"][report.kind] ?? report.kind
         let when = report.createdAt.formatted(date: .long, time: .shortened)
         let body = report.body.count > 600 ? String(report.body.prefix(600)) + " ..." : report.body
@@ -283,6 +299,7 @@ enum ComplaintText {
             "Description:",
             "On \(when) I logged an unwanted \(kindWord) from \(report.address).",
         ]
+        if let communitySummary { lines += ["", communitySummary] }
         if !body.isEmpty {
             lines += ["", "Content as received:", "\"\(body.replacingOccurrences(of: "\"", with: "'"))\""]
         }
@@ -439,13 +456,21 @@ enum JunkStore {
         save(vault)
     }
 
-    static func delete(id: UUID) {
+    /// Pending and submitted evidence can be hidden locally. It stays available for receipts and blocking.
+    @discardableResult
+    static func removeFromLog(id: UUID) -> Bool {
         lock.lock()
         defer { lock.unlock() }
         var vault = load()
-        guard let index = vault.reports.firstIndex(where: { $0.id == id }) else { return }
-        vault.reports.remove(at: index)
+        guard let index = vault.reports.firstIndex(where: { $0.id == id }) else { return false }
+        let shouldDelete = !vault.reports[index].retainsSubmission
+        if shouldDelete {
+            vault.reports.remove(at: index)
+        } else {
+            vault.reports[index].hiddenFromLog = true
+        }
         save(vault)
+        return shouldDelete
     }
 }
 

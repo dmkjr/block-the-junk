@@ -63,7 +63,7 @@ final class FirstRunWizardUITests: XCTestCase {
         XCTAssertTrue(stateComplaint.label.localizedCaseInsensitiveContains("reported filed"))
     }
 
-    func testDeleteEntryRequiresConfirmationAndRemovesItFromLog() {
+    func testSwipeToHideSharedEntryRequiresConfirmation() {
         let app = XCUIApplication()
         app.launchArguments = ["-demo-data", "--skip-onboarding"]
         app.launch()
@@ -71,19 +71,18 @@ final class FirstRunWizardUITests: XCTestCase {
         let rows = app.buttons.matching(identifier: "report.row")
         let firstRow = rows.firstMatch
         XCTAssertTrue(firstRow.waitForExistence(timeout: 4))
-        let originalCount = rows.count
-        firstRow.tap()
-
-        let delete = app.buttons["detail.delete"]
-        app.scrollTo(delete)
-        XCTAssertTrue(delete.isHittable)
-        delete.tap()
+        XCTAssertTrue(app.staticTexts["7 total"].exists)
+        firstRow.swipeLeft()
+        let hide = app.buttons["Hide"]
+        XCTAssertTrue(hide.waitForExistence(timeout: 4))
+        hide.tap()
         app.alerts.buttons["Cancel"].tap()
-        XCTAssertTrue(delete.exists)
-        delete.tap()
-        app.alerts.buttons["Delete entry"].tap()
-        XCTAssertTrue(firstRow.waitForExistence(timeout: 4))
-        XCTAssertEqual(rows.count, originalCount - 1)
+        XCTAssertTrue(app.staticTexts["7 total"].exists)
+        if !hide.exists { firstRow.swipeLeft() }
+        hide.tap()
+        app.alerts.buttons["Hide entry"].tap()
+        XCTAssertTrue(app.staticTexts["6 total"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["+18435550199"].exists)
     }
 
     override func setUp() {

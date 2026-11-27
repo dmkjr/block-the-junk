@@ -31,6 +31,33 @@ final class InstallIDTests: XCTestCase {
 }
 
 final class DestinationTests: XCTestCase {
+    func testHiddenFiledEvidenceSurvivesVaultRoundTrip() throws {
+        let draft = report(kind: "call", body: "")
+        XCTAssertFalse(draft.retainsSubmission)
+        var filed = report(kind: "call", body: "")
+        filed.destinationsSent = ["fcc"]
+        filed.hiddenFromLog = true
+        var vault = Vault()
+        vault.reports = [draft, filed]
+        let restored = try JSONDecoder.iso.decode(Vault.self, from: JSONEncoder.iso.encode(vault))
+        XCTAssertEqual(restored.visibleReports.map(\.id), [draft.id])
+        XCTAssertEqual(restored.reports.last?.destinationsSent, ["fcc"])
+        XCTAssertTrue(restored.reports.last?.retainsSubmission == true)
+    }
+
+    func testComplaintIncludesOnlyCorroboratedCommunityCount() {
+        let evidence = report(kind: "call", body: "")
+        var lookup = CommunityClient.Lookup(address: evidence.address, reports: 3, distinctReporters: 1, blocked: false)
+        XCTAssertNil(lookup.corroboration)
+        lookup.distinctReporters = 2
+        let summary = lookup.corroboration
+        let packet = ComplaintText.packet(report: evidence, profile: Profile(), sameSender: 1, communitySummary: summary)
+        XCTAssertTrue(packet.contains("3 reports about this sender across 2 distinct app installations"))
+        XCTAssertEqual(TelemetryPolicy.sanitize(name: "agency_filing_recorded", props: [
+            "destination": "fcc", "receipt": "agency_confirmed", "address": evidence.address,
+        ])?.props, ["destination": "fcc", "receipt": "agency_confirmed"])
+    }
+
     func testAgencyRoutesAndFTCFieldsRespectKnownEvidence() {
         var profile = Profile()
         profile.phone = "8435550142"

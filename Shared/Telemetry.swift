@@ -10,10 +10,10 @@ struct TelemetryEvent: Codable, Equatable {
 enum TelemetryPolicy {
     static let allowedNames: Set<String> = [
         "app_open", "setup_completed", "report_saved", "community_submit", "destination_opened",
-        "destination_toggled", "blocklist_refreshed", "call_protection_status", "error",
+        "destination_toggled", "blocklist_refreshed", "call_protection_status", "error", "agency_filing_recorded",
     ]
     static let allowedProps: Set<String> = [
-        "kind", "source", "destination", "result", "enabled", "count", "status", "area",
+        "kind", "source", "destination", "result", "enabled", "count", "status", "area", "receipt",
     ]
     static let maxProps = 8
     static let maxValueLength = 64

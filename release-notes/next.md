@@ -2,6 +2,8 @@
 
 ## Changelog
 
+- Swipe left to delete unsubmitted evidence or hide filed or pending evidence from your log. The log and complaint forms show corroborating counts from the SiteKings Spam Database.
+
 - FCC and FTC filing sheets close when the agency confirms submission. Attorney general complaints use the state saved in You. South Carolina opens the Department of Consumer Affairs complaint portal.
 
 - The FCC form fills known details as new questions appear, including the caller ID number. Next required field highlights unanswered questions, and FCC validation errors prompt corrections in the app.
@@ -37,6 +39,8 @@
 - Added an App Store privacy manifest and removed the insecure-network exception.
 
 ## What to Test
+
+- Swipe left on an unsubmitted entry and a shared entry. Confirm Delete removes the draft and Hide removes the submitted entry from view while keeping its submission. For a sender reported from multiple installations, check the count on the row and in a prepared complaint.
 
 - Verify an FCC or FTC receipt closes the filing sheet and shows Submitted in evidence detail. Closing an unsubmitted form leaves the report available.
 - Set State in You to South Carolina or SC. Open Attorney general and verify the copy action opens the Department of Consumer Affairs sign-in in the app. Verify a different state opens its own consumer protection office, and a blank state opens the directory. Record a state filing only after getting its confirmation.

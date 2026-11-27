@@ -7,6 +7,7 @@ struct FCCDraft {
     let profile: Profile
     let report: JunkReport
     let description: String
+    var communitySummary: String? = nil
 
     var fields: [String: String] {
         let medium = report.kind == "text" ? "text" : "call"
@@ -134,7 +135,7 @@ enum AgencyFilingKind: String, Identifiable {
         // The log timestamp is when a user saved the evidence, which may differ from the call time.
         let note = [
             "Caller ID: \(report.headline)",
-            report.body, report.note,
+            draft.communitySummary ?? "", report.body, report.note,
         ].filter { !$0.isEmpty }.joined(separator: "\n")
         let fields: [String: String]
         if self == .ftcUnwantedCall {

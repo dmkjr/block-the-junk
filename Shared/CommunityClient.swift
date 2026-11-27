@@ -24,6 +24,11 @@ final class CommunityClient {
         var reports: Int
         var distinctReporters: Int
         var blocked: Bool
+
+        var corroboration: String? {
+            guard distinctReporters > 1, reports >= distinctReporters else { return nil }
+            return "The SiteKings Spam Database recorded \(reports) reports about this sender across \(distinctReporters) distinct app installations."
+        }
     }
 
     enum Failure: LocalizedError, Equatable {
@@ -143,6 +148,7 @@ final class CommunityClient {
         }
         guard let url = components.url, url.scheme == "https" else { throw Failure.rejected("Invalid address") }
         var request = URLRequest(url: url)
+        if path == "/v1/lookup" { request.timeoutInterval = 4 }
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if let json {

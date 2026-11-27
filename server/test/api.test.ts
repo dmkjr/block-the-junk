@@ -235,3 +235,48 @@ describe("routing and health", () => {
     expect(cols!.c).not.toMatch(/ip|agent|header/i);
   });
 });
+
+describe("approved public feed and private dashboard", () => {
+  const get = (path: string, config: { PUBLIC_FEED_NUMBERS?: string; DASHBOARD_TOKEN?: string } = {}, authorization?: string) =>
+    worker.fetch(new Request("https://junk.test" + path, {
+      headers: authorization ? { Authorization: authorization } : undefined,
+    }), { DB: env.DB, ...config });
+
+  it("exports only eligible, explicitly approved numbers and never returns report content", async () => {
+    for (let n = 1; n <= 3; n++) {
+      await report(n, "8435550180", "call", { body: "Private message" });
+      await report(n, "8435550181");
+    }
+    await report(1, "8435550182");
+    const options = { PUBLIC_FEED_NUMBERS: "+18435550180,+18435550182,private@example.com" };
+    const response = await get("/v1/public/blocklist.csv", options);
+    expect(response.headers.get("Content-Type")).toContain("text/csv");
+    expect(await response.text()).toBe("phone_number,report_count,distinct_installations\n+18435550180,3,3\n");
+    expect(await (await get("/v1/public/feed-status", options)).json()).toEqual({ count: 1, minimum_reporters: 3 });
+    expect(await (await get("/v1/public/blocklist.csv")).text()).toBe("phone_number,report_count,distinct_installations\n");
+  });
+
+  it("requires the dashboard token and returns aggregate data without identifiers", async () => {
+    await report(1, "8435550180");
+    const setup = await call("POST", "/v1/telemetry", {
+      install_id: U(2), events: [
+        { name: "agency_filing_recorded", props: { destination: "fcc", receipt: "agency_confirmed" } },
+        { name: "agency_filing_recorded", props: { destination: "bad", receipt: "agency_confirmed" } },
+      ],
+    });
+    expect(await setup.json()).toEqual({ accepted: 1 });
+    const options = { DASHBOARD_TOKEN: "test-token" };
+    expect((await get("/v1/admin/overview")).status).toBe(503);
+    expect((await get("/v1/admin/overview", options, "Bearer bad")).status).toBe(401);
+    const response = await get("/v1/admin/overview", options, "Bearer test-token");
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    const body = await response.json();
+    expect(body).toMatchObject({
+      distinct_installations: 2,
+      reported_senders: 1,
+      community_submissions: [{ kind: "call", count: 1 }],
+      agency_filings: [{ destination: "fcc", receipt: "agency_confirmed", count: 1 }],
+    });
+    expect(JSON.stringify(body)).not.toMatch(/8435550180|00000000-/);
+  });
+});

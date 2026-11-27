@@ -28,6 +28,9 @@ final class AppModel: ObservableObject {
     @Published var vault: Vault
     @Published var settings: CommunitySettings
     @Published var notice = ""
+    @Published private(set) var communityLookups: [String: CommunityClient.Lookup] = [:]
+    private var communityRequests: [String: Task<Void, Never>] = [:]
+    private var communityLookupDates: [String: Date] = [:]
     let protection = CallProtection()
     private var lastActive: Date?
 
@@ -61,8 +64,12 @@ final class AppModel: ObservableObject {
         reload()
         Task {
             await Telemetry.shared.record("report_saved", ["kind": report.kind, "source": "app"])
-            await CommunitySubmitter.shared.reportSaved(report)
+            let status = await CommunitySubmitter.shared.reportSaved(report)
             reload()
+            if status == .shared {
+                communityLookupDates[report.address] = nil
+                await refreshCommunityLookup(address: report.address)
+            }
             if report.kind == "call" { await refreshCallProtection(force: false) }
         }
         return report
@@ -73,29 +80,62 @@ final class AppModel: ObservableObject {
         await protection.refresh(localReports: vault.reports, settings: settings, force: force)
     }
 
-    func save(_ report: JunkReport) {
-        JunkStore.update(report)
+    func saveNote(_ note: String, on report: JunkReport) {
+        JunkStore.modify(id: report.id) { $0.note = note }
         reload()
     }
 
-    func deleteFromLog(_ report: JunkReport) {
-        JunkStore.delete(id: report.id)
+    func removeFromLog(_ report: JunkReport) {
+        let deleted = JunkStore.removeFromLog(id: report.id)
         reload()
+        guard deleted else { return }
         Task {
             await CommunitySubmitter.shared.discardPendingReport(report.id)
             if report.kind == "call" { await refreshCallProtection(force: false) }
         }
     }
 
+    func refreshCommunityLookup(address: String) async {
+        guard settings.communityEnabled, address != "unknown", !address.isEmpty else { return }
+        if let lastChecked = communityLookupDates[address], Date().timeIntervalSince(lastChecked) < 120 { return }
+        if let request = communityRequests[address] {
+            await request.value
+            return
+        }
+        let request = Task {
+            let lookup = try? await CommunityClient.shared.lookup(address: address)
+            communityLookupDates[address] = Date()
+            communityLookups[address] = lookup
+        }
+        communityRequests[address] = request
+        await request.value
+        communityRequests[address] = nil
+    }
+
+    func refreshVisibleCommunityLookups() async {
+        communityLookupDates.removeAll()
+        for address in Set(communityLookups.keys) {
+            await refreshCommunityLookup(address: address)
+        }
+    }
+
+    func communitySummary(for report: JunkReport) -> String? {
+        guard let lookup = communityLookups[report.address], settings.communityEnabled else { return nil }
+        return lookup.corroboration
+    }
+
     func markSent(_ destination: Destination, on report: JunkReport) {
+        var recorded = false
         JunkStore.modify(id: report.id) { current in
             current.destinationsAwaitingReceipt.removeAll { $0 == destination.rawValue }
             current.destinationsReportedFiled.removeAll { $0 == destination.rawValue }
             if !current.destinationsSent.contains(destination.rawValue) {
                 current.destinationsSent.append(destination.rawValue)
+                recorded = true
             }
         }
         reload()
+        if recorded { recordFilingMetric(destination, receipt: "agency_confirmed") }
     }
 
     func recordAgencyAttempt(_ destination: Destination, on report: JunkReport) {
@@ -114,13 +154,23 @@ final class AppModel: ObservableObject {
     }
 
     func recordAgencyConfirmationFromUser(_ destination: Destination, on report: JunkReport) {
+        var recorded = false
         JunkStore.modify(id: report.id) { current in
             let key = destination.rawValue
             guard !current.destinationsSent.contains(key), !current.destinationsReportedFiled.contains(key) else { return }
             current.destinationsAwaitingReceipt.removeAll { $0 == key }
             current.destinationsReportedFiled.append(key)
+            recorded = true
         }
         reload()
+        if recorded { recordFilingMetric(destination, receipt: "user_confirmed") }
+    }
+
+    private func recordFilingMetric(_ destination: Destination, receipt: String) {
+        guard [.fcc, .ftc, .stateAG].contains(destination) else { return }
+        Task {
+            await Telemetry.shared.record("agency_filing_recorded", ["destination": destination.rawValue, "receipt": receipt])
+        }
     }
 
     func setDestination(_ destination: Destination, enabled: Bool) {
@@ -255,59 +305,91 @@ struct LogView: View {
     @EnvironmentObject private var model: AppModel
     let addAction: () -> Void
 
+    @State private var removal: JunkReport?
+
+    private var reports: [JunkReport] { model.vault.visibleReports }
+
     private var reportsThisWeek: Int {
         let weekAgo = Calendar.current.date(byAdding: .day, value: -7, to: Date()) ?? .distantPast
-        return model.vault.reports.filter { $0.createdAt >= weekAgo }.count
+        return reports.filter { $0.createdAt >= weekAgo }.count
     }
 
     var body: some View {
         NavigationStack {
-            ZStack {
-                JunkBackground()
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 18) {
-                        LogHero(reportCount: model.vault.reports.count, weeklyCount: reportsThisWeek)
-                        if model.vault.reports.isEmpty {
-                            EmptyLogView(addAction: addAction)
-                        } else {
-                            reportsList
+            List {
+                LogHero(reportCount: reports.count, weeklyCount: reportsThisWeek).evidenceListRow()
+                if reports.isEmpty {
+                    EmptyLogView(addAction: addAction).evidenceListRow()
+                } else {
+                    logHeading.evidenceListRow()
+                    ForEach(reports) { report in
+                        NavigationLink {
+                            ReportDetail(report: report)
+                        } label: {
+                            ReportRow(report: report, lookup: model.settings.communityEnabled ? model.communityLookups[report.address] : nil)
                         }
-                        SiteKingsMark()
+                        .buttonStyle(.plain)
+                        .evidenceListRow()
+                        .accessibilityIdentifier("report.row")
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            Button {
+                                removal = report
+                            } label: {
+                                Label(report.retainsSubmission ? "Hide" : "Delete", systemImage: report.retainsSubmission ? "eye.slash" : "trash")
+                            }
+                            .tint(JunkTheme.coral)
+                        }
+                        .task(id: model.settings.communityEnabled) {
+                            await model.refreshCommunityLookup(address: report.address)
+                        }
                     }
-                    .padding(.horizontal, 18)
-                    .padding(.bottom, 18)
                 }
-                .refreshable { model.reload() }
+                SiteKingsMark().evidenceListRow()
+            }
+            .listStyle(.plain)
+            .environment(\.defaultMinListRowHeight, 0)
+            .scrollContentBackground(.hidden)
+            .background(JunkBackground())
+            .refreshable {
+                model.reload()
+                await model.refreshVisibleCommunityLookups()
             }
             .navigationTitle("Report the Junk")
             .navigationBarTitleDisplayMode(.inline)
             .junkNavigationStyle()
             .onAppear { model.reload() }
+            .alert(removal?.logRemovalTitle ?? "Remove entry", isPresented: Binding(
+                get: { removal != nil }, set: { if !$0 { removal = nil } }
+            ), presenting: removal) { report in
+                Button("Cancel", role: .cancel) {}
+                Button(report.logRemovalConfirmation, role: .destructive) {
+                    model.removeFromLog(report)
+                }
+            } message: { report in
+                Text(report.logRemovalMessage)
+            }
         }
     }
 
-    private var reportsList: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("YOUR EVIDENCE LOG")
-                    .font(.caption.weight(.bold))
-                    .tracking(1.2)
-                    .foregroundStyle(JunkTheme.secondaryText)
-                Spacer()
-                Text("\(model.vault.reports.count) total")
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(JunkTheme.secondaryText)
-            }
-            ForEach(model.vault.reports) { report in
-                NavigationLink {
-                    ReportDetail(report: report)
-                } label: {
-                    ReportRow(report: report)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("report.row")
-            }
+    private var logHeading: some View {
+        HStack {
+            Text("YOUR EVIDENCE LOG")
+                .font(.caption.weight(.bold))
+                .tracking(1.2)
+                .foregroundStyle(JunkTheme.secondaryText)
+            Spacer()
+            Text("\(reports.count) total")
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(JunkTheme.secondaryText)
         }
+    }
+}
+
+private extension View {
+    func evidenceListRow() -> some View {
+        listRowInsets(EdgeInsets(top: 6, leading: 18, bottom: 6, trailing: 18))
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
     }
 }
 
@@ -377,6 +459,7 @@ private struct EmptyLogView: View {
 
 private struct ReportRow: View {
     let report: JunkReport
+    let lookup: CommunityClient.Lookup?
 
     private var icon: String {
         switch report.kind { case "call": "phone.down.fill"; case "email": "envelope.badge.fill"; default: "message.badge.fill" }
@@ -405,7 +488,13 @@ private struct ReportRow: View {
                     .lineLimit(2)
                 HStack {
                     CommunityPill(status: report.community)
-                    Spacer()
+                    if let lookup, lookup.distinctReporters > 1 {
+                        Label("\(lookup.reports) reports", systemImage: "person.2.fill")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(JunkTheme.mint)
+                            .accessibilityIdentifier("report.communityCount")
+                    }
+                    Spacer(minLength: 0)
                     Text(report.createdAt, style: .relative).font(.caption).foregroundStyle(JunkTheme.secondaryText)
                 }
             }
@@ -688,7 +777,7 @@ struct ReportDetail: View {
     let report: JunkReport
     @State private var note = ""
     @State private var copied = false
-    @State private var lookup: CommunityClient.Lookup?
+    @State private var preparingPacket = false
     @State private var confirmDeletion = false
     @FocusState private var noteFocused: Bool
 
@@ -703,7 +792,7 @@ struct ReportDetail: View {
                     SendMorePlacesCard(report: current)
                     contextCard(current)
                     actionCard(current)
-                    Button("Delete from log", systemImage: "trash", role: .destructive) {
+                    Button(current.logRemovalTitle, systemImage: current.retainsSubmission ? "eye.slash" : "trash", role: .destructive) {
                         noteFocused = false
                         confirmDeletion = true
                     }
@@ -721,7 +810,7 @@ struct ReportDetail: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
-                    Button("Delete from log", systemImage: "trash", role: .destructive) {
+                    Button(current.logRemovalTitle, systemImage: current.retainsSubmission ? "eye.slash" : "trash", role: .destructive) {
                         noteFocused = false
                         confirmDeletion = true
                     }
@@ -735,20 +824,17 @@ struct ReportDetail: View {
                 Button("Done") { noteFocused = false }.fontWeight(.semibold)
             }
         }
-        .alert("Delete this entry?", isPresented: $confirmDeletion) {
+        .alert(current.logRemovalTitle, isPresented: $confirmDeletion) {
             Button("Cancel", role: .cancel) {}
-            Button("Delete entry", role: .destructive) {
-                model.deleteFromLog(current)
+            Button(current.logRemovalConfirmation, role: .destructive) {
+                model.removeFromLog(current)
                 dismiss()
             }
         } message: {
-            Text("This permanently removes the entry from this iPhone. Reports already shared with the community or filed elsewhere stay there.")
+            Text(current.logRemovalMessage)
         }
         .onAppear { note = current.note }
-        .task(id: current.address) {
-            guard model.settings.communityEnabled, current.address != "unknown" else { return }
-            lookup = try? await CommunityClient.shared.lookup(address: current.address)
-        }
+        .task(id: model.settings.communityEnabled) { await model.refreshCommunityLookup(address: current.address) }
     }
 
     private func detailHeader(_ current: JunkReport) -> some View {
@@ -764,9 +850,9 @@ struct ReportDetail: View {
                 Text(current.headline).font(.title2.bold()).textSelection(.enabled)
                 Label(current.createdAt.formatted(date: .abbreviated, time: .shortened), systemImage: "clock")
                     .font(.subheadline).foregroundStyle(JunkTheme.secondaryText)
-                if let lookup, lookup.distinctReporters > 0 {
+                if model.settings.communityEnabled, let lookup = model.communityLookups[current.address], lookup.distinctReporters > 0 {
                     Label(
-                        "Reported by \(lookup.distinctReporters) \(lookup.distinctReporters == 1 ? "person" : "people")",
+                        "\(lookup.reports) \(lookup.reports == 1 ? "report" : "reports") from \(lookup.distinctReporters) \(lookup.distinctReporters == 1 ? "installation" : "installations")",
                         systemImage: lookup.blocked ? "person.3.fill" : "person.2.fill"
                     )
                     .font(.subheadline.weight(.semibold))
@@ -796,9 +882,7 @@ struct ReportDetail: View {
                     .padding(14)
                     .background(RoundedRectangle(cornerRadius: 15).fill(JunkTheme.raised))
                 Button("Save context", systemImage: "checkmark.circle") {
-                    var copy = current
-                    copy.note = note
-                    model.save(copy)
+                    model.saveNote(note, on: current)
                     noteFocused = false
                 }
                 .foregroundStyle(JunkTheme.mint)
@@ -813,14 +897,21 @@ struct ReportDetail: View {
                 Text("A ready-to-paste complaint with your details from this iPhone. Use it on any form.")
                     .font(.subheadline).foregroundStyle(JunkTheme.secondaryText)
                 Button {
-                    let count = model.vault.reports.filter { $0.address == current.address }.count
-                    UIPasteboard.general.string = ComplaintText.packet(report: current, profile: model.vault.profile, sameSender: count)
-                    copied = true
+                    preparingPacket = true
+                    Task {
+                        await model.refreshCommunityLookup(address: current.address)
+                        let count = model.vault.reports.filter { $0.address == current.address }.count
+                        UIPasteboard.general.string = ComplaintText.packet(report: current, profile: model.vault.profile, sameSender: count, communitySummary: model.communitySummary(for: current))
+                        copied = true
+                        preparingPacket = false
+                    }
                 } label: {
-                    Label(copied ? "Complaint copied" : "Copy complaint packet", systemImage: copied ? "checkmark" : "doc.on.doc")
+                    Label(preparingPacket ? "Preparing complaint…" : (copied ? "Complaint copied" : "Copy complaint packet"),
+                          systemImage: copied ? "checkmark" : "doc.on.doc")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
+                .disabled(preparingPacket)
                 .tint(JunkTheme.mint)
             }
         }

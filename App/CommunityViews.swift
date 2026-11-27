@@ -71,6 +71,7 @@ struct SendMorePlacesCard: View {
     @State private var agency: AgencyFilingKind?
     @State private var chooseFTCForm = false
     @State private var showStateComplaint = false
+    @State private var preparingComplaint = false
 
     private var stateRoute: StateComplaintRoute { StateComplaintRoute(state: model.vault.profile.state) }
 
@@ -95,6 +96,10 @@ struct SendMorePlacesCard: View {
                     Text("Review each report before sending. Opening a form does not submit it.")
                         .font(.subheadline)
                         .foregroundStyle(JunkTheme.secondaryText)
+                    if preparingComplaint {
+                        ProgressView("Preparing complaint…")
+                            .font(.caption)
+                    }
                     ForEach(destinations) { destination in
                         row(destination)
                     }
@@ -115,7 +120,8 @@ struct SendMorePlacesCard: View {
             FCCFilingView(
                 kind: kind,
                 draft: FCCDraft(profile: model.vault.profile, report: report,
-                                description: packet(for: kind.destination, includeFooter: false)),
+                                description: packet(for: kind.destination, includeFooter: false),
+                                communitySummary: model.communitySummary(for: report)),
                 fallbackPacket: packet(for: kind.destination),
                 attempted: { model.recordAgencyAttempt(kind.destination, on: report) },
                 rejected: { model.clearRejectedAgencyAttempt(kind.destination, on: report) },
@@ -187,7 +193,7 @@ struct SendMorePlacesCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(done || filed)
+        .disabled(done || filed || preparingComplaint)
         .accessibilityIdentifier("destination.\(destination.rawValue)")
     }
 
@@ -202,12 +208,14 @@ struct SendMorePlacesCard: View {
         case .automatic:
             return
         case .fccForm:
-            agency = .fcc
+            prepareComplaint { agency = .fcc }
         case .ftcForm:
-            if report.kind.lowercased() == "call" { chooseFTCForm = true }
-            else { agency = .ftcFraud }
+            prepareComplaint {
+                if report.kind.lowercased() == "call" { chooseFTCForm = true }
+                else { agency = .ftcFraud }
+            }
         case .stateComplaint:
-            showStateComplaint = true
+            prepareComplaint { showStateComplaint = true }
         case .open(let url):
             openURL(url)
         case .textMessage(let recipient):
@@ -231,6 +239,15 @@ struct SendMorePlacesCard: View {
         }
     }
 
+    private func prepareComplaint(_ open: @escaping () -> Void) {
+        preparingComplaint = true
+        Task {
+            await model.refreshCommunityLookup(address: report.address)
+            preparingComplaint = false
+            open()
+        }
+    }
+
     private func packet(for destination: Destination, includeFooter: Bool = true) -> String {
         let count = model.vault.reports.filter { $0.address == report.address }.count
         let footer: [String]
@@ -245,7 +262,8 @@ struct SendMorePlacesCard: View {
         default:
             footer = ComplaintText.fccFooter
         }
-        return ComplaintText.packet(report: report, profile: model.vault.profile, sameSender: count, footer: includeFooter ? footer : [])
+        return ComplaintText.packet(report: report, profile: model.vault.profile, sameSender: count,
+                                    communitySummary: model.communitySummary(for: report), footer: includeFooter ? footer : [])
     }
 }
 

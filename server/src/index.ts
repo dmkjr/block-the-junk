@@ -3,6 +3,10 @@ import { isUuidV4, normalizeAddress, normalizeAny } from "./normalize";
 export interface Env {
   DB: D1Database;
   BLOCK_THRESHOLD?: string;
+  /** Curated, explicitly approved E.164 numbers for public redistribution. */
+  PUBLIC_FEED_NUMBERS?: string;
+  /** Server-to-server token for HyperController. */
+  DASHBOARD_TOKEN?: string;
   /** Workers Rate Limiting binding keyed by client IP. In-memory at the edge; the IP is never stored. */
   REPORT_LIMITER?: { limit(opts: { key: string }): Promise<{ success: boolean }> };
 }
@@ -11,7 +15,7 @@ const KINDS = ["call", "text", "email"];
 const CATEGORIES = ["robocall", "scam", "phishing", "telemarketing", "political", "other"];
 const EVENT_NAMES = new Set([
   "app_open", "setup_completed", "report_saved", "community_submit", "destination_opened",
-  "destination_toggled", "blocklist_refreshed", "call_protection_status", "error",
+  "destination_toggled", "blocklist_refreshed", "call_protection_status", "error", "agency_filing_recorded",
 ]);
 const MAX_BODY_BYTES = 256 * 1024;
 const RATE_LIMIT = 60;
@@ -144,6 +148,59 @@ async function blocklist(req: Request, env: Env): Promise<Response> {
   return json({ generated_at: now(), threshold: th, count: numbers.length, numbers }, 200, { "Cache-Control": "public, max-age=900" });
 }
 
+const PUBLIC_HEADERS = { "Cache-Control": "public, max-age=900", "X-Content-Type-Options": "nosniff" };
+
+async function publicFeed(env: Env, csv: boolean): Promise<Response> {
+  const approved = [...new Set((env.PUBLIC_FEED_NUMBERS ?? "").split(/[\s,]+/)
+    .filter(number => /^\+1[2-9]\d{2}[2-9]\d{6}$/.test(number)))].sort();
+  const minimum = Math.max(3, threshold(env));
+  const rows: { address: string; reports: number; distinct_reporters: number }[] = [];
+  for (let offset = 0; offset < approved.length; offset += 90) {
+    const chunk = approved.slice(offset, offset + 90);
+    const result = await env.DB.prepare(
+      'SELECT address, reports, distinct_reporters FROM address_stats WHERE distinct_reporters >= ? ' +
+      'AND address IN (' + chunk.map(() => "?").join(",") + ') AND ' + BLOCKABLE_SQL + ' ORDER BY address ASC',
+    ).bind(minimum, ...chunk).all<typeof rows[number]>();
+    rows.push(...result.results);
+  }
+
+  if (!csv) return json({ count: rows.length, minimum_reporters: minimum }, 200, PUBLIC_HEADERS);
+  const body = ["phone_number,report_count,distinct_installations",
+    ...rows.map(row => [row.address, row.reports, row.distinct_reporters].join(","))].join("\n") + "\n";
+  return new Response(body, { headers: { ...PUBLIC_HEADERS, "Content-Type": "text/csv; charset=utf-8" } });
+}
+
+async function dashboard(req: Request, env: Env): Promise<Response> {
+  const noStore = { "Cache-Control": "no-store" };
+  if (!env.DASHBOARD_TOKEN) throw new HttpError(503, "Dashboard is unavailable.", noStore);
+  const encoder = new TextEncoder();
+  const digest = (value: string) => crypto.subtle.digest("SHA-256", encoder.encode(value));
+  const supplied = await digest(req.headers.get("Authorization") ?? "");
+  const expected = await digest("Bearer " + env.DASHBOARD_TOKEN);
+  const subtle = crypto.subtle as SubtleCrypto & { timingSafeEqual(a: ArrayBuffer, b: ArrayBuffer): boolean };
+  if (!subtle.timingSafeEqual(supplied, expected)) throw new HttpError(401, "Unauthorized.", noStore);
+
+  const db = env.DB;
+  const results = await db.batch([
+    db.prepare("SELECT kind, COUNT(*) AS count FROM reports GROUP BY kind"),
+    db.prepare("SELECT COUNT(*) AS count FROM (SELECT install_id FROM reports UNION SELECT install_id FROM telemetry_events)"),
+    db.prepare("SELECT COUNT(*) AS count FROM address_stats"),
+    db.prepare('SELECT COUNT(*) AS count FROM address_stats WHERE distinct_reporters >= ? AND ' + BLOCKABLE_SQL).bind(threshold(env)),
+    db.prepare(`SELECT json_extract(props, '$.destination') AS destination,
+                       json_extract(props, '$.receipt') AS receipt, COUNT(*) AS count
+                FROM telemetry_events WHERE name = 'agency_filing_recorded' GROUP BY destination, receipt`),
+  ]);
+  const count = (index: number) => Number((results[index].results[0] as { count?: number } | undefined)?.count ?? 0);
+  return json({
+    generated_at: now(),
+    distinct_installations: count(1),
+    reported_senders: count(2),
+    community_blocklist_size: count(3),
+    community_submissions: results[0].results,
+    agency_filings: results[4].results,
+  }, 200, noStore);
+}
+
 async function lookup(req: Request, env: Env): Promise<Response> {
   const raw = new URL(req.url).searchParams.get("address");
   const address = normalizeAny(raw);
@@ -188,6 +245,9 @@ async function telemetry(req: Request, env: Env): Promise<Response> {
     if (!isObj(e) || typeof e.name !== "string" || !EVENT_NAMES.has(e.name)) continue;
     const props = cleanProps(e.props);
     if (!props) continue;
+    if (e.name === "agency_filing_recorded" &&
+        (!["fcc", "ftc", "stateAG"].includes(props.destination) ||
+         !["agency_confirmed", "user_confirmed"].includes(props.receipt))) continue;
     const at = typeof e.at === "string" && e.at.length <= 40 && !isNaN(Date.parse(e.at)) ? e.at : null;
     stmts.push(env.DB.prepare("INSERT INTO telemetry_events (install_id, name, at, props, app_version, os_version, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
       .bind(installId, e.name, at, JSON.stringify(props), appVersion, osVersion, t));
@@ -226,6 +286,9 @@ async function route(req: Request, env: Env): Promise<Response> {
   if (path === "/health") { allow(req, "GET"); return health(env); }
   if (path === "/v1/reports") { allow(req, "POST"); return submitReport(req, env); }
   if (path === "/v1/blocklist") { allow(req, "GET"); return blocklist(req, env); }
+  if (path === "/v1/public/blocklist.csv") { allow(req, "GET"); return publicFeed(env, true); }
+  if (path === "/v1/public/feed-status") { allow(req, "GET"); return publicFeed(env, false); }
+  if (path === "/v1/admin/overview") { allow(req, "GET"); return dashboard(req, env); }
   if (path === "/v1/lookup") { allow(req, "GET"); return lookup(req, env); }
   if (path === "/v1/telemetry") { allow(req, "POST"); return telemetry(req, env); }
   const m = path.match(/^\/v1\/installs\/([^/]+)$/);
