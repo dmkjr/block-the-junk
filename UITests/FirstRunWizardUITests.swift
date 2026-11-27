@@ -1,6 +1,24 @@
 import XCTest
 
 final class FirstRunWizardUITests: XCTestCase {
+    func testCarrierReportShowsSendAndCopySenderActions() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo-data", "--skip-onboarding"]
+        app.launch()
+        let row = app.buttons["report.row"].firstMatch
+        app.scrollTo(row)
+        row.tap()
+
+        let carrier = app.buttons["destination.carrier7726"]
+        app.scrollTo(carrier)
+        XCTAssertTrue(carrier.label.localizedCaseInsensitiveContains("ready to send"))
+        let copy = app.buttons["carrier.copySender"]
+        app.scrollTo(copy)
+        copy.tap()
+        XCTAssertTrue(copy.label.contains("Sender copied"))
+        XCTAssertFalse(app.staticTexts["carrier.sentDate"].exists)
+    }
+
     func testCallReportCanBeAllowedWithoutRemovingTheReport() {
         let app = XCUIApplication()
         app.launchArguments = ["-demo-data", "--skip-onboarding"]

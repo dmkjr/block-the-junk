@@ -95,7 +95,7 @@ enum NumberListCodec {
 }
 
 enum CommunityBlocklistStore {
-    static let key = "community-blocklist.v1"
+    static let key = "community-blocklist.v2"
 
     static func load(backing: KeyValueBacking = SharedStorage.backing) -> CommunityBlocklistCache {
         guard let data = backing.data(for: key), let decoded = NumberListCodec.decode(data) else { return .empty }

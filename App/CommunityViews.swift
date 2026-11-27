@@ -72,8 +72,11 @@ struct SendMorePlacesCard: View {
     @State private var chooseFTCForm = false
     @State private var showStateComplaint = false
     @State private var preparingComplaint = false
+    @State private var copiedCarrierSender = false
+    @State private var carrierSendFailed = false
 
     private var stateRoute: StateComplaintRoute { StateComplaintRoute(state: model.vault.profile.state) }
+    private var current: JunkReport { model.vault.reports.first { $0.id == report.id } ?? report }
 
     private var destinations: [Destination] {
         Destination.guided(for: report, settings: model.settings, canSendText: DeviceCapabilities.canSendText)
@@ -102,6 +105,7 @@ struct SendMorePlacesCard: View {
                     }
                     ForEach(destinations) { destination in
                         row(destination)
+                        if destination == .carrier7726 { carrierFollowUp }
                     }
                 }
             }
@@ -137,8 +141,9 @@ struct SendMorePlacesCard: View {
         .sheet(item: $compose) { request in
             switch request {
             case .text(let recipient, let body, let destination):
-                MessageComposer(recipient: recipient, body: body) { sent in
-                    if sent { model.markSent(destination, on: report) }
+                MessageComposer(recipient: recipient, body: body) { result in
+                    carrierSendFailed = result == .failed
+                    if result == .sent { model.markSent(destination, on: report) }
                 }
                 .ignoresSafeArea()
             case .mail(let recipient, let subject, let body, let destination):
@@ -151,7 +156,6 @@ struct SendMorePlacesCard: View {
     }
 
     private func row(_ destination: Destination) -> some View {
-        let current = model.vault.reports.first { $0.id == report.id } ?? report
         let done = current.destinationsSent.contains(destination.rawValue)
         let filed = current.destinationsReportedFiled.contains(destination.rawValue)
         let pending = current.destinationsAwaitingReceipt.contains(destination.rawValue)
@@ -185,7 +189,7 @@ struct SendMorePlacesCard: View {
                 } else if pending {
                     StatusPill(text: "Awaiting receipt", color: JunkTheme.amber)
                 } else {
-                    StatusPill(text: agencyForm ? "Review" : "To send", color: JunkTheme.sky)
+                    StatusPill(text: agencyForm ? "Review" : nextAction(for: destination), color: JunkTheme.sky)
                 }
             }
             .padding(12)
@@ -195,6 +199,43 @@ struct SendMorePlacesCard: View {
         .buttonStyle(.plain)
         .disabled(done || filed || preparingComplaint)
         .accessibilityIdentifier("destination.\(destination.rawValue)")
+    }
+
+    private func nextAction(for destination: Destination) -> String {
+        if destination == .carrier7726 { return "Ready to send" }
+        if destination == .stateAG && stateRoute.requiresSouthCarolinaAccount { return "Sign-in required" }
+        return "To send"
+    }
+
+    private var carrierFollowUp: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if carrierSendFailed {
+                Label("The text couldn’t be sent. Tap Your carrier (7726) to try again.", systemImage: "exclamationmark.circle")
+                    .foregroundStyle(JunkTheme.coral)
+            }
+            if current.destinationsSent.contains(Destination.carrier7726.rawValue) {
+                if let date = current.carrierReportSentAt {
+                    Text("Text sent \(date.formatted(date: .abbreviated, time: .shortened))")
+                        .foregroundStyle(JunkTheme.mint)
+                        .accessibilityIdentifier("carrier.sentDate")
+                }
+                Text("If 7726 asks for the sender, reply in Messages with the number or short code shown on the original text.")
+            }
+            if let sender = Destination.carrierSender(for: current) {
+                Button {
+                    UIPasteboard.general.string = sender
+                    copiedCarrierSender = true
+                } label: {
+                    Label(copiedCarrierSender ? "Sender copied" : "Copy sender number", systemImage: "doc.on.doc")
+                }
+                .buttonStyle(.bordered)
+                .tint(JunkTheme.mint)
+                .accessibilityIdentifier("carrier.copySender")
+            }
+        }
+        .font(.footnote)
+        .foregroundStyle(JunkTheme.secondaryText)
+        .padding(.horizontal, 12)
     }
 
     private var stateComplaintDetail: String {
@@ -219,6 +260,7 @@ struct SendMorePlacesCard: View {
         case .open(let url):
             openURL(url)
         case .textMessage(let recipient):
+            carrierSendFailed = false
             compose = .text(recipient: recipient, body: report.body, destination: destination)
         case .email(let recipient):
             let subject = "Phishing report: \(report.address)"
@@ -391,7 +433,7 @@ struct SavedReportSheet: View {
 private struct MessageComposer: UIViewControllerRepresentable {
     let recipient: String
     let body: String
-    let onFinish: (Bool) -> Void
+    let onFinish: (MessageComposeResult) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(onFinish: onFinish) }
 
@@ -406,11 +448,11 @@ private struct MessageComposer: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: MFMessageComposeViewController, context: Context) {}
 
     final class Coordinator: NSObject, MFMessageComposeViewControllerDelegate {
-        let onFinish: (Bool) -> Void
-        init(onFinish: @escaping (Bool) -> Void) { self.onFinish = onFinish }
+        let onFinish: (MessageComposeResult) -> Void
+        init(onFinish: @escaping (MessageComposeResult) -> Void) { self.onFinish = onFinish }
 
         func messageComposeViewController(_ controller: MFMessageComposeViewController, didFinishWith result: MessageComposeResult) {
-            onFinish(result == .sent)
+            onFinish(result)
             controller.dismiss(animated: true)
         }
     }
@@ -475,7 +517,8 @@ struct DestinationToggleList: View {
                                     .fixedSize(horizontal: false, vertical: true)
                                 HStack(spacing: 6) {
                                     StatusPill(
-                                        text: destination.mode == .automatic ? "Automatic" : [.fcc, .ftc].contains(destination) ? "Prefilled" : "Manual",
+                                        text: destination == .stateAG && StateComplaintRoute(state: model.vault.profile.state).requiresSouthCarolinaAccount
+                                            ? "Sign-in required" : destination.stepLabel,
                                         color: destination.mode == .automatic ? JunkTheme.mint : JunkTheme.sky
                                     )
                                     Text(destination.kindsLabel)
@@ -793,7 +836,7 @@ struct CallProtectionView: View {
                 )) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Label suspected spam").font(.headline)
-                        Text("Use recent FTC and FCC complaint matches to show a label on incoming calls.")
+                        Text("Show a label for numbers with recent FCC, FTC, or corroborated community reports.")
                             .font(.caption)
                             .foregroundStyle(JunkTheme.secondaryText)
                     }
@@ -870,8 +913,8 @@ struct CallProtectionView: View {
                     set: { model.setBlockCommunityNumbers($0) }
                 )) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Block numbers the community reports").font(.headline)
-                        Text("Adds numbers reported from at least three app installations. The app checks for updates when opened.")
+                        Text("Block confirmed community spam").font(.headline)
+                        Text("Adds numbers that were reviewed and corroborated by at least three app installations.")
                             .font(.caption)
                             .foregroundStyle(JunkTheme.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)

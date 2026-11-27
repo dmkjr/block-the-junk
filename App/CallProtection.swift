@@ -5,7 +5,7 @@ import Foundation
 final class CallProtection: ObservableObject {
     static let extensionIdentifier = "net.sitekings.reportthejunk.blocker"
     private static let loadedAtKey = "call-directory.last-successful-reload"
-    private static let loadedSnapshotKey = "call-directory.last-loaded-snapshot"
+    private static let loadedSnapshotKey = "call-directory.last-loaded-confirmed-snapshot"
 
     @Published private(set) var snapshot = BlocklistStore.load()
     @Published private(set) var community = CommunityBlocklistStore.load()
@@ -113,8 +113,11 @@ final class CallProtection: ObservableObject {
             if force || cache.isStale() {
                 do {
                     let list = try await CommunityClient.shared.blocklist()
+                    guard let confirmedNumbers = list.confirmedNumbers else {
+                        throw CommunityClient.Failure.server(200)
+                    }
                     cache = CommunityBlocklistCache(
-                        numbers: BlocklistBuilder.merge(list.numbers.compactMap(BlocklistBuilder.phoneNumber(from:))),
+                        numbers: BlocklistBuilder.merge(confirmedNumbers.compactMap(BlocklistBuilder.phoneNumber(from:))),
                         fetchedAt: Date()
                     )
                     CommunityBlocklistStore.save(cache)

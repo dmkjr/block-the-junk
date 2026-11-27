@@ -45,6 +45,25 @@ final class InstallIDTests: XCTestCase {
 }
 
 final class DestinationTests: XCTestCase {
+    func testCarrierFollowUpCopiesOnlyTheSenderAndPreservesTheSendTime() throws {
+        var evidence = report(kind: "text", body: "Call 800-555-0100 for details.")
+        evidence.address = "(843) 555-0182"
+        XCTAssertEqual(Destination.carrierSender(for: evidence), "+18435550182")
+        evidence.address = "12345"
+        XCTAssertEqual(Destination.carrierSender(for: evidence), "12345")
+        evidence.address = "unknown"
+        XCTAssertNil(Destination.carrierSender(for: evidence))
+
+        evidence.destinationsSent = [Destination.carrier7726.rawValue]
+        let previous = try JSONDecoder.iso.decode(JunkReport.self, from: JSONEncoder.iso.encode(evidence))
+        XCTAssertNil(previous.carrierReportSentAt)
+        let sent = Date(timeIntervalSince1970: 1_800_000_000)
+        evidence.carrierReportSentAt = sent
+        let restored = try JSONDecoder.iso.decode(JunkReport.self, from: JSONEncoder.iso.encode(evidence))
+        XCTAssertEqual(restored.carrierReportSentAt, sent)
+        XCTAssertEqual(restored.destinationsSent, [Destination.carrier7726.rawValue])
+    }
+
     func testHiddenFiledEvidenceSurvivesVaultRoundTrip() throws {
         let draft = report(kind: "call", body: "")
         XCTAssertFalse(draft.retainsSubmission)
@@ -377,6 +396,19 @@ private func report(kind: String, body: String = "", address: String = "+1843555
 }
 
 final class BlocklistStorageTests: XCTestCase {
+    func testLegacyResponsesAndCacheCannotSupplyCommunityBlocks() throws {
+        let data = Data(#"{"generatedAt":1,"threshold":3,"count":1,"numbers":["+18435550180"]}"#.utf8)
+        let old = try JSONDecoder().decode(CommunityClient.Blocklist.self, from: data)
+        XCTAssertNil(old.confirmedNumbers)
+        var reviewed = old
+        reviewed.policy = "confirmed"
+        XCTAssertEqual(reviewed.confirmedNumbers, old.numbers)
+
+        let backing = MemoryBacking()
+        backing.set(NumberListCodec.encode([18435550180], date: Date()), for: "community-blocklist.v1")
+        XCTAssertEqual(CommunityBlocklistStore.load(backing: backing), .empty)
+    }
+
     func testNumberListRoundTripsThroughSharedBacking() throws {
         let backing = MemoryBacking()
         let when = Date(timeIntervalSince1970: 1_795_000_000)

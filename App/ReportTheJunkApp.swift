@@ -135,6 +135,7 @@ final class AppModel: ObservableObject {
             current.destinationsReportedFiled.removeAll { $0 == destination.rawValue }
             if !current.destinationsSent.contains(destination.rawValue) {
                 current.destinationsSent.append(destination.rawValue)
+                if destination == .carrier7726 { current.carrierReportSentAt = Date() }
                 recorded = true
             }
         }

@@ -30,6 +30,25 @@ enum Destination: String, CaseIterable, Identifiable, Codable {
 
     var mode: Mode { self == .community ? .automatic : .guided }
 
+    var stepLabel: String {
+        switch self {
+        case .community: "Automatic"
+        case .fcc, .ftc: "Prefilled"
+        case .carrier7726: "Ready to send"
+        case .apwg: "Email or web form"
+        case .stateAG: "State portal"
+        }
+    }
+
+    static func carrierSender(for report: JunkReport) -> String? {
+        guard report.kind.lowercased() == "text" else { return nil }
+        let sender = report.address.trimmingCharacters(in: .whitespacesAndNewlines)
+        if sender.range(of: #"^[0-9]{5,6}$"#, options: .regularExpression) != nil { return sender }
+        guard let number = BlocklistBuilder.phoneNumber(from: sender),
+              number >= BlocklistBuilder.minimumBlockable else { return nil }
+        return "+\(number)"
+    }
+
     var title: String {
         switch self {
         case .community: "Block The Junk community database"
@@ -61,9 +80,9 @@ enum Destination: String, CaseIterable, Identifiable, Codable {
         case .ftc:
             "Opens the FTC form here and fills known details. Review and submit when ready."
         case .carrier7726:
-            "Opens a text to 7726 (SPAM) with the message. Your carrier then replies asking for the sender’s number."
+            "Fills a text to 7726 (SPAM). Tap Send, then reply with the sender number if your carrier asks."
         case .apwg:
-            "Sends phishing emails and texts with links to the Anti-Phishing Working Group."
+            "Prepares a phishing email or opens the APWG form for suspicious texts."
         case .stateAG:
             "Prepares your complaint and opens the consumer protection office for the state in You."
         }

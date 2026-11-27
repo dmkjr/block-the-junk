@@ -24,7 +24,8 @@ enum DemoData {
                 createdAt: now.addingTimeInterval(-minutesAgo * 60),
                 kind: kind, address: address, body: body, note: note,
                 status: "new", confirmation: "", source: "app",
-                community: community, destinationsSent: done.map(\.rawValue)
+                community: community, destinationsSent: done.map(\.rawValue),
+                carrierReportSentAt: done.contains(.carrier7726) ? now.addingTimeInterval(-minutesAgo * 60 + 60) : nil
             )
         }
 
@@ -42,7 +43,7 @@ enum DemoData {
                    "Caller claimed to be from the electric company and threatened a shutoff today unless I paid by gift card.",
                    done: [.fcc, .ftc]),
             report(60 * 49, "text", "+17045550188",
-                   "Congrats! You've been selected for a $1,000 Walmart gift card. Claim now, reply STOP to end."),
+                   "Congrats! You've been selected for a $1,000 Walmart gift card. Claim now, reply STOP to end.", done: [.carrier7726]),
             report(60 * 74, "call", "+19125550164",
                    "Silent call, then a robotic voice about lowering my credit card interest rate."),
             report(60 * 120, "text", "+14045550111",

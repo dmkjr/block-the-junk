@@ -17,6 +17,9 @@ final class CommunityClient {
         var threshold: Int
         var count: Int
         var numbers: [String]
+        var policy: String? = nil
+
+        var confirmedNumbers: [String]? { policy == "confirmed" ? numbers : nil }
     }
 
     struct Lookup: Decodable, Equatable {
@@ -131,7 +134,8 @@ final class CommunityClient {
 
     func blocklist() async throws -> Blocklist {
         if demo {
-            return Blocklist(generatedAt: 0, threshold: 3, count: DemoNumbers.community.count, numbers: DemoNumbers.community)
+            return Blocklist(generatedAt: 0, threshold: 3, count: DemoNumbers.community.count,
+                             numbers: DemoNumbers.community, policy: "confirmed")
         }
         return try await send("GET", path: "/v1/blocklist")
     }
