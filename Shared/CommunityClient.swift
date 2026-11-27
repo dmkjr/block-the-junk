@@ -132,6 +132,20 @@ final class CommunityClient {
         let _: Deleted = try await send("DELETE", path: path)
     }
 
+    func recordDevicePresence(_ token: String) async throws {
+        guard !demo else { return }
+        let _: Deleted = try await send("POST", path: "/v1/device-presence", json: ["token": token])
+    }
+
+    func deleteDevicePresence(_ token: String) async throws {
+        guard !demo else { return }
+        do {
+            let _: Deleted = try await send("DELETE", path: "/v1/device-presence", json: ["token": token])
+        } catch Failure.rejected("Not found.") {
+            // The prior server version has no presence records.
+        }
+    }
+
     private struct Accepted: Decodable { var accepted: Int? }
     private struct Deleted: Decodable {}
     private struct ErrorBody: Decodable { var error: String? }

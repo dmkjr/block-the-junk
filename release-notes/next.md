@@ -2,6 +2,8 @@
 
 ## Changelog
 
+- Added a 30-day anonymous active-installation count under the existing usage statistics setting. Device activity uses a separate random token and the server stores only its keyed hash and the last day it was seen.
+
 - Swipe left to delete unsubmitted evidence or hide filed or pending evidence from your log. The log and complaint forms show corroborating counts from the SiteKings Spam Database.
 
 - FCC and FTC filing sheets close when the agency confirms submission. Attorney general complaints use the state saved in You. South Carolina opens the Department of Consumer Affairs complaint portal.

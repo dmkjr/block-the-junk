@@ -4,5 +4,5 @@ import { beforeEach } from "vitest";
 
 beforeEach(async () => {
   await applyD1Migrations(env.DB, env.TEST_MIGRATIONS as any);
-  for (const t of ["reports", "address_stats", "telemetry_events", "rate_limits"]) await env.DB.exec(`DELETE FROM ${t}`);
+  for (const t of ["reports", "address_stats", "telemetry_events", "rate_limits", "device_presence"]) await env.DB.exec(`DELETE FROM ${t}`);
 });

@@ -2,6 +2,20 @@ import XCTest
 @testable import ReportTheJunk
 
 final class InstallIDTests: XCTestCase {
+    func testDevicePresenceTokenDoesNotReuseTheReportingID() {
+        let backing = MemoryBacking()
+        let reports = InstallIDStore(backing: backing)
+        let presence = InstallIDStore(backing: backing, key: InstallIDStore.devicePresenceKey)
+        let reportID = reports.current()
+        let presenceID = presence.current()
+
+        XCTAssertNotEqual(presenceID, reportID)
+        XCTAssertEqual(presence.current(), presenceID)
+        presence.clear()
+        XCTAssertNil(presence.existing())
+        XCTAssertEqual(reports.current(), reportID)
+    }
+
     func testGeneratesLowercaseUUIDv4AndKeepsIt() {
         let store = InstallIDStore(backing: MemoryBacking())
         let first = store.current()

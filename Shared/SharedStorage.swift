@@ -90,25 +90,29 @@ enum SharedStorage {
 /// Random UUID v4 created on the device. Groups one install's submissions; not linked to a person.
 struct InstallIDStore {
     static let key = "install_id"
+    static let devicePresenceKey = "device_presence_id"
     let backing: KeyValueBacking
+    private let storageKey: String
 
-    init(backing: KeyValueBacking = SharedStorage.backing) {
+    init(backing: KeyValueBacking = SharedStorage.backing, key: String = InstallIDStore.key) {
         self.backing = backing
+        storageKey = key
     }
 
-    func current() -> String {
-        if let data = backing.data(for: Self.key),
-           let value = String(data: data, encoding: .utf8),
-           Self.isValid(value) {
-            return value
-        }
-        return regenerate()
+    func current() -> String { existing() ?? regenerate() }
+
+    func existing() -> String? {
+        guard let data = backing.data(for: storageKey),
+              let value = String(data: data, encoding: .utf8), Self.isValid(value) else { return nil }
+        return value
     }
+
+    func clear() { backing.set(nil, for: storageKey) }
 
     @discardableResult
     func regenerate() -> String {
         let value = UUID().uuidString.lowercased()
-        backing.set(Data(value.utf8), for: Self.key)
+        backing.set(Data(value.utf8), for: storageKey)
         return value
     }
 

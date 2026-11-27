@@ -201,7 +201,7 @@ describe("retention cron", () => {
     await env.DB.prepare("UPDATE telemetry_events SET created_at = ? WHERE id = (SELECT MAX(id) FROM telemetry_events)").bind(t - 394 * 86400).run();
     await report(1, "8435551234");
     await env.DB.prepare("INSERT INTO rate_limits (install_id, bucket, count) VALUES (?, ?, 5)").bind(U(2), Math.floor(t / 3600) - 10).run();
-    expect(await runRetention(env, t)).toEqual({ telemetry: 1, rate_limits: 1 });
+    expect(await runRetention(env, t)).toEqual({ telemetry: 1, rate_limits: 1, device_presence: 0 });
     const n = await env.DB.prepare("SELECT (SELECT COUNT(*) FROM telemetry_events) AS t, (SELECT COUNT(*) FROM rate_limits) AS r, (SELECT COUNT(*) FROM reports) AS p").first<any>();
     expect(n).toEqual({ t: 2, r: 1, p: 1 });
   });
@@ -272,11 +272,70 @@ describe("approved public feed and private dashboard", () => {
     expect(response.headers.get("Cache-Control")).toBe("no-store");
     const body = await response.json();
     expect(body).toMatchObject({
-      distinct_installations: 2,
+      active_installations_30d: null,
       reported_senders: 1,
       community_submissions: [{ kind: "call", count: 1 }],
       agency_filings: [{ destination: "fcc", receipt: "agency_confirmed", count: 1 }],
     });
     expect(JSON.stringify(body)).not.toMatch(/8435550180|00000000-/);
+  });
+});
+
+describe("anonymous active installation count", () => {
+  const key = "test-only-device-count-key";
+  const config = { DB: env.DB, DASHBOARD_TOKEN: "test-overview-key", DEVICE_COUNT_HMAC_KEY: key };
+  const presence = (method: "POST" | "DELETE", body: Record<string, string>) =>
+    worker.fetch(new Request("https://junk.test/v1/device-presence", {
+      method, body: JSON.stringify(body),
+    }), config);
+  const count = async () => {
+    const result = await worker.fetch(new Request("https://junk.test/v1/admin/overview", {
+      headers: { Authorization: "Bearer test-overview-key" },
+    }), config);
+    const overview = await result.json() as { active_installations_30d: number };
+    return overview.active_installations_30d;
+  };
+
+  it("deduplicates random tokens, stores only a keyed hash and UTC day, and supports removal", async () => {
+    await report(8, "+18435550180");
+    expect(await count()).toBe(0);
+
+    const token = "c43bded5-7685-47f8-9db6-f8b62b787300";
+    expect((await presence("POST", { token, email: "unwanted@example.com" })).status).toBe(400);
+    expect((await presence("POST", { token })).status).toBe(200);
+    expect((await presence("POST", { token: token.toUpperCase() })).status).toBe(200);
+    expect((await presence("POST", { token: U(2) })).status).toBe(200);
+    expect(await count()).toBe(2);
+    const rows = await env.DB.prepare("SELECT * FROM device_presence").all<{
+      token_hash: string; last_seen_day: number;
+    }>();
+    expect(rows.results).toHaveLength(2);
+    const message = new TextEncoder().encode("device-presence:v1:" + token);
+    const secret = await crypto.subtle.importKey("raw", new TextEncoder().encode(key), {
+      name: "HMAC", hash: "SHA-256",
+    }, false, ["sign"]);
+    const expected = Array.from(new Uint8Array(await crypto.subtle.sign("HMAC", secret, message)),
+      byte => byte.toString(16).padStart(2, "0")).join("");
+    expect(rows.results).toContainEqual({
+      token_hash: expected,
+      last_seen_day: Math.floor(Date.now() / 86400000),
+    });
+    expect(JSON.stringify(rows.results)).not.toContain(token);
+    expect((await presence("DELETE", { token })).status).toBe(200);
+    expect(await count()).toBe(1);
+  });
+
+  it("ignores and prunes entries outside the 30-day window", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const today = Math.floor(now / 86400);
+    for (const [hash, days] of [["a".repeat(64), 29], ["b".repeat(64), 30]] as const) {
+      await env.DB.prepare("INSERT INTO device_presence VALUES (?, ?)").bind(hash, today - days).run();
+    }
+    expect(await count()).toBe(1);
+    const expired = await runRetention(env, now);
+    expect(expired.device_presence).toBe(1);
+    expect((await env.DB.prepare("SELECT token_hash FROM device_presence").all()).results).toEqual([
+      { token_hash: "a".repeat(64) },
+    ]);
   });
 });

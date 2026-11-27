@@ -33,6 +33,10 @@ final class AppModel: ObservableObject {
     private var communityLookupDates: [String: Date] = [:]
     let protection = CallProtection()
     private var lastActive: Date?
+    private let presenceToken = InstallIDStore(key: InstallIDStore.devicePresenceKey)
+    private var lastPresenceDay: Int?
+    private var presenceTask: Task<Void, Never>?
+    private var resettingInstall = false
 
     init() {
         if AppEnvironment.isDemo {
@@ -188,7 +192,27 @@ final class AppModel: ObservableObject {
     func setShareUsage(_ enabled: Bool) {
         settings.shareUsage = enabled
         SettingsStore.save(settings)
-        if !enabled { Task { await Telemetry.shared.discard() } }
+        if enabled {
+            recordPresenceIfNeeded()
+        } else {
+            Task { await Telemetry.shared.discard() }
+        }
+    }
+
+    private func recordPresenceIfNeeded() {
+        let today = Int(Date().timeIntervalSince1970 / 86_400)
+        guard settings.shareUsage, !AppEnvironment.isOffline, !resettingInstall,
+              presenceTask == nil, lastPresenceDay != today else { return }
+        let token = presenceToken.current()
+        presenceTask = Task {
+            defer { presenceTask = nil }
+            do {
+                try await CommunityClient.shared.recordDevicePresence(token)
+                lastPresenceDay = today
+            } catch {
+                // Retry the next time the app becomes active.
+            }
+        }
     }
 
     func setBlockCommunityNumbers(_ enabled: Bool) {
@@ -202,6 +226,7 @@ final class AppModel: ObservableObject {
         if let lastActive, Date().timeIntervalSince(lastActive) < 5 { return }
         lastActive = Date()
         reload()
+        recordPresenceIfNeeded()
         await Telemetry.shared.record("app_open")
         await CommunitySubmitter.shared.drain()
         reload()
@@ -211,13 +236,22 @@ final class AppModel: ObservableObject {
 
     /// Deletes this install's reports and telemetry from the server, then makes a new anonymous ID.
     func resetInstallID() async -> Bool {
+        guard !resettingInstall else { return false }
+        resettingInstall = true
+        defer { resettingInstall = false }
+        await presenceTask?.value
         let store = InstallIDStore()
         do {
+            if let token = presenceToken.existing() {
+                try await CommunityClient.shared.deleteDevicePresence(token)
+            }
             try await CommunityClient.shared.deleteInstall(store.current())
         } catch {
             notice = "Couldn’t reach Report the Junk, so your anonymous ID was not reset. Try again when you’re online."
             return false
         }
+        presenceToken.clear()
+        lastPresenceDay = nil
         store.regenerate()
         await Telemetry.shared.discard()
         JunkStore.save({

@@ -70,6 +70,13 @@ Allowed event names: `app_open`, `setup_completed`, `report_saved`, `community_s
 
 200: `{"accepted": 3}`
 
+## POST and DELETE /v1/device-presence
+
+Body: `{"token": "random-uuid-v4"}`. Use a separate random token from the reporting ID.
+POST records the current UTC day; DELETE removes that token's activity. Both return `{}` on success.
+The server stores only a keyed HMAC and UTC day, and prunes entries outside the 30-day activity window.
+The private dashboard receives only `active_installations_30d`, which is null when counting is unavailable.
+
 ## DELETE /v1/installs/{install_id}
 
 Deletes every report and telemetry row for that install. 200: `{"deleted": {"reports": 4, "telemetry": 20}}`.

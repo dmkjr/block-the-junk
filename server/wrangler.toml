@@ -22,6 +22,6 @@ database_name = "report-the-junk"
 database_id = "60fd908c-0ec8-4989-92a4-1c36cfc6b320"
 migrations_dir = "migrations"
 
-# Daily retention job (04:17 UTC): telemetry kept 395 days, stale rate-limit rows pruned.
+# Daily retention job (04:17 UTC): telemetry 395 days, device presence 30 UTC days, and stale rate-limit rows.
 [triggers]
 crons = ["17 4 * * *"]

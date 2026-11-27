@@ -578,7 +578,7 @@ struct PrivacyView: View {
                             Toggle(isOn: Binding(get: { model.settings.shareUsage }, set: { model.setShareUsage($0) })) {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text("Share anonymous usage statistics").font(.headline)
-                                    Text("Simple counts, like “a report was saved” or “a setting changed.” Never messages, numbers, or names.")
+                                    Text("Share simple usage totals, including a 30-day count of active installations. The count uses a random token separate from your reports.")
                                         .font(.caption)
                                         .foregroundStyle(JunkTheme.secondaryText)
                                         .fixedSize(horizontal: false, vertical: true)

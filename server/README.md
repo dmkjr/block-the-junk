@@ -31,7 +31,8 @@ Finally add the custom domain `junk.sitekings.net` (Workers & Pages > report-the
 
 `wrangler.toml` registers a daily cron (`17 4 * * *`, UTC) that runs the Worker `scheduled` handler. It deletes
 `telemetry_events` older than 395 days (privacy policy: usage statistics kept at most 13 months) and prunes stale
-rate-limit counter rows. Reports are not touched; users delete theirs with `DELETE /v1/installs/{id}`.
+rate-limit counter rows. It also removes device-presence hashes outside the 30-day activity window.
+Reports are not touched; users delete theirs with `DELETE /v1/installs/{id}`.
 Test it locally with `npx wrangler dev --test-scheduled` then `curl "http://localhost:8787/__scheduled"`.
 
 ## Tests

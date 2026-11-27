@@ -7,6 +7,8 @@ export interface Env {
   PUBLIC_FEED_NUMBERS?: string;
   /** Server-to-server token for HyperController. */
   DASHBOARD_TOKEN?: string;
+  /** Stable, random server-side key for the anonymous device counter only. */
+  DEVICE_COUNT_HMAC_KEY?: string;
   /** Workers Rate Limiting binding keyed by client IP. In-memory at the edge; the IP is never stored. */
   REPORT_LIMITER?: { limit(opts: { key: string }): Promise<{ success: boolean }> };
 }
@@ -21,6 +23,11 @@ const MAX_BODY_BYTES = 256 * 1024;
 const RATE_LIMIT = 60;
 const DEDUPE_SECONDS = 600;
 const MAX_EVENTS = 50;
+const DEVICE_ACTIVITY_DAYS = 30;
+const SECONDS_PER_DAY = 86400;
+const day = (timestamp: number) => Math.floor(timestamp / SECONDS_PER_DAY);
+const presenceCutoff = (timestamp: number) => day(timestamp) - DEVICE_ACTIVITY_DAYS + 1;
+const PRIVATE_HEADERS = { "Cache-Control": "no-store" };
 
 class HttpError extends Error {
   constructor(public status: number, message: string, public headers: Record<string, string> = {}) {
@@ -170,8 +177,43 @@ async function publicFeed(env: Env, csv: boolean): Promise<Response> {
   return new Response(body, { headers: { ...PUBLIC_HEADERS, "Content-Type": "text/csv; charset=utf-8" } });
 }
 
+async function devicePresence(req: Request, env: Env): Promise<Response> {
+  if (!env.DEVICE_COUNT_HMAC_KEY) {
+    if (req.method === "DELETE") return json({}, 200, PRIVATE_HEADERS);
+    throw new HttpError(503, "Device count is unavailable.", PRIVATE_HEADERS);
+  }
+  // A separate random token keeps counting independent of reports and usage events.
+  const body = await readJson(req);
+  if (Object.keys(body).length !== 1 || !isUuidV4(body.token)) {
+    throw new HttpError(400, "Expected a random device token.", PRIVATE_HEADERS);
+  }
+  if (req.method === "POST" && env.REPORT_LIMITER) {
+    const ip = req.headers.get("CF-Connecting-IP") ?? "unknown";
+    const { success } = await env.REPORT_LIMITER.limit({ key: "presence:" + ip });
+    if (!success) throw new HttpError(429, "Try again in a minute.", { ...PRIVATE_HEADERS, "Retry-After": "60" });
+  }
+
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw", encoder.encode(env.DEVICE_COUNT_HMAC_KEY), { name: "HMAC", hash: "SHA-256" }, false, ["sign"],
+  );
+  const signature = await crypto.subtle.sign("HMAC", key, encoder.encode("device-presence:v1:" + body.token.toLowerCase()));
+  const hash = Array.from(new Uint8Array(signature), byte => byte.toString(16).padStart(2, "0")).join("");
+
+  if (req.method === "DELETE") {
+    await env.DB.prepare("DELETE FROM device_presence WHERE token_hash = ?").bind(hash).run();
+  } else {
+    await env.DB.prepare(
+      `INSERT INTO device_presence (token_hash, last_seen_day) VALUES (?, ?)
+       ON CONFLICT (token_hash) DO UPDATE SET last_seen_day = excluded.last_seen_day
+       WHERE excluded.last_seen_day > device_presence.last_seen_day`,
+    ).bind(hash, day(now())).run();
+  }
+  return json({}, 200, PRIVATE_HEADERS);
+}
+
 async function dashboard(req: Request, env: Env): Promise<Response> {
-  const noStore = { "Cache-Control": "no-store" };
+  const noStore = PRIVATE_HEADERS;
   if (!env.DASHBOARD_TOKEN) throw new HttpError(503, "Dashboard is unavailable.", noStore);
   const encoder = new TextEncoder();
   const digest = (value: string) => crypto.subtle.digest("SHA-256", encoder.encode(value));
@@ -181,9 +223,10 @@ async function dashboard(req: Request, env: Env): Promise<Response> {
   if (!subtle.timingSafeEqual(supplied, expected)) throw new HttpError(401, "Unauthorized.", noStore);
 
   const db = env.DB;
+  const timestamp = now();
   const results = await db.batch([
     db.prepare("SELECT kind, COUNT(*) AS count FROM reports GROUP BY kind"),
-    db.prepare("SELECT COUNT(*) AS count FROM (SELECT install_id FROM reports UNION SELECT install_id FROM telemetry_events)"),
+    db.prepare("SELECT COUNT(*) AS count FROM device_presence WHERE last_seen_day >= ?").bind(presenceCutoff(timestamp)),
     db.prepare("SELECT COUNT(*) AS count FROM address_stats"),
     db.prepare('SELECT COUNT(*) AS count FROM address_stats WHERE distinct_reporters >= ? AND ' + BLOCKABLE_SQL).bind(threshold(env)),
     db.prepare(`SELECT json_extract(props, '$.destination') AS destination,
@@ -192,8 +235,8 @@ async function dashboard(req: Request, env: Env): Promise<Response> {
   ]);
   const count = (index: number) => Number((results[index].results[0] as { count?: number } | undefined)?.count ?? 0);
   return json({
-    generated_at: now(),
-    distinct_installations: count(1),
+    generated_at: timestamp,
+    active_installations_30d: env.DEVICE_COUNT_HMAC_KEY ? count(1) : null,
     reported_senders: count(2),
     community_blocklist_size: count(3),
     community_submissions: results[0].results,
@@ -291,6 +334,7 @@ async function route(req: Request, env: Env): Promise<Response> {
   if (path === "/v1/admin/overview") { allow(req, "GET"); return dashboard(req, env); }
   if (path === "/v1/lookup") { allow(req, "GET"); return lookup(req, env); }
   if (path === "/v1/telemetry") { allow(req, "POST"); return telemetry(req, env); }
+  if (path === "/v1/device-presence") { allow(req, "POST", "DELETE"); return devicePresence(req, env); }
   const m = path.match(/^\/v1\/installs\/([^/]+)$/);
   if (m) { allow(req, "DELETE"); return deleteInstall(decodeURIComponent(m[1]), env); }
   throw new HttpError(404, "Not found.");
@@ -302,7 +346,8 @@ export const TELEMETRY_RETENTION_DAYS = 395;
 export async function runRetention(env: Env, t = now()) {
   const tel = await env.DB.prepare("DELETE FROM telemetry_events WHERE created_at < ?").bind(t - TELEMETRY_RETENTION_DAYS * 86400).run();
   const rl = await env.DB.prepare("DELETE FROM rate_limits WHERE bucket < ?").bind(Math.floor(t / 3600) - 1).run();
-  return { telemetry: tel.meta.changes, rate_limits: rl.meta.changes };
+  const devices = await env.DB.prepare("DELETE FROM device_presence WHERE last_seen_day < ?").bind(presenceCutoff(t)).run();
+  return { telemetry: tel.meta.changes, rate_limits: rl.meta.changes, device_presence: devices.meta.changes };
 }
 
 export default {
