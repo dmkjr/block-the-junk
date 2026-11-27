@@ -221,6 +221,19 @@ final class AppModel: ObservableObject {
         Task { await refreshCallProtection(force: enabled) }
     }
 
+    func setSuspectedLabels(_ enabled: Bool) {
+        settings.identifySuspectedSpam = enabled
+        SettingsStore.save(settings)
+        Task { await refreshCallProtection(force: enabled) }
+    }
+
+    func setAllowedNumber(_ number: Int64, allowed: Bool) {
+        if allowed { settings.allowedCallNumbers.insert(number) }
+        else { settings.allowedCallNumbers.remove(number) }
+        SettingsStore.save(settings)
+        Task { await refreshCallProtection(force: false) }
+    }
+
     /// Foreground: retry queued submissions and refresh the community list if it is older than 6 hours.
     func becameActive() async {
         if let lastActive, Date().timeIntervalSince(lastActive) < 5 { return }

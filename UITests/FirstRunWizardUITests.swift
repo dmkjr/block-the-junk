@@ -1,6 +1,28 @@
 import XCTest
 
 final class FirstRunWizardUITests: XCTestCase {
+    func testCallProtectionCanSaveAndRemoveATrustedNumber() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo-data", "--skip-onboarding"]
+        app.launch()
+        app.tab("You").tap()
+        let protection = app.buttons["settings.callProtection"]
+        app.scrollTo(protection)
+        protection.tap()
+        let labels = app.switches["protection.suspectedLabels"]
+        app.scrollTo(labels)
+        XCTAssertTrue(labels.exists)
+        let trusted = app.textFields["protection.allowNumber"]
+        app.scrollTo(trusted)
+        trusted.tap()
+        trusted.typeText("8435550181")
+        app.buttons["protection.addAllowed"].tap()
+        let remove = app.buttons["protection.removeAllowed.18435550181"]
+        XCTAssertTrue(remove.waitForExistence(timeout: 4))
+        remove.tap()
+        XCTAssertFalse(remove.exists)
+    }
+
     func testPhoneDirectoryShowsValidatedProgressBeforeUnlocking() {
         let app = XCUIApplication()
         app.launchArguments = ["-demo-data", "--skip-onboarding"]

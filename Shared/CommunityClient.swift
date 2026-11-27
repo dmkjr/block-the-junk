@@ -136,6 +136,15 @@ final class CommunityClient {
         return try await send("GET", path: "/v1/blocklist")
     }
 
+    struct ScreeningLabels: Decodable, Equatable {
+        var numbers: [String]
+        var expiresAt: Int
+    }
+
+    func screeningLabels() async throws -> ScreeningLabels {
+        try await send("GET", path: "/v1/screening/labels")
+    }
+
     func lookup(address: String) async throws -> Lookup {
         if demo {
             // Stable across launches so screenshots are deterministic.

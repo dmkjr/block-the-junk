@@ -274,6 +274,16 @@ final class BlocklistMergeTests: XCTestCase {
         XCTAssertEqual(merged, merged.sorted())
     }
 
+    func testScreeningSeparatesLabelsFromBlocksAndAlwaysAllowsTrustedNumbers() {
+        let trusted: Int64 = 1_843_555_0180
+        let blocked: Int64 = 1_843_555_0181
+        let suspected: Int64 = 1_843_555_0182
+        let lists = BlocklistBuilder.screening(local: [trusted], community: [blocked, trusted],
+                                               suspected: [suspected, blocked, trusted, 911], allowed: [trusted])
+        XCTAssertEqual(lists.blocked, [blocked])
+        XCTAssertEqual(lists.identified, [suspected])
+    }
+
     func testCommunityListMergesWithOwnCallReports() {
         let reports = [
             report(kind: "call", address: "(843) 555-0199"),

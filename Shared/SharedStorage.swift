@@ -128,6 +128,8 @@ struct CommunitySettings: Codable, Equatable {
     var disabledDestinations: Set<String> = []
     var shareUsage = true
     var blockCommunityNumbers = true
+    var identifySuspectedSpam = false
+    var allowedCallNumbers: Set<Int64> = []
 
     init() {}
 
@@ -136,6 +138,8 @@ struct CommunitySettings: Codable, Equatable {
         disabledDestinations = try c.decodeIfPresent(Set<String>.self, forKey: .disabledDestinations) ?? []
         shareUsage = try c.decodeIfPresent(Bool.self, forKey: .shareUsage) ?? true
         blockCommunityNumbers = try c.decodeIfPresent(Bool.self, forKey: .blockCommunityNumbers) ?? true
+        identifySuspectedSpam = try c.decodeIfPresent(Bool.self, forKey: .identifySuspectedSpam) ?? false
+        allowedCallNumbers = try c.decodeIfPresent(Set<Int64>.self, forKey: .allowedCallNumbers) ?? []
     }
 
     func isEnabled(_ destination: Destination) -> Bool {

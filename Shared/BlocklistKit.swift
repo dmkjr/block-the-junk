@@ -40,6 +40,14 @@ enum BlocklistBuilder {
         Array(Set(lists.joined().filter { $0 >= minimumBlockable })).sorted()
     }
 
+    static func screening(local: [Int64], community: [Int64], suspected: [Int64], allowed: Set<Int64>)
+        -> (blocked: [Int64], identified: [Int64]) {
+        let blocked = merge(local, community).filter { !allowed.contains($0) }
+        let excluded = allowed.union(blocked)
+        let identified = merge(suspected).filter { !excluded.contains($0) }
+        return (blocked, identified)
+    }
+
     static func numbers(local reports: [JunkReport], remote: [String]) -> [Int64] {
         merge(localNumbers(reports), remote.compactMap(phoneNumber(from:)))
     }
@@ -115,3 +123,18 @@ enum BlocklistStore {
     }
 }
 
+
+enum ScreeningLabelsStore {
+    static let sourceKey = "screening-source.v1"
+    static let directoryKey = "screening-labels.v1"
+
+    static func load(_ key: String, backing: KeyValueBacking = SharedStorage.backing)
+        -> (numbers: [Int64], expiresAt: Date)? {
+        guard let data = backing.data(for: key), let decoded = NumberListCodec.decode(data) else { return nil }
+        return (decoded.numbers, decoded.date)
+    }
+
+    static func save(_ key: String, numbers: [Int64], expiresAt: Date, backing: KeyValueBacking = SharedStorage.backing) {
+        backing.set(NumberListCodec.encode(BlocklistBuilder.merge(numbers), date: expiresAt), for: key)
+    }
+}

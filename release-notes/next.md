@@ -2,6 +2,8 @@
 
 ## Changelog
 
+- Added optional suspected-spam caller ID labels from recent FTC and FCC reports, an Always allow list, and guidance for iPhone Call Screening.
+
 - Added iPhone number search and reverse lookup for installations with three distinct community-corroborated number reports.
 
 - Rebranded the app as Block The Junk by SiteKings with a new call shield and iPhone icon. Existing reports, settings, sharing, and Call Protection continue on upgrade.
@@ -45,6 +47,8 @@
 - Added an App Store privacy manifest and removed the insecure-network exception.
 
 ## What to Test
+
+- In Call Protection, add and remove a trusted number and verify it overrides Block The Junk’s rules. Enable suspected-spam labels, refresh the list, and confirm a label-only match can still ring. Check the iOS 26 screening instructions.
 
 - Open Reports and tap the search icon. Verify progress for a locked installation. After three distinct reports are corroborated, test area-code search and exact reverse lookup with an approved number.
 

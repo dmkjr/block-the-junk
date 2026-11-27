@@ -658,6 +658,8 @@ struct CallProtectionView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var protection: CallProtection
     @Environment(\.scenePhase) private var scenePhase
+    @State private var allowNumber = ""
+    @FocusState private var allowNumberFocused: Bool
 
     var body: some View {
         ZStack {
@@ -666,6 +668,8 @@ struct CallProtectionView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     statusCard
                     communityCard
+                    screeningCard
+                    allowlistCard
                     Label("iOS compares the incoming caller ID on your iPhone. Block The Junk never receives, records, or listens to calls. Numbers shorter than 10 digits, like 911, are never blocked.", systemImage: "lock.shield.fill")
                         .font(.footnote)
                         .foregroundStyle(JunkTheme.secondaryText)
@@ -676,6 +680,7 @@ struct CallProtectionView: View {
                 .frame(maxWidth: 720)
                 .frame(maxWidth: .infinity)
             }
+            .scrollDismissesKeyboard(.interactively)
         }
         .navigationTitle("Call Protection")
         .navigationBarTitleDisplayMode(.inline)
@@ -747,6 +752,77 @@ struct CallProtectionView: View {
         }
     }
 
+    private var screeningCard: some View {
+        JunkCard {
+            VStack(alignment: .leading, spacing: 12) {
+                Toggle(isOn: Binding(
+                    get: { model.settings.identifySuspectedSpam },
+                    set: { model.setSuspectedLabels($0) }
+                )) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Label suspected spam").font(.headline)
+                        Text("Use recent FTC and FCC complaint matches to show a label on incoming calls.")
+                            .font(.caption)
+                            .foregroundStyle(JunkTheme.secondaryText)
+                    }
+                }
+                .tint(JunkTheme.mint)
+                .accessibilityIdentifier("protection.suspectedLabels")
+                if model.settings.identifySuspectedSpam {
+                    Text("\(protection.suspectedCount.formatted()) numbers to label")
+                        .font(.footnote)
+                        .foregroundStyle(JunkTheme.secondaryText)
+                }
+                Divider().overlay(JunkTheme.line)
+                Text("Ask unknown callers why they’re calling").font(.headline)
+                Text("On iOS 26, open Settings › Apps › Phone › Screen Unknown Callers, then choose Ask Reason for Calling.")
+                    .font(.subheadline)
+                    .foregroundStyle(JunkTheme.secondaryText)
+                Link("Apple’s call screening guide", destination: URL(string: "https://support.apple.com/guide/iphone/screen-and-block-calls-iphe4b3f7823/ios")!)
+                    .font(.subheadline)
+            }
+        }
+    }
+
+    private var allowlistCard: some View {
+        JunkCard {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Always allow").font(.headline)
+                Text("Exclude trusted numbers from Block The Junk’s lists on this iPhone.")
+                    .font(.subheadline)
+                    .foregroundStyle(JunkTheme.secondaryText)
+                HStack {
+                    TextField("Trusted phone number", text: $allowNumber)
+                        .keyboardType(.phonePad)
+                        .textContentType(.telephoneNumber)
+                        .focused($allowNumberFocused)
+                        .accessibilityIdentifier("protection.allowNumber")
+                    Button("Add") {
+                        guard let number = BlocklistBuilder.phoneNumber(from: allowNumber) else { return }
+                        model.setAllowedNumber(number, allowed: true)
+                        allowNumber = ""
+                        allowNumberFocused = false
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(BlocklistBuilder.phoneNumber(from: allowNumber) == nil)
+                    .accessibilityIdentifier("protection.addAllowed")
+                }
+                ForEach(model.settings.allowedCallNumbers.sorted(), id: \.self) { number in
+                    HStack {
+                        Text(verbatim: "+\(number)").monospacedDigit()
+                        Spacer()
+                        Button("Remove", systemImage: "xmark.circle", role: .destructive) {
+                            model.setAllowedNumber(number, allowed: false)
+                        }
+                        .labelStyle(.iconOnly)
+                        .accessibilityLabel(Text(verbatim: "Remove +\(number) from always allow"))
+                        .accessibilityIdentifier("protection.removeAllowed.\(number)")
+                    }
+                }
+            }
+        }
+    }
+
     private var communityCard: some View {
         JunkCard {
             VStack(alignment: .leading, spacing: 12) {
@@ -756,7 +832,7 @@ struct CallProtectionView: View {
                 )) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Block numbers the community reports").font(.headline)
-                        Text("Adds numbers reported by at least 3 different people. Refreshed every few hours.")
+                        Text("Adds numbers reported from at least three app installations. The app checks for updates when opened.")
                             .font(.caption)
                             .foregroundStyle(JunkTheme.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)

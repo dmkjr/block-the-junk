@@ -403,3 +403,46 @@ describe("public and mobile phone directory", () => {
     expect(await (await mobile(U(1), "search", "843")).json()).toMatchObject({ validated: 0, results: [] });
   });
 });
+
+describe("external screening snapshots", () => {
+  const config = { DB: env.DB, SCREENING_IMPORT_TOKEN: "screening-test-token" };
+  const timestamp = () => Math.floor(Date.now() / 1000);
+  const importSnapshot = (source: string, collectedAt: number, candidates: unknown[], auth = true) =>
+    worker.fetch(new Request("https://junk.test/v1/admin/screening/snapshot", {
+      method: "POST",
+      body: JSON.stringify({ source, collected_at: collectedAt, candidates }),
+      headers: auth ? { Authorization: "Bearer screening-test-token" } : undefined,
+    }), config);
+  const candidate = (number: string, reports: number, lastSeen: number) => ({ number, reports, last_seen: lastSeen });
+
+  it("authenticates writes and keeps complaint-only matches out of block and public CSV", async () => {
+    const now = timestamp();
+    const shared = "+18435550182";
+    const onlyFCC = "+18435550183";
+    expect((await importSnapshot("fcc", now, [], false)).status).toBe(401);
+    expect((await importSnapshot("fcc", now, [candidate("911", 10, now)])).status).toBe(400);
+    expect((await importSnapshot("fcc", now, [candidate(shared, 1, now), candidate(onlyFCC, 1, now)])).status).toBe(200);
+    expect((await importSnapshot("ftc", now, [candidate(shared, 1, now)])).status).toBe(200);
+    const response = await worker.fetch(new Request("https://junk.test/v1/screening/labels"), config);
+    expect(await response.json()).toMatchObject({ numbers: [shared] });
+    expect((await blocklist()).numbers).not.toContain(shared);
+    expect(await (await call("GET", "/v1/public/blocklist.csv")).text()).not.toContain(shared);
+  });
+
+  it("rejects stale imports, ignores outdated source revisions, and excludes protected numbers", async () => {
+    const now = timestamp();
+    const protectedNumber = "+18435550184";
+    await env.DB.prepare("INSERT OR IGNORE INTO protected_numbers(number) VALUES (?)").bind(protectedNumber).run();
+    try {
+      expect((await importSnapshot("fcc", now - 3 * 86400, [])).status).toBe(400);
+      expect((await importSnapshot("fcc", now, [candidate(protectedNumber, 3, now)])).status).toBe(200);
+      expect((await importSnapshot("fcc", now - 1, [candidate("+18435550185", 3, now - 1)])).status).toBe(200);
+      await env.DB.prepare("INSERT INTO screening_sources VALUES (?, ?, ?)").bind("ftc", now - 3 * 86400,
+        JSON.stringify([candidate("+18435550186", 3, now - 3 * 86400)])).run();
+      const response = await worker.fetch(new Request("https://junk.test/v1/screening/labels"), config);
+      expect(await response.json()).toMatchObject({ numbers: [] });
+    } finally {
+      await env.DB.prepare("DELETE FROM protected_numbers WHERE number = ?").bind(protectedNumber).run();
+    }
+  });
+});

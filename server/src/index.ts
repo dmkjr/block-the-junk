@@ -7,6 +7,7 @@ export interface Env {
   PUBLIC_FEED_NUMBERS?: string;
   /** Server-to-server token for HyperController. */
   DASHBOARD_TOKEN?: string;
+  SCREENING_IMPORT_TOKEN?: string;
   /** Stable, random server-side key for the anonymous device counter only. */
   DEVICE_COUNT_HMAC_KEY?: string;
   /** Workers Rate Limiting binding keyed by client IP. In-memory at the edge; the IP is never stored. */
@@ -294,16 +295,80 @@ async function devicePresence(req: Request, env: Env): Promise<Response> {
   return json({}, 200, PRIVATE_HEADERS);
 }
 
-async function dashboard(req: Request, env: Env): Promise<Response> {
-  const noStore = PRIVATE_HEADERS;
-  if (!env.DASHBOARD_TOKEN) throw new HttpError(503, "Dashboard is unavailable.", noStore);
+async function requireServiceToken(req: Request, token: string | undefined): Promise<void> {
+  if (!token) throw new HttpError(503, "Service is unavailable.", PRIVATE_HEADERS);
   const encoder = new TextEncoder();
   const digest = (value: string) => crypto.subtle.digest("SHA-256", encoder.encode(value));
   const supplied = await digest(req.headers.get("Authorization") ?? "");
-  const expected = await digest("Bearer " + env.DASHBOARD_TOKEN);
+  const expected = await digest("Bearer " + token);
   const subtle = crypto.subtle as SubtleCrypto & { timingSafeEqual(a: ArrayBuffer, b: ArrayBuffer): boolean };
-  if (!subtle.timingSafeEqual(supplied, expected)) throw new HttpError(401, "Unauthorized.", noStore);
+  if (!subtle.timingSafeEqual(supplied, expected)) throw new HttpError(401, "Unauthorized.", PRIVATE_HEADERS);
 
+}
+
+const SCREENING_IMPORT_MAX = 2500;
+const SCREENING_MAX_AGE = 2 * 86400;
+const COMPLAINT_MAX_AGE = 30 * 86400;
+type ScreeningCandidate = { number: string; reports: number; last_seen: number };
+
+async function importScreening(req: Request, env: Env): Promise<Response> {
+  await requireServiceToken(req, env.SCREENING_IMPORT_TOKEN);
+  const body = await readJson(req);
+  if ((body.source !== "fcc" && body.source !== "ftc") ||
+      !Array.isArray(body.candidates) || body.candidates.length > SCREENING_IMPORT_MAX ||
+      typeof body.collected_at !== "number" || !Number.isSafeInteger(body.collected_at)) {
+    throw new HttpError(400, "Invalid screening snapshot.", PRIVATE_HEADERS);
+  }
+  const timestamp = now();
+  const collected = body.collected_at;
+  if (collected > timestamp + 60 || collected <= timestamp - SCREENING_MAX_AGE) {
+    throw new HttpError(400, "Screening snapshot timestamp is out of range.", PRIVATE_HEADERS);
+  }
+  const seen = new Set<string>();
+  const rows: ScreeningCandidate[] = [];
+  for (const candidate of body.candidates) {
+    if (!isObj(candidate) || typeof candidate.number !== "string" ||
+        !/^\+1[2-9]\d{2}[2-9]\d{6}$/.test(candidate.number) || seen.has(candidate.number) ||
+        typeof candidate.reports !== "number" || !Number.isSafeInteger(candidate.reports) || candidate.reports < 1 ||
+        typeof candidate.last_seen !== "number" || !Number.isSafeInteger(candidate.last_seen) ||
+        candidate.last_seen > collected + 60 || candidate.last_seen <= collected - COMPLAINT_MAX_AGE) {
+      throw new HttpError(400, "Invalid screening candidate.", PRIVATE_HEADERS);
+    }
+    seen.add(candidate.number);
+    rows.push({ number: candidate.number, reports: candidate.reports, last_seen: candidate.last_seen });
+  }
+  await env.DB.prepare(
+    "INSERT INTO screening_sources (source, collected_at, candidates_json) VALUES (?, ?, ?) " +
+    "ON CONFLICT (source) DO UPDATE SET collected_at = excluded.collected_at, candidates_json = excluded.candidates_json " +
+    "WHERE excluded.collected_at >= screening_sources.collected_at",
+  ).bind(body.source, collected, JSON.stringify(rows)).run();
+  return json({ accepted: rows.length }, 200, PRIVATE_HEADERS);
+}
+
+async function screeningLabels(env: Env): Promise<Response> {
+  const timestamp = now();
+  const snapshots = await env.DB.prepare(
+    "SELECT collected_at, candidates_json FROM screening_sources WHERE collected_at > ?",
+  ).bind(timestamp - SCREENING_MAX_AGE).all<{ collected_at: number; candidates_json: string }>();
+  const protectedRows = await env.DB.prepare("SELECT number FROM protected_numbers").all<{ number: string }>();
+  const protectedNumbers = new Set(protectedRows.results.map(row => normalizeAny(row.number) ?? row.number));
+  const counts = new Map<string, number>();
+  let expiresAt = timestamp + 6 * 3600;
+  for (const snapshot of snapshots.results) {
+    expiresAt = Math.min(expiresAt, snapshot.collected_at + SCREENING_MAX_AGE);
+    for (const row of JSON.parse(snapshot.candidates_json) as ScreeningCandidate[]) {
+      if (row.last_seen <= timestamp - COMPLAINT_MAX_AGE || protectedNumbers.has(row.number)) continue;
+      counts.set(row.number, (counts.get(row.number) ?? 0) + row.reports);
+      expiresAt = Math.min(expiresAt, row.last_seen + COMPLAINT_MAX_AGE);
+    }
+  }
+  const numbers = [...counts].filter(([, count]) => count >= 2).map(([number]) => number).sort();
+  return json({ numbers, expires_at: expiresAt }, 200, { ...PUBLIC_HEADERS, "Cache-Control": "public, max-age=300" });
+}
+
+async function dashboard(req: Request, env: Env): Promise<Response> {
+  await requireServiceToken(req, env.DASHBOARD_TOKEN);
+  const noStore = PRIVATE_HEADERS;
   const db = env.DB;
   const timestamp = now();
   const results = await db.batch([
@@ -410,6 +475,8 @@ async function route(req: Request, env: Env): Promise<Response> {
   const path = new URL(req.url).pathname.replace(/\/+$/, "") || "/";
   if (path === "/health") { allow(req, "GET"); return health(env); }
   if (path === "/v1/reports") { allow(req, "POST"); return submitReport(req, env); }
+  if (path === "/v1/screening/labels") { allow(req, "GET"); return screeningLabels(env); }
+  if (path === "/v1/admin/screening/snapshot") { allow(req, "POST"); return importScreening(req, env); }
   if (path === "/v1/blocklist") { allow(req, "GET"); return blocklist(req, env); }
   if (path === "/v1/public/blocklist.csv") { allow(req, "GET"); return publicFeed(env, true); }
   if (path === "/v1/public/phone-search") { allow(req, "GET"); return publicDirectory(req, env); }
@@ -431,6 +498,7 @@ export async function runRetention(env: Env, t = now()) {
   const tel = await env.DB.prepare("DELETE FROM telemetry_events WHERE created_at < ?").bind(t - TELEMETRY_RETENTION_DAYS * 86400).run();
   const rl = await env.DB.prepare("DELETE FROM rate_limits WHERE bucket < ?").bind(Math.floor(t / 3600) - 1).run();
   const devices = await env.DB.prepare("DELETE FROM device_presence WHERE last_seen_day < ?").bind(presenceCutoff(t)).run();
+  await env.DB.prepare("DELETE FROM screening_sources WHERE collected_at <= ?").bind(t - SCREENING_MAX_AGE).run();
   return { telemetry: tel.meta.changes, rate_limits: rl.meta.changes, device_presence: devices.meta.changes };
 }
 
