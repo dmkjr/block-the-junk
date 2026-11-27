@@ -654,6 +654,33 @@ struct PrivacyView: View {
 
 // MARK: - Call Protection
 
+struct ProtectionStatusSummary: View {
+    @EnvironmentObject private var protection: CallProtection
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            StatusPill(text: protection.statusTitle, color: protection.isCurrent ? JunkTheme.mint : JunkTheme.coral)
+                .accessibilityIdentifier("protection.status")
+            Text(protection.statusDetail)
+                .font(.subheadline)
+                .foregroundStyle(JunkTheme.secondaryText)
+            if let date = protection.lastLoadedAt {
+                Text("Last loaded by iPhone: \(date.formatted(date: .abbreviated, time: .shortened))")
+                    .font(.footnote)
+                    .foregroundStyle(JunkTheme.secondaryText)
+                    .accessibilityIdentifier("protection.lastLoaded")
+            }
+            if !protection.notice.isEmpty {
+                Label(protection.notice, systemImage: "info.circle.fill")
+                    .font(.footnote)
+                    .foregroundStyle(JunkTheme.secondaryText)
+                    .accessibilityIdentifier("protection.notice")
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
 struct CallProtectionView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var protection: CallProtection
@@ -686,12 +713,11 @@ struct CallProtectionView: View {
         .navigationBarTitleDisplayMode(.inline)
         .junkNavigationStyle()
         .task {
-            await protection.checkStatus()
             await model.refreshCallProtection(force: false)
         }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
-            Task { await protection.checkStatus() }
+            Task { await model.refreshCallProtection(force: false) }
         }
     }
 
@@ -708,22 +734,17 @@ struct CallProtectionView: View {
                         Eyebrow(text: "Junk Call Protection")
                         Text("Block junk calls before they ring").font(.title3.bold())
                     }
-                    Spacer(minLength: 0)
-                    StatusPill(text: protection.statusTitle, color: protection.status == .enabled ? JunkTheme.mint : JunkTheme.coral)
                 }
-                Text("Block The Junk gives iOS one list: numbers you reported, plus numbers several people reported to the community database.")
-                    .font(.subheadline)
-                    .foregroundStyle(JunkTheme.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
+                ProtectionStatusSummary()
                 HStack(spacing: 10) {
-                    metric(value: protection.snapshot.numbers.count.formatted(), label: "blocked", icon: "number")
+                    metric(value: protection.snapshot.numbers.count.formatted(), label: protection.isCurrent ? "block rules" : "prepared rules", icon: "number")
                     metric(value: protection.ownCount.formatted(), label: "yours", icon: "person.fill")
                 }
-                HStack(spacing: 10) {
+                VStack(spacing: 10) {
                     Button {
                         Task { await model.refreshCallProtection(force: true) }
                     } label: {
-                        Label(protection.isRefreshing ? "Updating…" : "Update database", systemImage: "arrow.triangle.2.circlepath")
+                        Label(protection.isRefreshing ? "Updating…" : "Update protection", systemImage: "arrow.triangle.2.circlepath")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
@@ -741,12 +762,6 @@ struct CallProtectionView: View {
                     .buttonStyle(.bordered)
                     .tint(JunkTheme.mint)
                     .accessibilityIdentifier("protection.settings")
-                }
-                if !protection.notice.isEmpty {
-                    Label(protection.notice, systemImage: "info.circle.fill")
-                        .font(.footnote)
-                        .foregroundStyle(JunkTheme.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }

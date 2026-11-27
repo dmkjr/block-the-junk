@@ -1,6 +1,19 @@
 import XCTest
 
 final class FirstRunWizardUITests: XCTestCase {
+    func testCallReportCanBeAllowedWithoutRemovingTheReport() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo-data", "--skip-onboarding"]
+        app.launch()
+        let call = app.buttons.matching(identifier: "report.row").element(boundBy: 1)
+        XCTAssertTrue(call.waitForExistence(timeout: 4))
+        call.tap()
+        app.buttons["detail.actions"].tap()
+        app.buttons["detail.allowCaller"].tap()
+        XCTAssertTrue(app.staticTexts["detail.allowedCaller"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["+18035550123"].exists)
+    }
+
     func testCallProtectionCanSaveAndRemoveATrustedNumber() {
         let app = XCUIApplication()
         app.launchArguments = ["-demo-data", "--skip-onboarding"]
@@ -9,6 +22,10 @@ final class FirstRunWizardUITests: XCTestCase {
         let protection = app.buttons["settings.callProtection"]
         app.scrollTo(protection)
         protection.tap()
+        let status = app.staticTexts["protection.status"]
+        XCTAssertTrue(status.waitForExistence(timeout: 3))
+        XCTAssertEqual(status.label, "PROTECTION ON")
+        XCTAssertTrue(app.staticTexts["protection.lastLoaded"].exists)
         let labels = app.switches["protection.suspectedLabels"]
         app.scrollTo(labels)
         XCTAssertTrue(labels.exists)
@@ -169,6 +186,9 @@ final class FirstRunWizardUITests: XCTestCase {
         app.buttons["wizard.continue"].tap()
 
         XCTAssertTrue(app.staticTexts["Stop reported junk before it rings."].waitForExistence(timeout: 2))
+        XCTAssertEqual(app.staticTexts["protection.status"].label, "STATUS UNAVAILABLE")
+        XCTAssertTrue(app.buttons["wizard.protection.settings"].exists)
+        XCTAssertEqual(app.buttons["wizard.continue"].label, "Continue setup")
         app.buttons["wizard.continue"].tap()
 
         XCTAssertTrue(app.staticTexts["You’re ready to report junk."].waitForExistence(timeout: 5))
@@ -204,7 +224,7 @@ final class FirstRunWizardUITests: XCTestCase {
         XCTAssertTrue(app.buttons["protection.settings"].exists)
         let toggle = app.switches["protection.communityToggle"]
         app.scrollTo(toggle)
-        XCTAssertEqual(toggle.value as? String, "1")
+        XCTAssertEqual(toggle.value as? String, "0", "Community blocking is opt-in on a fresh install")
     }
 
     func testPrivacyScreenLinksPolicyAndOffersReset() {

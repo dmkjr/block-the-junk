@@ -2,6 +2,10 @@
 
 ## Changelog
 
+- Setup and Call Protection show whether iPhone loaded the current list, when it last loaded successfully, and how to retry an update.
+- New installs start with suspected-spam labels and can opt into community blocking. Previously saved preferences carry over.
+- An individual call report can add its number to Always Allow directly from Entry actions.
+
 - Added optional suspected-spam caller ID labels from recent FTC and FCC reports, an Always allow list, and guidance for iPhone Call Screening.
 
 - Added iPhone number search and reverse lookup for installations with three distinct community-corroborated number reports.
@@ -40,7 +44,7 @@
 - Reports now show Shared, Waiting to share, or Not shared, and the report detail shows how many people reported the same sender.
 - Added Where reports go: the community database, FCC complaint, FTC (Do Not Call / ReportFraud), carrier spam report to 7726, APWG phishing, and state attorney general. All start on, each can be turned off.
 - After saving a report, Send to more places lists the one-tap places that fit that call, text, or email and marks each one done.
-- Call Protection now also blocks numbers reported by at least 3 people in the community (Block numbers the community reports, on by default). The list refreshes at most every 6 hours, and numbers shorter than 10 digits are never blocked.
+- Call Protection can also block numbers corroborated by the community when you enable that option. Numbers shorter than 10 digits are excluded from blocking.
 - Added anonymous usage statistics (simple counts, no messages, numbers, or names), on by default with a switch under Privacy.
 - Added a Privacy screen with the privacy promise, a Reset anonymous ID button that deletes what this iPhone shared, and a link to the privacy policy.
 - First-run setup now has a Where reports go step in place of the account step. Name and address steps can be skipped.
@@ -87,5 +91,6 @@
 - Turn off FCC complaint in Where reports go and confirm it no longer appears after saving a report.
 - Turn off Report the Junk community database, save a report, and confirm it shows Not shared.
 - Open a report that others have reported and confirm the Reported by count appears.
-- Under Call Protection, tap Update database and confirm the blocked and community counts; turn off Block numbers the community reports and confirm the count drops to your own numbers.
+- On an iPhone, enable Junk Call Protection from setup and return to check for Protection on and a Last loaded by iPhone timestamp. Disable the extension in Settings and verify the status changes when you return.
+- On a test iPhone with community blocking off, use a second phone you control to test a personally reported number. Turn off community report sharing before creating the test entry. Add that caller through Entry actions › Always allow this caller, wait for protection to reload, and confirm the next test call rings.
 - Under Privacy, tap Reset anonymous ID and confirm the confirmation and result message.

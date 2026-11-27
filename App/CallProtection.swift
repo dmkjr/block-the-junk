@@ -4,6 +4,8 @@ import Foundation
 @MainActor
 final class CallProtection: ObservableObject {
     static let extensionIdentifier = "net.sitekings.reportthejunk.blocker"
+    private static let loadedAtKey = "call-directory.last-successful-reload"
+    private static let loadedSnapshotKey = "call-directory.last-loaded-snapshot"
 
     @Published private(set) var snapshot = BlocklistStore.load()
     @Published private(set) var community = CommunityBlocklistStore.load()
@@ -11,6 +13,9 @@ final class CallProtection: ObservableObject {
     @Published private(set) var suspectedCount = 0
     @Published private(set) var status: CXCallDirectoryManager.EnabledStatus = .unknown
     @Published private(set) var isRefreshing = false
+    @Published private(set) var lastLoadedAt = UserDefaults.standard.object(forKey: CallProtection.loadedAtKey) as? Date
+    @Published private var loadedSnapshot = UserDefaults.standard.object(forKey: CallProtection.loadedSnapshotKey) as? Date
+    @Published private var needsRetry = false
     @Published var notice = ""
     private var reportedStatus = false
     private var queuedRefresh: Bool?
@@ -20,16 +25,33 @@ final class CallProtection: ObservableObject {
             let numbers = DemoNumbers.community.compactMap(BlocklistBuilder.phoneNumber(from:))
             community = CommunityBlocklistCache(numbers: numbers, fetchedAt: Date().addingTimeInterval(-42 * 60))
             snapshot = BlocklistSnapshot(numbers: numbers, updatedAt: community.fetchedAt)
+            lastLoadedAt = community.fetchedAt
+            loadedSnapshot = snapshot.updatedAt
             status = .enabled
         }
     }
 
+    var isCurrent: Bool {
+        status == .enabled && lastLoadedAt != nil && loadedSnapshot == snapshot.updatedAt && !needsRetry
+    }
+
     var statusTitle: String {
         switch status {
-        case .enabled: "Protection on"
-        case .disabled: "Needs enabling"
-        case .unknown: "Check Settings"
-        @unknown default: "Check Settings"
+        case .enabled: isCurrent ? "Protection on" : "Update needed"
+        case .disabled: "Protection off"
+        case .unknown: "Status unavailable"
+        @unknown default: "Status unavailable"
+        }
+    }
+
+    var statusDetail: String {
+        switch status {
+        case .enabled: isCurrent
+            ? "iPhone has loaded the current protection list."
+            : "The extension is enabled. Update protection to load the current list."
+        case .disabled: "Turn on Junk Call Protection under Call Blocking & Identification."
+        case .unknown: "Check Call Blocking & Identification in iPhone Settings."
+        @unknown default: "Check Call Blocking & Identification in iPhone Settings."
         }
     }
 
@@ -43,8 +65,11 @@ final class CallProtection: ObservableObject {
             }
         }
         snapshot = BlocklistStore.load()
-        community = CommunityBlocklistStore.load()
-        if !reportedStatus {
+        if status == .disabled, loadedSnapshot != nil {
+            loadedSnapshot = nil
+            UserDefaults.standard.removeObject(forKey: Self.loadedSnapshotKey)
+        }
+        if !reportedStatus, status == .enabled || status == .disabled {
             reportedStatus = true
             await Telemetry.shared.record("call_protection_status", ["status": status == .enabled ? "enabled" : "disabled"])
         }
@@ -60,6 +85,8 @@ final class CallProtection: ObservableObject {
                 let lists = BlocklistBuilder.screening(local: local, community: settings.blockCommunityNumbers ? community.numbers : [],
                                                        suspected: [], allowed: settings.allowedCallNumbers)
                 snapshot = BlocklistSnapshot(numbers: lists.blocked, updatedAt: snapshot.updatedAt)
+                loadedSnapshot = snapshot.updatedAt
+                if force { lastLoadedAt = Date() }
             }
             if force { notice = "Call protection updated with \(snapshot.numbers.count.formatted()) blocked numbers." }
             return
@@ -78,6 +105,7 @@ final class CallProtection: ObservableObject {
                 }
             }
         }
+        await checkStatus()
 
         var communityFailure = false
         if settings.blockCommunityNumbers {
@@ -124,27 +152,55 @@ final class CallProtection: ObservableObject {
             suspected: suspected, allowed: current.allowedCallNumbers
         )
         let previousLabels = ScreeningLabelsStore.load(ScreeningLabelsStore.directoryKey)
-        let unchanged = lists.blocked == snapshot.numbers && lists.identified == (previousLabels?.numbers ?? [])
-            && (lists.identified.isEmpty || expiresAt == previousLabels?.expiresAt) && !force
+        let changed = lists.blocked != snapshot.numbers || lists.identified != (previousLabels?.numbers ?? [])
+            || (!lists.identified.isEmpty && expiresAt != previousLabels?.expiresAt)
+        var loadNotice: String?
         do {
-            snapshot = try BlocklistStore.save(numbers: lists.blocked)
-            ScreeningLabelsStore.save(ScreeningLabelsStore.directoryKey, numbers: lists.identified, expiresAt: expiresAt)
+            if changed || force {
+                let prepared = try BlocklistStore.save(numbers: lists.blocked)
+                ScreeningLabelsStore.save(ScreeningLabelsStore.directoryKey, numbers: lists.identified, expiresAt: expiresAt)
+                snapshot = BlocklistStore.load()
+                let storedLabels = ScreeningLabelsStore.load(ScreeningLabelsStore.directoryKey)
+                guard snapshot.numbers == prepared.numbers,
+                      snapshot.updatedAt.timeIntervalSince1970 == prepared.updatedAt.timeIntervalSince1970,
+                      storedLabels?.numbers == lists.identified,
+                      storedLabels?.expiresAt == expiresAt else {
+                    throw ListPreparationError.verificationFailed
+                }
+            }
             suspectedCount = lists.identified.count
-            let reloadError = unchanged ? nil : await reloadExtension()
-            await checkStatus()
-            if labelsFailure && current.identifySuspectedSpam {
-                notice = "Couldn’t refresh suspected spam labels. Your blocking rules are still available."
-            } else if communityFailure {
-                notice = "Updated from your reports. The community list couldn’t be reached; it will try again later."
-            } else if reloadError != nil || status != .enabled {
-                notice = "List ready. Turn on Junk Call Protection in iPhone Settings to start blocking."
-            } else {
-                notice = "Call protection updated with \(snapshot.numbers.count.formatted()) blocked number\(snapshot.numbers.count == 1 ? "" : "s")."
+            if status == .enabled && (!isCurrent || force) {
+                if await reloadExtension() == nil {
+                    let loadedAt = Date()
+                    lastLoadedAt = loadedAt
+                    loadedSnapshot = snapshot.updatedAt
+                    UserDefaults.standard.set(loadedAt, forKey: Self.loadedAtKey)
+                    UserDefaults.standard.set(snapshot.updatedAt, forKey: Self.loadedSnapshotKey)
+                    needsRetry = false
+                } else {
+                    needsRetry = true
+                    loadNotice = "iPhone couldn’t load the list. Tap Update protection to retry."
+                    await Telemetry.shared.record("error", ["area": "call_directory"])
+                }
             }
         } catch {
-            notice = error.localizedDescription
+            needsRetry = true
+            loadNotice = "Couldn’t prepare the list. Tap Update protection to retry."
             await Telemetry.shared.record("error", ["area": "call_directory"])
         }
+        if let loadNotice {
+            notice = loadNotice
+        } else if labelsFailure && current.identifySuspectedSpam {
+            notice = "Couldn’t refresh suspected spam labels. Update protection to try again."
+        } else if communityFailure && current.blockCommunityNumbers {
+            notice = "Couldn’t refresh the community list. Update protection to try again."
+        } else {
+            notice = ""
+        }
+    }
+
+    private enum ListPreparationError: Error {
+        case verificationFailed
     }
 
     func openSettings() async {

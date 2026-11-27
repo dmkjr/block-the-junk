@@ -127,8 +127,8 @@ struct InstallIDStore {
 struct CommunitySettings: Codable, Equatable {
     var disabledDestinations: Set<String> = []
     var shareUsage = true
-    var blockCommunityNumbers = true
-    var identifySuspectedSpam = false
+    var blockCommunityNumbers = false
+    var identifySuspectedSpam = true
     var allowedCallNumbers: Set<Int64> = []
 
     init() {}
@@ -137,6 +137,7 @@ struct CommunitySettings: Codable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         disabledDestinations = try c.decodeIfPresent(Set<String>.self, forKey: .disabledDestinations) ?? []
         shareUsage = try c.decodeIfPresent(Bool.self, forKey: .shareUsage) ?? true
+        // Older saved settings retain the defaults they were created with.
         blockCommunityNumbers = try c.decodeIfPresent(Bool.self, forKey: .blockCommunityNumbers) ?? true
         identifySuspectedSpam = try c.decodeIfPresent(Bool.self, forKey: .identifySuspectedSpam) ?? false
         allowedCallNumbers = try c.decodeIfPresent(Set<Int64>.self, forKey: .allowedCallNumbers) ?? []

@@ -243,7 +243,6 @@ final class AppModel: ObservableObject {
         await Telemetry.shared.record("app_open")
         await CommunitySubmitter.shared.drain()
         reload()
-        await protection.checkStatus()
         await refreshCallProtection(force: false)
     }
 
@@ -973,6 +972,7 @@ struct ReportDetail: View {
 
     var body: some View {
         let current = model.vault.reports.first { $0.id == report.id } ?? report
+        let caller = current.kind == "call" ? BlocklistBuilder.phoneNumber(from: current.address) : nil
         ZStack {
             JunkBackground()
             ScrollView {
@@ -1000,6 +1000,13 @@ struct ReportDetail: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
+                    if let caller, caller >= BlocklistBuilder.minimumBlockable,
+                       !model.settings.allowedCallNumbers.contains(caller) {
+                        Button("Always allow this caller", systemImage: "checkmark.shield") {
+                            model.setAllowedNumber(caller, allowed: true)
+                        }
+                        .accessibilityIdentifier("detail.allowCaller")
+                    }
                     Button(current.logRemovalTitle, systemImage: current.retainsSubmission ? "eye.slash" : "trash", role: .destructive) {
                         noteFocused = false
                         confirmDeletion = true
@@ -1008,6 +1015,7 @@ struct ReportDetail: View {
                     Image(systemName: "ellipsis.circle")
                         .accessibilityLabel("Entry actions")
                 }
+                .accessibilityIdentifier("detail.actions")
             }
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
@@ -1040,6 +1048,13 @@ struct ReportDetail: View {
                 Text(current.headline).font(.title2.bold()).textSelection(.enabled)
                 Label(current.createdAt.formatted(date: .abbreviated, time: .shortened), systemImage: "clock")
                     .font(.subheadline).foregroundStyle(JunkTheme.secondaryText)
+                if current.kind == "call", let caller = BlocklistBuilder.phoneNumber(from: current.address),
+                   model.settings.allowedCallNumbers.contains(caller) {
+                    Label("On your Always Allow list", systemImage: "checkmark.shield")
+                        .font(.subheadline)
+                        .foregroundStyle(JunkTheme.mint)
+                        .accessibilityIdentifier("detail.allowedCaller")
+                }
                 if model.settings.communityEnabled, let lookup = model.communityLookups[current.address], lookup.distinctReporters > 0 {
                     Label(
                         "\(lookup.reports) \(lookup.reports == 1 ? "report" : "reports") from \(lookup.distinctReporters) \(lookup.distinctReporters == 1 ? "installation" : "installations")",

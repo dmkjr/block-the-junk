@@ -187,7 +187,8 @@ final class DestinationTests: XCTestCase {
         var settings = CommunitySettings()
         XCTAssertTrue(Destination.allCases.allSatisfy(settings.isEnabled))
         XCTAssertTrue(settings.shareUsage)
-        XCTAssertTrue(settings.blockCommunityNumbers)
+        XCTAssertFalse(settings.blockCommunityNumbers)
+        XCTAssertTrue(settings.identifySuspectedSpam)
 
         settings.set(.ftc, enabled: false)
         let backing = MemoryBacking()
@@ -195,6 +196,12 @@ final class DestinationTests: XCTestCase {
         let loaded = SettingsStore.load(backing: backing)
         XCTAssertFalse(loaded.isEnabled(.ftc))
         XCTAssertTrue(loaded.isEnabled(.fcc))
+    }
+
+    func testLegacyProtectionPreferencesKeepTheirPreviousDefaults() throws {
+        let legacy = try JSONDecoder().decode(CommunitySettings.self, from: Data("{}".utf8))
+        XCTAssertTrue(legacy.blockCommunityNumbers)
+        XCTAssertFalse(legacy.identifySuspectedSpam)
     }
 
     func testGuidedListHonorsTogglesTextCapabilityAndSkipsAutomatic() {
