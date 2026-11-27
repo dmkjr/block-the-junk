@@ -8,10 +8,15 @@ The community service remains the source of truth for accepted reports and the C
 | --- | --- |
 | GET /v1/public/blocklist.csv | UTF-8 CSV with phone_number, report_count, distinct_installations |
 | GET /v1/public/feed-status | JSON with count and minimum_reporters |
+| GET /v1/public/phone-search?q=843 | Up to 25 approved phone numbers matching a prefix or full US number |
 
 The public feed starts empty. Set the Worker binding PUBLIC_FEED_NUMBERS to a comma-separated list of reviewed US E.164 numbers approved for public redistribution. A published number must also meet the community threshold with at least three distinct installations and be absent from the protected-number list. A report count measures submissions. It does not verify that the number belongs to the caller or that the submitters are different people. Emails, short codes, message text, reporter IDs, and profiles are excluded.
 
-Consumers should treat the list as a replaceable snapshot. A number can be removed if it is withdrawn, corrected or reassigned. Keep a documented correction contact in the public repository. Use the stable CSV endpoint as the canonical download and keep the current snapshot in [dmkjr/stop-the-junk-feed](https://github.com/dmkjr/stop-the-junk-feed); Git history is not a revocation mechanism. Run integrations/github/refresh_snapshot.py with the destination CSV path in the public checkout to refresh the file atomically. Set up publication from a SiteKings-owned runner after the feed policy is approved.
+Consumers should treat the list as a replaceable snapshot. A number can be removed if it is withdrawn, corrected or reassigned. Use integrations/github/feed-repository-readme.md for the public schema and correction contact. Use the stable CSV endpoint as the canonical download and keep the current snapshot in [dmkjr/stop-the-junk-feed](https://github.com/dmkjr/stop-the-junk-feed); Git history is not a revocation mechanism. Run integrations/github/refresh_snapshot.py with the destination CSV path in the public checkout to refresh the file atomically. Set up publication from a SiteKings-owned runner after the feed policy is approved.
+
+## iPhone number lookup
+
+The app checks eligibility on the server on every search. A submission counts once per distinct US phone number when the installation reported it as a call or text and the number meets the corroboration threshold of at least three distinct installations. Three qualifying numbers unlock prefix search and exact reverse lookup. Both return approved numbers only. Exact lookup also shows the first and last report dates and counts by report type. These are community records about the number shown on caller ID. They do not identify its owner or verify who placed the call.
 
 ## Home Assistant
 

@@ -157,19 +157,101 @@ async function blocklist(req: Request, env: Env): Promise<Response> {
 
 const PUBLIC_HEADERS = { "Cache-Control": "public, max-age=900", "X-Content-Type-Options": "nosniff" };
 
-async function publicFeed(env: Env, csv: boolean): Promise<Response> {
-  const approved = [...new Set((env.PUBLIC_FEED_NUMBERS ?? "").split(/[\s,]+/)
+type PublishedNumber = { address: string; reports: number; distinct_reporters: number };
+
+function approvedNumbers(env: Env): string[] {
+  return [...new Set((env.PUBLIC_FEED_NUMBERS ?? "").split(/[\s,]+/)
     .filter(number => /^\+1[2-9]\d{2}[2-9]\d{6}$/.test(number)))].sort();
-  const minimum = Math.max(3, threshold(env));
-  const rows: { address: string; reports: number; distinct_reporters: number }[] = [];
-  for (let offset = 0; offset < approved.length; offset += 90) {
+}
+
+async function publishedNumbers(env: Env, approved: string[], limit = Infinity): Promise<PublishedNumber[]> {
+  const rows: PublishedNumber[] = [];
+  for (let offset = 0; offset < approved.length && rows.length < limit; offset += 90) {
     const chunk = approved.slice(offset, offset + 90);
     const result = await env.DB.prepare(
       'SELECT address, reports, distinct_reporters FROM address_stats WHERE distinct_reporters >= ? ' +
-      'AND address IN (' + chunk.map(() => "?").join(",") + ') AND ' + BLOCKABLE_SQL + ' ORDER BY address ASC',
-    ).bind(minimum, ...chunk).all<typeof rows[number]>();
+      'AND address IN (' + chunk.map(() => "?").join(",") + ') AND ' + BLOCKABLE_SQL + ' ORDER BY address ASC LIMIT ?',
+    ).bind(Math.max(3, threshold(env)), ...chunk, Math.min(limit - rows.length, chunk.length)).all<PublishedNumber>();
     rows.push(...result.results);
   }
+  return rows;
+}
+
+function phoneQuery(raw: unknown, exact: boolean): string {
+  if (typeof raw !== "string" || raw.length > 32 || !/^\+?[0-9\s().-]+$/.test(raw.trim())) {
+    throw new HttpError(400, "Enter a US phone number.", PRIVATE_HEADERS);
+  }
+  let digits = raw.replace(/\D/g, "");
+  if (digits.startsWith("1")) digits = digits.slice(1);
+  if ((raw.trim().startsWith("+") && !raw.trim().startsWith("+1")) ||
+      digits.length > 10 || digits.length < (exact ? 10 : 3) || !/^[2-9]/.test(digits)) {
+    throw new HttpError(400, exact ? "Enter the full 10-digit US number." : "Enter at least 3 digits of a US number.", PRIVATE_HEADERS);
+  }
+  return "+1" + digits;
+}
+
+async function directoryResults(env: Env, query: string) {
+  const matches = approvedNumbers(env).filter(number => number.startsWith(query));
+  const rows = await publishedNumbers(env, matches, 26);
+  return { results: rows.slice(0, 25), truncated: rows.length > 25 };
+}
+
+async function publicDirectory(req: Request, env: Env): Promise<Response> {
+  const origin = req.headers.get("Origin") ?? "";
+  const headers: Record<string, string> = { ...PUBLIC_HEADERS, Vary: "Origin" };
+  if (["https://blockthejunk.com", "https://www.blockthejunk.com"].includes(origin)) {
+    headers["Access-Control-Allow-Origin"] = origin;
+  }
+  try {
+    const query = phoneQuery(new URL(req.url).searchParams.get("q"), false);
+    return json(await directoryResults(env, query), 200, headers);
+  } catch (error) {
+    if (error instanceof HttpError) return json({ error: error.message }, error.status, { ...headers, ...error.headers });
+    throw error;
+  }
+}
+
+async function mobileDirectory(req: Request, env: Env): Promise<Response> {
+  const body = await readJson(req);
+  if (!isUuidV4(body.install_id) || (body.mode !== "access" && body.mode !== "search" && body.mode !== "reverse")) {
+    throw new HttpError(400, "A valid installation and lookup mode are required.", PRIVATE_HEADERS);
+  }
+  if (env.REPORT_LIMITER) {
+    const { success } = await env.REPORT_LIMITER.limit({ key: "directory:" + (req.headers.get("CF-Connecting-IP") ?? "unknown") });
+    if (!success) throw new HttpError(429, "Try again in a minute.", { ...PRIVATE_HEADERS, "Retry-After": "60" });
+  }
+  const qualified = await env.DB.prepare(
+    "SELECT COUNT(*) AS count FROM (" +
+    "SELECT DISTINCT r.address FROM reports r JOIN address_stats s USING (address) " +
+    "WHERE r.install_id = ? AND r.kind IN ('call','text') AND s.distinct_reporters >= ? AND " + BLOCKABLE_SQL +
+    " LIMIT 3)",
+  ).bind(body.install_id.toLowerCase(), Math.max(3, threshold(env))).first<{ count: number }>();
+  const validated = qualified?.count ?? 0;
+  const access = { validated, required: 3 };
+  if (body.mode === "access" || validated < access.required) {
+    return json({ ...access, results: [], truncated: false }, 200, PRIVATE_HEADERS);
+  }
+  const query = phoneQuery(body.q, body.mode === "reverse");
+  const matches = await directoryResults(env, query);
+  if (body.mode !== "reverse" || !matches.results.length) return json({ ...access, ...matches }, 200, PRIVATE_HEADERS);
+
+  const dates = await env.DB.prepare(
+    "SELECT first_reported_at, last_reported_at FROM address_stats WHERE address = ?",
+  ).bind(query).first<{ first_reported_at: number; last_reported_at: number }>();
+  const sources = await env.DB.prepare(
+    "SELECT kind, COUNT(*) AS count FROM reports WHERE address = ? GROUP BY kind ORDER BY kind",
+  ).bind(query).all<{ kind: string; count: number }>();
+  const profile = dates ? {
+    first_reported_on: iso(dates.first_reported_at).slice(0, 10),
+    last_reported_on: iso(dates.last_reported_at).slice(0, 10),
+    sources: sources.results,
+  } : null;
+  return json({ ...access, ...matches, profile }, 200, PRIVATE_HEADERS);
+}
+
+async function publicFeed(env: Env, csv: boolean): Promise<Response> {
+  const minimum = Math.max(3, threshold(env));
+  const rows = await publishedNumbers(env, approvedNumbers(env));
 
   if (!csv) return json({ count: rows.length, minimum_reporters: minimum }, 200, PUBLIC_HEADERS);
   const body = ["phone_number,report_count,distinct_installations",
@@ -330,6 +412,8 @@ async function route(req: Request, env: Env): Promise<Response> {
   if (path === "/v1/reports") { allow(req, "POST"); return submitReport(req, env); }
   if (path === "/v1/blocklist") { allow(req, "GET"); return blocklist(req, env); }
   if (path === "/v1/public/blocklist.csv") { allow(req, "GET"); return publicFeed(env, true); }
+  if (path === "/v1/public/phone-search") { allow(req, "GET"); return publicDirectory(req, env); }
+  if (path === "/v1/mobile/phone-directory") { allow(req, "POST"); return mobileDirectory(req, env); }
   if (path === "/v1/public/feed-status") { allow(req, "GET"); return publicFeed(env, false); }
   if (path === "/v1/admin/overview") { allow(req, "GET"); return dashboard(req, env); }
   if (path === "/v1/lookup") { allow(req, "GET"); return lookup(req, env); }

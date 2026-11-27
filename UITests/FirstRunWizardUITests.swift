@@ -1,6 +1,19 @@
 import XCTest
 
 final class FirstRunWizardUITests: XCTestCase {
+    func testPhoneDirectoryShowsValidatedProgressBeforeUnlocking() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo-data", "--skip-onboarding"]
+        app.launch()
+        let directory = app.buttons["reports.numberSearch"]
+        XCTAssertTrue(directory.waitForExistence(timeout: 4))
+        directory.tap()
+        let progress = app.staticTexts["numberSearch.progress"]
+        XCTAssertTrue(progress.waitForExistence(timeout: 4))
+        XCTAssertEqual(progress.label, "2 of 3 validated")
+        XCTAssertFalse(app.textFields["US phone number"].exists)
+    }
+
     func testFCCAlreadyFiledUsesSeparateReportedStatus() {
         let app = XCUIApplication()
         app.launchArguments = ["-demo-data", "--skip-onboarding"]

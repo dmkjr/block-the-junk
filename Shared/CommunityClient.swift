@@ -31,6 +31,36 @@ final class CommunityClient {
         }
     }
 
+    enum DirectoryMode: String { case access, search, reverse }
+
+    struct Directory: Decodable, Equatable {
+        struct Entry: Decodable, Equatable, Identifiable {
+            var address: String
+            var reports: Int
+            var distinctReporters: Int
+            var id: String { address }
+        }
+
+        struct Profile: Decodable, Equatable {
+            struct Source: Decodable, Equatable, Identifiable {
+                var kind: String
+                var count: Int
+                var id: String { kind }
+            }
+
+            var firstReportedOn: String
+            var lastReportedOn: String
+            var sources: [Source]
+        }
+
+        var validated: Int
+        var required: Int
+        var results: [Entry]
+        var truncated: Bool
+        var profile: Profile? = nil
+        var unlocked: Bool { validated >= required }
+    }
+
     enum Failure: LocalizedError, Equatable {
         /// No connection or a timeout. Worth retrying later.
         case offline
@@ -113,6 +143,12 @@ final class CommunityClient {
             return Lookup(address: address, reports: seed + 6, distinctReporters: seed + 3, blocked: seed + 3 >= 3)
         }
         return try await send("GET", path: "/v1/lookup", query: [URLQueryItem(name: "address", value: address)])
+    }
+
+    func phoneDirectory(mode: DirectoryMode, query: String = "", installID: String) async throws -> Directory {
+        if demo { return Directory(validated: AppEnvironment.isDemo ? 2 : 0, required: 3, results: [], truncated: false) }
+        return try await send("POST", path: "/v1/mobile/phone-directory",
+                              json: ["install_id": installID, "mode": mode.rawValue, "q": query])
     }
 
     func sendTelemetry(_ events: [TelemetryEvent], installID: String) async throws {

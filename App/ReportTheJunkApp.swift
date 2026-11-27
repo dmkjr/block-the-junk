@@ -391,6 +391,16 @@ struct LogView: View {
             .navigationTitle("Block The Junk")
             .navigationBarTitleDisplayMode(.inline)
             .junkNavigationStyle()
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    NavigationLink {
+                        PhoneDirectoryView()
+                    } label: {
+                        Label("Search numbers", systemImage: "magnifyingglass")
+                    }
+                    .accessibilityIdentifier("reports.numberSearch")
+                }
+            }
             .onAppear { model.reload() }
             .alert(removal?.logRemovalTitle ?? "Remove entry", isPresented: Binding(
                 get: { removal != nil }, set: { if !$0 { removal = nil } }
@@ -415,6 +425,139 @@ struct LogView: View {
             Text("\(reports.count) total")
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(JunkTheme.secondaryText)
+        }
+    }
+}
+
+private struct PhoneDirectoryView: View {
+    @State private var directory: CommunityClient.Directory?
+    @State private var query = ""
+    @State private var mode: CommunityClient.DirectoryMode = .search
+    @State private var searched = false
+    @State private var loading = false
+    @State private var error: String?
+    @FocusState private var phoneFocused: Bool
+
+    var body: some View {
+        ZStack {
+            JunkBackground()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    if let directory, directory.unlocked {
+                        searchCard
+                        if searched { resultsCard(directory) }
+                    } else if let directory {
+                        lockedCard(directory)
+                    }
+                    if loading { ProgressView("Checking the database…") }
+                    if let error {
+                        Text(error).foregroundStyle(JunkTheme.secondaryText)
+                        Button("Try again") { Task { await fetch(directory?.unlocked == true ? mode : .access) } }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(18)
+            }
+            .scrollDismissesKeyboard(.interactively)
+        }
+        .navigationTitle("Search numbers")
+        .navigationBarTitleDisplayMode(.inline)
+        .junkNavigationStyle()
+        .task { await fetch(.access) }
+    }
+
+    private func lockedCard(_ directory: CommunityClient.Directory) -> some View {
+        JunkCard {
+            VStack(alignment: .leading, spacing: 12) {
+                Label("Unlock number lookup", systemImage: "lock.shield.fill").font(.headline)
+                Text("Report \(directory.required) different numbers. Each counts once it has been confirmed by reports from multiple installations.")
+                    .foregroundStyle(JunkTheme.secondaryText)
+                ProgressView(value: Double(directory.validated), total: Double(directory.required))
+                Text("\(directory.validated) of \(directory.required) validated")
+                    .font(.subheadline.weight(.semibold))
+                    .accessibilityIdentifier("numberSearch.progress")
+                Button("Refresh progress") { Task { await fetch(.access) } }
+                    .disabled(loading)
+            }
+        }
+    }
+
+    private var searchCard: some View {
+        JunkCard {
+            VStack(alignment: .leading, spacing: 12) {
+                Picker("Lookup type", selection: $mode) {
+                    Text("Search").tag(CommunityClient.DirectoryMode.search)
+                    Text("Reverse lookup").tag(CommunityClient.DirectoryMode.reverse)
+                }
+                .pickerStyle(.segmented)
+                .disabled(loading)
+                Text(mode == .reverse
+                     ? "Check a full US number for community spam reports."
+                     : "Search by a full US number or its first three or more digits.")
+                    .foregroundStyle(JunkTheme.secondaryText)
+                TextField("US phone number", text: $query)
+                    .keyboardType(.phonePad)
+                    .textContentType(.telephoneNumber)
+                    .focused($phoneFocused)
+                    .padding(12)
+                    .background(JunkTheme.raised, in: RoundedRectangle(cornerRadius: 12))
+                Button(mode == .reverse ? "Look up number" : "Search numbers") {
+                    phoneFocused = false
+                    Task { await fetch(mode) }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(loading || query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .onChange(of: mode) { _, _ in searched = false; error = nil }
+        .onChange(of: query) { _, _ in searched = false; error = nil }
+    }
+
+    private func resultsCard(_ directory: CommunityClient.Directory) -> some View {
+        JunkCard {
+            VStack(alignment: .leading, spacing: 12) {
+                if directory.results.isEmpty {
+                    Text("No match in the published directory.").font(.headline)
+                }
+                ForEach(directory.results) { entry in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(entry.address).font(.headline).textSelection(.enabled)
+                        Text("\(entry.reports) reports · \(entry.distinctReporters) installations")
+                            .font(.subheadline)
+                            .foregroundStyle(JunkTheme.secondaryText)
+                    }
+                }
+                if let profile = directory.profile {
+                    LabeledContent("First reported", value: profile.firstReportedOn)
+                    LabeledContent("Last reported", value: profile.lastReportedOn)
+                    ForEach(profile.sources) { source in
+                        LabeledContent(source.kind == "call" ? "Call reports" : "Text reports", value: "\(source.count)")
+                    }
+                }
+                if directory.truncated { Text("Enter more digits to narrow the results.").font(.subheadline) }
+                Text("A match shows reports about the displayed number. Caller ID can be spoofed.")
+                    .foregroundStyle(JunkTheme.secondaryText)
+                    .font(.footnote)
+            }
+        }
+    }
+
+    private func fetch(_ requestedMode: CommunityClient.DirectoryMode) async {
+        guard !loading else { return }
+        let requestedQuery = query
+        loading = true
+        error = nil
+        defer { loading = false }
+        do {
+            let response = try await CommunityClient.shared.phoneDirectory(
+                mode: requestedMode, query: requestedQuery, installID: InstallIDStore().current()
+            )
+            guard !Task.isCancelled else { return }
+            directory = response
+            searched = requestedMode != .access && requestedQuery == query
+        } catch {
+            guard !Task.isCancelled else { return }
+            self.error = error.localizedDescription
         }
     }
 }

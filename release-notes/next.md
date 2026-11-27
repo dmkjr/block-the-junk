@@ -2,6 +2,8 @@
 
 ## Changelog
 
+- Added iPhone number search and reverse lookup for installations with three distinct community-corroborated number reports.
+
 - Rebranded the app as Block The Junk by SiteKings with a new call shield and iPhone icon. Existing reports, settings, sharing, and Call Protection continue on upgrade.
 
 - Added a 30-day anonymous active-installation count under the existing usage statistics setting. Device activity uses a separate random token and the server stores only its keyed hash and the last day it was seen.
@@ -43,6 +45,8 @@
 - Added an App Store privacy manifest and removed the insecure-network exception.
 
 ## What to Test
+
+- Open Reports and tap the search icon. Verify progress for a locked installation. After three distinct reports are corroborated, test area-code search and exact reverse lookup with an approved number.
 
 - Upgrade the existing internal TestFlight app. Check the Block The Junk name and shield icon, the renamed share target, and that previously saved evidence is still present.
 

@@ -339,3 +339,67 @@ describe("anonymous active installation count", () => {
     ]);
   });
 });
+
+describe("public and mobile phone directory", () => {
+  const config = { DB: env.DB, PUBLIC_FEED_NUMBERS: "+18435550180,+18435550181,+18435550183" };
+  const publicSearch = (q: string) => worker.fetch(new Request(
+    "https://junk.test/v1/public/phone-search?q=" + encodeURIComponent(q),
+    { headers: { Origin: "https://blockthejunk.com" } },
+  ), config);
+  const mobile = (install_id: string, mode: string, q = "") => worker.fetch(new Request(
+    "https://junk.test/v1/mobile/phone-directory", {
+      method: "POST", body: JSON.stringify({ install_id, mode, q }),
+    },
+  ), config);
+
+  async function corroborate(number: string) {
+    for (const n of [1, 2, 3]) await report(n, number, "call", { body: "Private note" });
+  }
+
+  it("searches by prefix or full formatted number and shares the CSV approval boundary", async () => {
+    await corroborate("+18435550180");
+    await corroborate("+18435550182");
+    await report(1, "+18435550181");
+    const response = await publicSearch("843");
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe("https://blockthejunk.com");
+    const expected = [{ address: "+18435550180", reports: 3, distinct_reporters: 3 }];
+    expect(await response.json()).toEqual({ results: expected, truncated: false });
+    expect(await (await publicSearch("+1 (843) 555-0180")).json()).toEqual({ results: expected, truncated: false });
+    expect(await (await publicSearch("8435550182")).json()).toEqual({ results: [], truncated: false });
+    expect((await publicSearch("84")).status).toBe(400);
+  });
+
+  it("caps broad prefixes at 25 matches and asks the client to narrow the query", async () => {
+    const numbers = Array.from({ length: 27 }, (_, i) => "+184355502" + String(i).padStart(2, "0"));
+    await env.DB.batch(numbers.map(number => env.DB.prepare(
+      "INSERT INTO address_stats VALUES (?, 3, 3, 1, 1, 1)",
+    ).bind(number)));
+    const response = await worker.fetch(new Request("https://junk.test/v1/public/phone-search?q=843"), {
+      DB: env.DB, PUBLIC_FEED_NUMBERS: numbers.join(","),
+    });
+    const result = await response.json() as { results: { address: string }[]; truncated: boolean };
+    expect(result.truncated).toBe(true);
+    expect(result.results.map(entry => entry.address)).toEqual(numbers.slice(0, 25));
+  });
+
+  it("checks access on every search and counts only distinct corroborated numbers", async () => {
+    await corroborate("+18435550180");
+    await report(1, "+18435550180", "text");
+    await corroborate("+18435550182");
+    await report(1, "+18435550181");
+    expect(await (await mobile(U(1), "search", "843")).json()).toEqual({
+      validated: 2, required: 3, results: [], truncated: false,
+    });
+    await corroborate("+18435550183");
+    expect(await (await mobile(U(1), "access")).json()).toMatchObject({ validated: 3, required: 3 });
+    const reverse = await mobile(U(1), "reverse", "(843) 555-0180");
+    expect(reverse.headers.get("Cache-Control")).toBe("no-store");
+    expect(await reverse.json()).toMatchObject({
+      results: [{ address: "+18435550180", reports: 4, distinct_reporters: 3 }],
+      profile: { sources: [{ kind: "call", count: 3 }, { kind: "text", count: 1 }] },
+    });
+    expect((await mobile(U(1), "reverse", "843")).status).toBe(400);
+    await call("DELETE", "/v1/installs/" + U(3));
+    expect(await (await mobile(U(1), "search", "843")).json()).toMatchObject({ validated: 0, results: [] });
+  });
+});
