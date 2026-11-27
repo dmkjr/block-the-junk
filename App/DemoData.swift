@@ -4,6 +4,9 @@ import Foundation
 enum DemoData {
     static func install() {
         JunkStore.useMemory(vault())
+        var settings = CommunitySettings()
+        settings.set(.community, enabled: true)
+        SettingsStore.save(settings)
     }
 
     static func vault(now: Date = Date()) -> Vault {

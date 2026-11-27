@@ -202,19 +202,27 @@ final class DestinationTests: XCTestCase {
         XCTAssertEqual(applicable(email), [.community, .ftc, .apwg])
     }
 
-    func testAllDestinationsStartOnAndOptOutsPersist() throws {
+    func testGuidedDestinationsStartOnAndSharingRequiresOptIn() throws {
         var settings = CommunitySettings()
-        XCTAssertTrue(Destination.allCases.allSatisfy(settings.isEnabled))
-        XCTAssertTrue(settings.shareUsage)
+        XCTAssertTrue(Destination.allCases.filter { $0 != .community }.allSatisfy(settings.isEnabled))
+        XCTAssertFalse(settings.communityEnabled)
+        XCTAssertFalse(settings.shareUsage)
         XCTAssertFalse(settings.blockCommunityNumbers)
         XCTAssertTrue(settings.identifySuspectedSpam)
 
         settings.set(.ftc, enabled: false)
+        settings.set(.community, enabled: true)
+        settings.shareUsage = true
         let backing = MemoryBacking()
         SettingsStore.save(settings, backing: backing)
         let loaded = SettingsStore.load(backing: backing)
         XCTAssertFalse(loaded.isEnabled(.ftc))
         XCTAssertTrue(loaded.isEnabled(.fcc))
+        XCTAssertTrue(loaded.communityEnabled)
+        XCTAssertTrue(loaded.shareUsage)
+        let legacy = try JSONDecoder().decode(CommunitySettings.self, from: Data(#"{"shareUsage":true}"#.utf8))
+        XCTAssertFalse(legacy.shareUsage)
+        XCTAssertFalse(legacy.communityEnabled)
     }
 
     func testLegacyProtectionPreferencesKeepTheirPreviousDefaults() throws {

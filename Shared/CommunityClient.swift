@@ -371,6 +371,10 @@ actor CommunitySubmitter {
         defer { draining = false }
         let installID = InstallIDStore(backing: backing).current()
         for item in queue.items {
+            guard SettingsStore.load(backing: backing).communityEnabled else {
+                optOut()
+                return
+            }
             guard JunkStore.report(id: item.reportID) != nil else {
                 queue.remove(item.reportID)
                 continue

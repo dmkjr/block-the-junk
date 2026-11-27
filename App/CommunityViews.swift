@@ -24,6 +24,7 @@ struct SettingsLinkRow: View {
     let detail: String
     let icon: String
     let color: Color
+    var showsChevron = true
 
     var body: some View {
         HStack(spacing: 14) {
@@ -37,7 +38,9 @@ struct SettingsLinkRow: View {
                 Text(detail).font(.caption).foregroundStyle(JunkTheme.secondaryText)
             }
             Spacer()
-            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(JunkTheme.secondaryText)
+            if showsChevron {
+                Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(JunkTheme.secondaryText)
+            }
         }
         .contentShape(Rectangle())
     }
@@ -541,19 +544,19 @@ struct PrivacySummary: View {
         JunkCard {
             VStack(alignment: .leading, spacing: 13) {
                 Eyebrow(text: "Our privacy promise")
-                Text("We do not record any user data, only the submissions themselves, to improve the product and share with services that block unwanted calls and texts.")
+                Text("Your profile stays on this iPhone. You choose whether to share junk reports and usage statistics.")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(JunkTheme.text)
                     .fixedSize(horizontal: false, vertical: true)
                 Label {
-                    Text("**Shared:** the sender’s number or address, the message, its type and time, the app version, and a random anonymous ID you can reset.")
+                    Text("**Community reports:** when enabled, we receive the reported sender, the message, its type and time, the app version, and a random installation ID you can reset.")
                 } icon: {
                     Image(systemName: "arrow.up.circle.fill").foregroundStyle(JunkTheme.mint)
                 }
                 .font(.footnote)
                 .foregroundStyle(JunkTheme.secondaryText)
                 Label {
-                    Text("**Never shared:** your name, address, phone, email, contacts, location, or call history. No account, no ads, no tracking.")
+                    Text("**Usage statistics:** when enabled, basic app events and a separate anonymous activity count help us understand how the app is used. Your profile can fill complaints you choose to submit.")
                 } icon: {
                     Image(systemName: "lock.fill").foregroundStyle(JunkTheme.mint)
                 }
@@ -575,7 +578,7 @@ struct DestinationsView: View {
                         Text("One report. Every place that can act on it.")
                             .font(.title2.bold())
                             .fixedSize(horizontal: false, vertical: true)
-                        Text("Everything starts on. Automatic places get each report in the background. One-tap places appear after you save a report.")
+                        Text("Choose which filing options appear after you save a report. Community sharing is optional.")
                             .font(.subheadline)
                             .foregroundStyle(JunkTheme.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
@@ -739,17 +742,18 @@ struct ProtectionStatusSummary: View {
 
 struct ProtectionCoverageSummary: View {
     @EnvironmentObject private var protection: CallProtection
+    @Environment(\.dynamicTypeSize) private var dynamicType
 
     var body: some View {
         if protection.isCurrent {
             VStack(alignment: .leading, spacing: 8) {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 18) {
+                if dynamicType.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 8) {
                         blocks
                         labels
                     }
-                    .fixedSize(horizontal: true, vertical: false)
-                    VStack(alignment: .leading, spacing: 8) {
+                } else {
+                    HStack(spacing: 18) {
                         blocks
                         labels
                     }
@@ -768,17 +772,24 @@ struct ProtectionCoverageSummary: View {
     }
 
     private var blocks: some View {
-        Label("\(protection.blockedCount.formatted()) numbers to block", systemImage: "phone.down.fill")
+        metric("\(protection.blockedCount.formatted()) numbers to block", icon: "phone.down.fill")
             .accessibilityIdentifier("protection.blockedCount")
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(JunkTheme.text)
     }
 
     private var labels: some View {
-        Label("\(protection.suspectedCount.formatted()) spam labels", systemImage: "tag.fill")
+        metric("\(protection.suspectedCount.formatted()) spam labels", icon: "tag.fill")
             .accessibilityIdentifier("protection.labelCount")
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(JunkTheme.text)
+    }
+
+    private func metric(_ title: String, icon: String) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: icon).foregroundStyle(JunkTheme.mint).accessibilityHidden(true)
+            Text(title)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(JunkTheme.text)
+        .accessibilityElement(children: .combine)
     }
 }
 

@@ -133,7 +133,7 @@ struct SetupWizard: View {
                 Text("Let’s make every report count.")
                     .font(.system(size: 34, weight: .bold, design: .rounded))
                     .multilineTextAlignment(.center)
-                Text("Every report joins a shared junk database and goes to the places that can act on it. Your personal details stay on this iPhone.")
+                Text("Keep evidence on your iPhone and choose where to share it.")
                     .font(.body)
                     .foregroundStyle(JunkTheme.secondaryText)
                     .multilineTextAlignment(.center)
@@ -141,9 +141,9 @@ struct SetupWizard: View {
             }
             JunkCard {
                 VStack(alignment: .leading, spacing: 17) {
-                    FeatureRow(number: "01", title: "Complaint details (optional)", detail: "Your name and address fill the complaints you send yourself. They never leave this iPhone.", icon: "person.text.rectangle")
+                    FeatureRow(number: "01", title: "Complaint details (optional)", detail: "Use your saved name and address to fill complaints you choose to send.", icon: "person.text.rectangle")
                     Divider().overlay(JunkTheme.line)
-                    FeatureRow(number: "02", title: "Choose where reports go", detail: "The community database, the FCC, the FTC, your carrier, and more. All on to start.", icon: "paperplane.fill", color: JunkTheme.sky)
+                    FeatureRow(number: "02", title: "Choose where reports go", detail: "Send to agencies when you choose, or opt in to community sharing.", icon: "paperplane.fill", color: JunkTheme.sky)
                     Divider().overlay(JunkTheme.line)
                     FeatureRow(number: "03", title: "Turn on call protection", detail: "iPhone can block numbers you report and label suspected spam.", icon: "phone.down.fill", color: JunkTheme.coral)
                 }
@@ -194,7 +194,7 @@ struct SetupWizard: View {
         VStack(alignment: .leading, spacing: 18) {
             stepHeading(
                 title: "Where should your reports go?",
-                detail: "Everything starts on. Turn off anything you don’t want. You can change this anytime under You."
+                detail: "Reports stay on your iPhone unless you opt in to community sharing or choose to send them. You can change these settings anytime."
             )
             DestinationToggleList()
             PrivacySummary()
@@ -238,7 +238,7 @@ struct SetupWizard: View {
                 Image(systemName: "hand.raised.fill").foregroundStyle(JunkTheme.mint)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Only the junk is shared").font(.headline)
-                    Text("The sender, message, and time go to the community database. Complaints to the FCC, FTC, and others open for you to review and send.")
+                    Text("If you enable community sharing, the sender, message, and time go to the community database. You review and send complaints to the FCC, FTC, and other destinations.")
                         .font(.subheadline).foregroundStyle(JunkTheme.secondaryText)
                 }
             }

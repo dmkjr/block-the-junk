@@ -217,7 +217,7 @@ final class FirstRunWizardUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Where should your reports go?"].waitForExistence(timeout: 2))
         let community = app.switches["toggle.community"]
         XCTAssertTrue(community.waitForExistence(timeout: 2))
-        XCTAssertEqual(community.value as? String, "1", "Destinations start on")
+        XCTAssertEqual(community.value as? String, "0", "Community sharing requires opt-in")
         app.buttons["wizard.continue"].tap()
 
         XCTAssertTrue(app.staticTexts["Stop reported junk before it rings."].waitForExistence(timeout: 2))
@@ -278,6 +278,8 @@ final class FirstRunWizardUITests: XCTestCase {
         app.buttons["settings.privacy"].tap()
         let usage = app.switches["toggle.usage"]
         XCTAssertTrue(usage.waitForExistence(timeout: 3))
+        XCTAssertEqual(usage.value as? String, "0", "Usage statistics require opt-in")
+        usage.tap()
         XCTAssertEqual(usage.value as? String, "1")
         let reset = app.buttons["privacy.resetID"]
         app.scrollTo(reset)

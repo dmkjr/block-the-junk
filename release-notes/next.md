@@ -2,6 +2,7 @@
 
 ## Changelog
 
+- Community sharing and usage statistics start off and can be enabled separately.
 - Reports and Call Protection show how many unique numbers iPhone has loaded to block or label, with a total across enabled sources.
 - Community blocking uses review-confirmed spam. Recent corroborated community and agency reports can appear as suspected-spam labels.
 - Carrier spam reports include a Copy sender number action and record when iPhone reports that the text was sent. Where reports go shows the next step for each destination.

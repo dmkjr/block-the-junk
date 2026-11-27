@@ -38,9 +38,6 @@ iloc = [l for l in call("GET", f"/v1/appInfos/{info['id']}/appInfoLocalizations"
 call("PATCH", f"/v1/appInfoLocalizations/{iloc['id']}", {"data": {"type": "appInfoLocalizations", "id": iloc["id"],
      "attributes": {"subtitle": subtitle, "privacyPolicyUrl": field("Privacy Policy URL")}}})
 
-call("PATCH", f"/v1/apps/{APP_ID}", {"data": {"type": "apps", "id": APP_ID,
-     "attributes": {"contentRightsDeclaration": "DOES_NOT_USE_THIRD_PARTY_CONTENT"}}})
-
 # Review contact: copy from another SiteKings app; never printed.
 src = None
 for v in call("GET", f"/v1/apps/{REVIEW_CONTACT_FROM_APP}/appStoreVersions?filter[platform]=IOS&limit=5")["data"]:

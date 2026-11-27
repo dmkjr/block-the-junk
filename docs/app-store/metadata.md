@@ -1,6 +1,6 @@
 # Block The Junk — App Store listing (en-US)
 
-Draft metadata for the first public release. Apply the marketing URL after the public site is verified.
+Metadata for the first public release. Keep the verified SiteKings product URL while the dedicated domain is pending.
 
 ## App information
 
@@ -9,7 +9,7 @@ Draft metadata for the first public release. Apply the marketing URL after the p
 - Category: Utilities (secondary: none)
 - Privacy Policy URL: https://sitekings.net/privacy-policy/#report-the-junk
 - Support URL: https://sitekings.net/support/
-- Marketing URL: https://blockthejunk.com/
+- Marketing URL: https://sitekings.net/products/
 - Copyright: 2026 SiteKings LLC
 - Price: Free. No in-app purchases. No ads.
 
@@ -28,8 +28,8 @@ Block The Junk turns the junk calls, texts, and emails you get into reports that
 LOG IT FAST
 Share a number or message into the app from Messages or Phone, run the Log junk call shortcut, or paste it in. The app works out the sender and the type for you.
 
-BLOCK IT FOR EVERYONE
-Turn on Call Protection in iPhone settings. iOS checks incoming caller IDs against your blocked numbers and, if you enable the community list, numbers reported from multiple installations. You choose whether to share reports with the community.
+SET UP CALL PROTECTION
+Open Reports and follow the steps to enable Junk Call Protection in iPhone Settings. iPhone can block numbers you personally report. Optional community blocking uses numbers reviewed by SiteKings and reported by at least three separate installations. Recent community, FCC, and FTC reports can identify suspected spam. Always Allow overrides Block The Junk’s lists, and Reports shows the number of entries loaded for each purpose.
 
 SEND IT WHERE IT MATTERS
 After you save a report, Block The Junk lines up the places it can go:
@@ -41,22 +41,29 @@ After you save a report, Block The Junk lines up the places it can go:
 Your complaint text is ready with your details filled in. You pick which places you use, and you can turn any of them off.
 
 PRIVATE BY DESIGN
-No account. Your name and address stay on your phone and are only used in complaints you send yourself. The shared database gets the junk sender, the message, and the time. It never gets your name, your phone number, or your contacts. Anonymous usage statistics can be turned off under You > Privacy.
+No account, ads, or tracking. Your profile stays on your phone and can fill complaints you choose to submit. If you enable community sharing, SiteKings receives the reported sender, message, report time, and a resettable installation ID. Manage community sharing in You > Where reports go and optional usage statistics in You > Privacy.
 
 Block The Junk is not affiliated with the FCC, the FTC, or any carrier. It is free, with no ads and no in-app purchases. Made by SiteKings in Charleston, South Carolina.
 
 ## Changelog
 
-First release.
+- Call Protection can block personally reported numbers and optional confirmed community spam. Suspected-spam labeling uses community, FCC, and FTC reports.
+- Reports shows separate block and label counts and a combined total.
+- Share evidence from supported apps and prepare complaints for agencies, carriers, and APWG.
+- Community sharing and anonymous usage statistics require opt-in.
 
 ## App Review notes
 
-No account or sign-in is needed. To test: tap Report, paste a phone number such as 843-555-0142, save it, then open "Send to more places" to see the FCC, FTC, and state links. You > Where reports go shows each destination with its own switch, all on by default. Junk Call Protection is enabled in iOS Settings > Apps > Phone > Call Blocking & Identification. The app does not read the call log or messages; reports come only from what the user shares or types. Submissions go to our own database at junk.sitekings.net and contain no user identity.
+No account or sign-in is needed. Leave community sharing off to create a local test report. Tap Report > Call, enter the fictional number 843-555-0142, and save it. The evidence detail shows available filing destinations. Review the forms using fictional data without submitting to a real agency.
+
+Tap Reports > Set up call protection > Open Call Blocking & Identification. Enable Junk Call Protection in iPhone Settings and return to the app to check its loaded lists. The optional community blocklist contains reviewed numbers with corroboration and can be empty. The suspected-spam list is separate. The app receives report contents only when users type or share them. iPhone matches incoming numbers using Call Directory, and the app cannot read calls or message history.
 
 ## App Privacy answers (enter in App Store Connect > App Privacy)
 
 - Data used to track you: none.
-- Data not linked to you:
-  - User Content > Other User Content (the junk sender, message text, and time of each report): App Functionality, Analytics.
-  - Usage Data > Product Interaction (anonymous events): Analytics.
-- Data linked to you: none. The name and address in the profile never leave the device except in complaints the user sends themselves.
+- Disclose these data types as linked to the resettable installation identifier. This identifier is used to group submissions and usage within an installation. It is independent of profile details, Apple ID, and advertising identifiers.
+  - Contact Info > Phone Number and Email Address (reported senders only): App Functionality.
+  - User Content > Emails or Text Messages and Other User Content (reported messages and related content): App Functionality, Analytics.
+  - Identifiers > Device ID (random installation IDs): App Functionality, Analytics.
+  - Usage Data > Product Interaction (optional usage events): Analytics.
+- Name, mailing address, and other profile fields remain on-device unless the user chooses to submit them in a complaint.

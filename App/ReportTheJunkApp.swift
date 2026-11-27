@@ -374,7 +374,8 @@ struct LogView: View {
                                 title: protection.isCurrent ? "Call Protection" : "Set up call protection",
                                 detail: protection.isCurrent ? "Protection on" : "Call screening and spam labels on iPhone",
                                 icon: "shield.lefthalf.filled",
-                                color: JunkTheme.mint
+                                color: JunkTheme.mint,
+                                showsChevron: false
                             )
                             ProtectionCoverageSummary()
                         }
@@ -616,7 +617,7 @@ private struct LogHero: View {
                             .font(.system(size: 30, weight: .bold, design: .rounded))
                             .foregroundStyle(JunkTheme.text)
                             .fixedSize(horizontal: false, vertical: true)
-                        Text("Log it once. It joins the shared junk database and goes where you choose.")
+                        Text("Save the evidence and choose where to send it.")
                             .font(.subheadline)
                             .foregroundStyle(JunkTheme.secondaryText)
                     }
