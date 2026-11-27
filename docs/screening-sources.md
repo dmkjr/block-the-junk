@@ -14,6 +14,8 @@ The iPhone rebuilds both Call Directory lists when it refreshes. Always allow wi
 
 Apply migration 0003 before deploying the Worker. Configure a distinct random SCREENING_IMPORT_TOKEN on the existing Worker and through the approved secret store for the importer. Keep the token server-side. Run server/tools/import_screening.py for each source daily after the FTC publication window, independently, from a SiteKings-owned runner. Without the publish flag it prints counts only. The publish flag replaces only that source after validation. Source failures retain the prior snapshot until it expires. Keep FTC and FCC failures separately visible.
 
+For the m5-studio LaunchAgent, install both Python tools to the stable path in server/launchd/net.sitekings.block-the-junk-screening.plist and provision the JSON file there with SCREENING_IMPORT_TOKEN and FTC_API_KEY. Keep the file owner-only. Run run_screening_imports.py with --check-config and the JSON path before loading the agent. Install the scheduler only after both credentials are available. The imports run independently so one source failure cannot prevent a refresh of the other.
+
 Verify the source output, protected-number exclusion, unauthorized writes, and the label count before enabling device tests. The production snapshot is empty until an import runs successfully. Exercise an on-device allowlist, a label-only number, a community-blocked number, and an iOS 26 unknown caller using approved test numbers. Recording or listening to a call is outside this functionality.
 
 ## Live Caller ID Lookup preview
