@@ -136,7 +136,7 @@ final class ShareViewController: UIViewController {
         let alert = UIAlertController(
             title: numbers.isEmpty ? "No phone number found" : "Which number was the junk caller?",
             message: numbers.isEmpty
-                ? "Include a phone number in Shared Info, or enter it manually in Report the Junk."
+                ? "Include a phone number in Shared Info, or enter it manually in Block The Junk."
                 : "Only the number you choose will be used for this report.",
             preferredStyle: .alert
         )

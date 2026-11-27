@@ -32,7 +32,7 @@ enum Destination: String, CaseIterable, Identifiable, Codable {
 
     var title: String {
         switch self {
-        case .community: "Report the Junk community database"
+        case .community: "Block The Junk community database"
         case .fcc: "FCC complaint"
         case .ftc: "FTC (Do Not Call / ReportFraud)"
         case .carrier7726: "Carrier spam report (7726)"

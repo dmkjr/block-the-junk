@@ -58,7 +58,7 @@ struct Profile: Codable, Equatable {
     }
 }
 
-/// Whether a report reached the shared Report the Junk database.
+/// Whether a report reached the shared Block The Junk database.
 enum CommunityStatus: String, Codable {
     case shared, waiting, notShared
 

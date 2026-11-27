@@ -155,7 +155,7 @@ struct SetupWizard: View {
         VStack(alignment: .leading, spacing: 18) {
             stepHeading(
                 title: "Who should appear on the complaint?",
-                detail: "Optional. These fill the complaint text you send to the FCC or FTC yourself. They stay on this iPhone and are never sent to Report the Junk."
+                detail: "Optional. These fill the complaint text you send to the FCC or FTC yourself. They stay on this iPhone and are never sent to Block The Junk."
             )
             JunkCard {
                 VStack(spacing: 14) {
@@ -256,7 +256,7 @@ struct SetupWizard: View {
         VStack(alignment: .leading, spacing: 18) {
             stepHeading(
                 title: "Stop reported junk before it rings.",
-                detail: "Report the Junk gives iOS a list of numbers you reported and, if you allow it, numbers the community reported. iOS blocks exact caller-ID matches."
+                detail: "Block The Junk gives iOS a list of numbers you reported and, if you allow it, numbers the community reported. iOS blocks exact caller-ID matches."
             )
             JunkCard {
                 VStack(alignment: .leading, spacing: 16) {
@@ -276,7 +276,7 @@ struct SetupWizard: View {
                         }
                     }
                     Divider().overlay(JunkTheme.line)
-                    Label("iOS compares the incoming caller ID locally. Report the Junk does not receive, record, or listen to the call.", systemImage: "lock.shield.fill")
+                    Label("iOS compares the incoming caller ID locally. Block The Junk does not receive, record, or listen to the call.", systemImage: "lock.shield.fill")
                         .font(.subheadline)
                         .foregroundStyle(JunkTheme.secondaryText)
                     Button {

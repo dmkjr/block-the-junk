@@ -1,7 +1,7 @@
 """Minimal App Store Connect API client using the SiteKings key in ~/private_keys/apple-signing.env."""
 import os, sys, time, jwt, requests
 
-APP_ID = "6838997393"  # Report the Junk
+APP_ID = "6838997393"  # Block The Junk
 B = "https://api.appstoreconnect.apple.com"
 
 env = {}

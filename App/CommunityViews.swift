@@ -666,7 +666,7 @@ struct CallProtectionView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     statusCard
                     communityCard
-                    Label("iOS compares the incoming caller ID on your iPhone. Report the Junk never receives, records, or listens to calls. Numbers shorter than 10 digits, like 911, are never blocked.", systemImage: "lock.shield.fill")
+                    Label("iOS compares the incoming caller ID on your iPhone. Block The Junk never receives, records, or listens to calls. Numbers shorter than 10 digits, like 911, are never blocked.", systemImage: "lock.shield.fill")
                         .font(.footnote)
                         .foregroundStyle(JunkTheme.secondaryText)
                         .padding(.horizontal, 4)
@@ -706,7 +706,7 @@ struct CallProtectionView: View {
                     Spacer(minLength: 0)
                     StatusPill(text: protection.statusTitle, color: protection.status == .enabled ? JunkTheme.mint : JunkTheme.coral)
                 }
-                Text("Report the Junk gives iOS one list: numbers you reported, plus numbers several people reported to the community database.")
+                Text("Block The Junk gives iOS one list: numbers you reported, plus numbers several people reported to the community database.")
                     .font(.subheadline)
                     .foregroundStyle(JunkTheme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)

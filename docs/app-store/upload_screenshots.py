@@ -1,4 +1,4 @@
-"""Replace Report the Junk App Store screenshots with docs/app-store/screenshots/<device>/*.png. Draft only, never submits."""
+"""Replace Block The Junk App Store screenshots with docs/app-store/screenshots/<device>/*.png. Draft only, never submits."""
 import glob, hashlib, os, time, requests
 from asc_api import call, APP_ID
 

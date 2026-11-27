@@ -247,7 +247,7 @@ final class AppModel: ObservableObject {
             }
             try await CommunityClient.shared.deleteInstall(store.current())
         } catch {
-            notice = "Couldn’t reach Report the Junk, so your anonymous ID was not reset. Try again when you’re online."
+            notice = "Couldn’t reach Block The Junk, so your anonymous ID was not reset. Try again when you’re online."
             return false
         }
         presenceToken.clear()
@@ -388,7 +388,7 @@ struct LogView: View {
                 model.reload()
                 await model.refreshVisibleCommunityLookups()
             }
-            .navigationTitle("Report the Junk")
+            .navigationTitle("Block The Junk")
             .navigationBarTitleDisplayMode(.inline)
             .junkNavigationStyle()
             .onAppear { model.reload() }
@@ -986,7 +986,7 @@ struct GuideView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Eyebrow(text: "You stay in control")
                     Text("One place for every unwanted call, text, and email.").font(.title2.bold())
-                    Text("Report the Junk turns scattered spam into a useful evidence trail.")
+                    Text("Block The Junk turns scattered spam into a useful evidence trail.")
                         .font(.subheadline).foregroundStyle(JunkTheme.secondaryText)
                 }
             }
@@ -997,7 +997,7 @@ struct GuideView: View {
         JunkCard {
             VStack(alignment: .leading, spacing: 18) {
                 Eyebrow(text: "Three easy ways to capture")
-                FeatureRow(number: "01", title: "Share from iPhone", detail: "Share a message, contact card, or screenshot from Phone. Choose Report the Junk under More and confirm the caller before saving.", icon: "square.and.arrow.up", color: JunkTheme.sky)
+                FeatureRow(number: "01", title: "Share from iPhone", detail: "Share a message, contact card, or screenshot from Phone. Choose Block The Junk under More and confirm the caller before saving.", icon: "square.and.arrow.up", color: JunkTheme.sky)
                 Divider().overlay(JunkTheme.line)
                 FeatureRow(number: "02", title: "Use Shortcuts", detail: "The app adds Log junk and Log a junk call actions. No shortcut file import is needed.", icon: "square.stack.3d.up.fill")
                 Divider().overlay(JunkTheme.line)
@@ -1155,7 +1155,7 @@ struct SettingsView: View {
                     }
                     .frame(width: 58, height: 58)
                 }
-                Text("Stored only on this iPhone. Used to fill the complaint text you send yourself to the FCC, FTC, or your attorney general. Never sent to Report the Junk.")
+                Text("Stored only on this iPhone. Used to fill the complaint text you send yourself to the FCC, FTC, or your attorney general. Never sent to Block The Junk.")
                     .font(.subheadline).foregroundStyle(JunkTheme.secondaryText)
                 Button("Open setup assistant", systemImage: "wand.and.stars") {
                     model.saveProfile(profile)

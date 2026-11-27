@@ -1,6 +1,6 @@
 import Foundation
 
-/// Client for the public Report the Junk API (docs/API.md). No accounts, no personal data.
+/// Client for the public Block The Junk API (docs/API.md). No accounts, no personal data.
 final class CommunityClient {
     static let shared = CommunityClient()
 
@@ -48,10 +48,10 @@ final class CommunityClient {
 
         var errorDescription: String? {
             switch self {
-            case .offline: "Couldn’t reach Report the Junk. It will try again later."
+            case .offline: "Couldn’t reach Block The Junk. It will try again later."
             case .rateLimited: "Too many reports this hour. It will try again later."
             case .rejected(let message): message
-            case .server: "Report the Junk is busy. It will try again later."
+            case .server: "Block The Junk is busy. It will try again later."
             }
         }
     }

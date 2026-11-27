@@ -14,7 +14,7 @@ enum JunkKindOption: String, AppEnum {
 
 struct LogJunkIntent: AppIntent {
     static var title: LocalizedStringResource = "Log junk"
-    static var description = IntentDescription("Save a spam call, text, or email in Report the Junk.")
+    static var description = IntentDescription("Save a spam call, text, or email in Block The Junk.")
     static var openAppWhenRun = false
 
     @Parameter(title: "Message or number")

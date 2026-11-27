@@ -1,21 +1,21 @@
-# Report the Junk — App Store listing (en-US)
+# Block The Junk — App Store listing (en-US)
 
-Pushed to App Store Connect with `docs/app-store/push_metadata.py`. This file is the source of truth.
+Draft metadata for the first public release. Apply the marketing URL after the public site is verified.
 
 ## App information
 
-- Name: Report the Junk
+- Name: Block The Junk
 - Subtitle (30): Stop junk calls. Report them.
 - Category: Utilities (secondary: none)
 - Privacy Policy URL: https://sitekings.net/privacy-policy/#report-the-junk
 - Support URL: https://sitekings.net/support/
-- Marketing URL: https://sitekings.net/products/
+- Marketing URL: https://blockthejunk.com/
 - Copyright: 2026 SiteKings LLC
 - Price: Free. No in-app purchases. No ads.
 
 ## Promotional text (170)
 
-Log a junk call, text, or email in seconds. Every report helps block that number for everyone who uses Report the Junk.
+Block known spam calls on iPhone and save evidence when junk gets through. Prepare complaints in the app when you’re ready.
 
 ## Keywords (100)
 
@@ -23,16 +23,16 @@ spam,robocall,junk call,call blocker,scam,FCC,FTC,spam text,phishing,unwanted ca
 
 ## Description
 
-Report the Junk turns the junk calls, texts, and emails you get into reports that count.
+Block The Junk turns the junk calls, texts, and emails you get into reports that count.
 
 LOG IT FAST
 Share a number or message into the app from Messages or Phone, run the Log junk call shortcut, or paste it in. The app works out the sender and the type for you.
 
 BLOCK IT FOR EVERYONE
-Every report goes into the shared Report the Junk database. When enough different people report the same number, Junk Call Protection blocks it on every phone that uses the app, before it rings. Numbers you report yourself are blocked on your phone right away.
+Turn on Call Protection in iPhone settings. iOS checks incoming caller IDs against your blocked numbers and, if you enable the community list, numbers reported from multiple installations. You choose whether to share reports with the community.
 
 SEND IT WHERE IT MATTERS
-After you save a report, Report the Junk lines up the places it can go:
+After you save a report, Block The Junk lines up the places it can go:
 • FCC consumer complaint
 • FTC fraud and Do Not Call report
 • Your carrier's 7726 spam reporting, for texts
@@ -43,9 +43,9 @@ Your complaint text is ready with your details filled in. You pick which places 
 PRIVATE BY DESIGN
 No account. Your name and address stay on your phone and are only used in complaints you send yourself. The shared database gets the junk sender, the message, and the time. It never gets your name, your phone number, or your contacts. Anonymous usage statistics can be turned off under You > Privacy.
 
-Report the Junk is not affiliated with the FCC, the FTC, or any carrier. It is free, with no ads and no in-app purchases. Made by SiteKings in Charleston, South Carolina.
+Block The Junk is not affiliated with the FCC, the FTC, or any carrier. It is free, with no ads and no in-app purchases. Made by SiteKings in Charleston, South Carolina.
 
-## What's New
+## Changelog
 
 First release.
 

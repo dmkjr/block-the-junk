@@ -1,6 +1,8 @@
-# Report the Junk — Next Release
+# Block The Junk — Next Release
 
 ## Changelog
+
+- Rebranded the app as Block The Junk by SiteKings with a new call shield and iPhone icon. Existing reports, settings, sharing, and Call Protection continue on upgrade.
 
 - Added a 30-day anonymous active-installation count under the existing usage statistics setting. Device activity uses a separate random token and the server stores only its keyed hash and the last day it was seen.
 
@@ -41,6 +43,8 @@
 - Added an App Store privacy manifest and removed the insecure-network exception.
 
 ## What to Test
+
+- Upgrade the existing internal TestFlight app. Check the Block The Junk name and shield icon, the renamed share target, and that previously saved evidence is still present.
 
 - Swipe left on an unsubmitted entry and a shared entry. Confirm Delete removes the draft and Hide removes the submitted entry from view while keeping its submission. For a sender reported from multiple installations, check the count on the row and in a prepared complaint.
 
