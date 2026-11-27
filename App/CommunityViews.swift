@@ -737,6 +737,51 @@ struct ProtectionStatusSummary: View {
     }
 }
 
+struct ProtectionCoverageSummary: View {
+    @EnvironmentObject private var protection: CallProtection
+
+    var body: some View {
+        if protection.isCurrent {
+            VStack(alignment: .leading, spacing: 8) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 18) {
+                        blocks
+                        labels
+                    }
+                    .fixedSize(horizontal: true, vertical: false)
+                    VStack(alignment: .leading, spacing: 8) {
+                        blocks
+                        labels
+                    }
+                }
+                Text("\(protection.coveredCount.formatted()) total numbers in your protection lists")
+                    .font(.footnote)
+                    .foregroundStyle(JunkTheme.secondaryText)
+                    .accessibilityIdentifier("protection.coveredCount")
+            }
+        } else {
+            Text("Counts appear after iPhone loads your protection lists.")
+                .font(.footnote)
+                .foregroundStyle(JunkTheme.secondaryText)
+                .accessibilityIdentifier("protection.coveragePending")
+        }
+    }
+
+    private var blocks: some View {
+        Label("\(protection.blockedCount.formatted()) numbers to block", systemImage: "phone.down.fill")
+            .accessibilityIdentifier("protection.blockedCount")
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(JunkTheme.text)
+    }
+
+    private var labels: some View {
+        Label("\(protection.suspectedCount.formatted()) spam labels", systemImage: "tag.fill")
+            .accessibilityIdentifier("protection.labelCount")
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(JunkTheme.text)
+    }
+}
+
 struct CallProtectionView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var protection: CallProtection
@@ -796,10 +841,10 @@ struct CallProtectionView: View {
                 if protection.status != .enabled {
                     CallProtectionSetupDirections()
                 }
-                HStack(spacing: 10) {
-                    metric(value: protection.snapshot.numbers.count.formatted(), label: protection.isCurrent ? "block rules" : "prepared rules", icon: "number")
-                    metric(value: protection.ownCount.formatted(), label: "yours", icon: "person.fill")
-                }
+                ProtectionCoverageSummary()
+                Text("Blocking includes your reported numbers and any confirmed community numbers you enable. Spam labels combine community, FCC, and FTC reports. Always Allow removes numbers from both totals.")
+                    .font(.footnote)
+                    .foregroundStyle(JunkTheme.secondaryText)
                 VStack(spacing: 10) {
                     Button {
                         Task { await protection.openSettings() }
@@ -843,11 +888,6 @@ struct CallProtectionView: View {
                 }
                 .tint(JunkTheme.mint)
                 .accessibilityIdentifier("protection.suspectedLabels")
-                if model.settings.identifySuspectedSpam {
-                    Text("\(protection.suspectedCount.formatted()) numbers to label")
-                        .font(.footnote)
-                        .foregroundStyle(JunkTheme.secondaryText)
-                }
             }
         }
     }

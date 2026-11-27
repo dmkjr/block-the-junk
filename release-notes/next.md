@@ -2,6 +2,7 @@
 
 ## Changelog
 
+- Reports and Call Protection show how many unique numbers iPhone has loaded to block or label, with a total across enabled sources.
 - Community blocking uses review-confirmed spam. Recent corroborated community and agency reports can appear as suspected-spam labels.
 - Carrier spam reports include a Copy sender number action and record when iPhone reports that the text was sent. Where reports go shows the next step for each destination.
 - Added a Call Protection shortcut on Reports and step-by-step iPhone settings for junk-call protection and unknown-caller screening.
@@ -55,6 +56,7 @@
 
 ## What to Test
 
+- After iPhone loads Call Protection, check that Reports shows block, spam label, and combined counts. Toggle suspected-spam labels and confirm the counts update after the next successful load.
 - On a physical iPhone, verify a corroborated but unreviewed number can show a label without blocking. Confirm an approved shared match blocks only when community blocking is enabled, and Always Allow overrides it.
 - Open a spam text report and check Ready to send, the prefilled 7726 composer, and Copy sender number. Cancelling leaves the report unsent. Use a controlled test to verify the send time and carrier follow-up guidance.
 - Open Reports and tap Set up call protection. Check both iPhone settings paths and verify that Open Call Blocking & Identification opens the extension settings on an iPhone.

@@ -1,6 +1,23 @@
 import XCTest
 
 final class FirstRunWizardUITests: XCTestCase {
+    func testReportsShowsCombinedProtectionCountsWithoutCountingLabelsAsBlocks() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo-data", "--skip-onboarding"]
+        app.launch()
+        let shortcut = app.buttons["reports.callProtection"]
+        XCTAssertTrue(shortcut.waitForExistence(timeout: 3))
+        let counts = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label CONTAINS %@", "2 spam labels"),
+            object: shortcut
+        )
+        wait(for: [counts], timeout: 4)
+        XCTAssertTrue(shortcut.label.contains("3 numbers to block"))
+        XCTAssertTrue(shortcut.label.contains("5 total numbers"))
+        shortcut.tap()
+        XCTAssertTrue(app.staticTexts["5 total numbers in your protection lists"].waitForExistence(timeout: 4))
+    }
+
     func testCarrierReportShowsSendAndCopySenderActions() {
         let app = XCUIApplication()
         app.launchArguments = ["-demo-data", "--skip-onboarding"]

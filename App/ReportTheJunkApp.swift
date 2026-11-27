@@ -369,12 +369,15 @@ struct LogView: View {
                     CallProtectionView()
                 } label: {
                     JunkCard {
-                        SettingsLinkRow(
-                            title: protection.isCurrent ? "Call Protection" : "Set up call protection",
-                            detail: protection.isCurrent ? "Protection on" : "Call screening and spam labels on iPhone",
-                            icon: "shield.lefthalf.filled",
-                            color: JunkTheme.mint
-                        )
+                        VStack(alignment: .leading, spacing: 10) {
+                            SettingsLinkRow(
+                                title: protection.isCurrent ? "Call Protection" : "Set up call protection",
+                                detail: protection.isCurrent ? "Protection on" : "Call screening and spam labels on iPhone",
+                                icon: "shield.lefthalf.filled",
+                                color: JunkTheme.mint
+                            )
+                            ProtectionCoverageSummary()
+                        }
                     }
                 }
                 .buttonStyle(.plain)

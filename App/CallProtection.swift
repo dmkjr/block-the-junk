@@ -6,10 +6,10 @@ final class CallProtection: ObservableObject {
     static let extensionIdentifier = "net.sitekings.reportthejunk.blocker"
     private static let loadedAtKey = "call-directory.last-successful-reload"
     private static let loadedSnapshotKey = "call-directory.last-loaded-confirmed-snapshot"
+    private static let demoLabels: [Int64] = [12125550100, 12125550101]
 
     @Published private(set) var snapshot = BlocklistStore.load()
     @Published private(set) var community = CommunityBlocklistStore.load()
-    @Published private(set) var ownCount = 0
     @Published private(set) var suspectedCount = 0
     @Published private(set) var status: CXCallDirectoryManager.EnabledStatus = .unknown
     @Published private(set) var isRefreshing = false
@@ -34,6 +34,9 @@ final class CallProtection: ObservableObject {
     var isCurrent: Bool {
         status == .enabled && lastLoadedAt != nil && loadedSnapshot == snapshot.updatedAt && !needsRetry
     }
+
+    var blockedCount: Int { snapshot.numbers.count }
+    var coveredCount: Int { blockedCount + suspectedCount }
 
     var statusTitle: String {
         switch status {
@@ -65,6 +68,7 @@ final class CallProtection: ObservableObject {
             }
         }
         snapshot = BlocklistStore.load()
+        suspectedCount = ScreeningLabelsStore.load(ScreeningLabelsStore.directoryKey)?.numbers.count ?? 0
         if status == .disabled, loadedSnapshot != nil {
             loadedSnapshot = nil
             UserDefaults.standard.removeObject(forKey: Self.loadedSnapshotKey)
@@ -78,13 +82,16 @@ final class CallProtection: ObservableObject {
     /// Rebuilds the Call Directory list from this iPhone's call reports plus, when allowed,
     /// the community blocklist. The community list is fetched at most every 6 hours unless forced.
     func refresh(localReports: [JunkReport], settings: CommunitySettings, force: Bool) async {
-        let local = BlocklistBuilder.localNumbers(localReports)
-        ownCount = Set(local).subtracting(settings.allowedCallNumbers).count
         guard !AppEnvironment.isOffline else {
             if AppEnvironment.isDemo {
-                let lists = BlocklistBuilder.screening(local: local, community: settings.blockCommunityNumbers ? community.numbers : [],
-                                                       suspected: [], allowed: settings.allowedCallNumbers)
+                let lists = BlocklistBuilder.screening(
+                    local: BlocklistBuilder.localNumbers(localReports),
+                    community: settings.blockCommunityNumbers ? community.numbers : [],
+                    suspected: settings.identifySuspectedSpam ? Self.demoLabels : [],
+                    allowed: settings.allowedCallNumbers
+                )
                 snapshot = BlocklistSnapshot(numbers: lists.blocked, updatedAt: snapshot.updatedAt)
+                suspectedCount = lists.identified.count
                 loadedSnapshot = snapshot.updatedAt
                 if force { lastLoadedAt = Date() }
             }
