@@ -187,6 +187,7 @@ final class FirstRunWizardUITests: XCTestCase {
 
         XCTAssertTrue(app.staticTexts["Stop reported junk before it rings."].waitForExistence(timeout: 2))
         XCTAssertEqual(app.staticTexts["protection.status"].label, "STATUS UNAVAILABLE")
+        XCTAssertTrue(app.staticTexts["protection.extensionDirections"].exists)
         XCTAssertTrue(app.buttons["wizard.protection.settings"].exists)
         XCTAssertEqual(app.buttons["wizard.continue"].label, "Continue setup")
         app.buttons["wizard.continue"].tap()
@@ -211,17 +212,23 @@ final class FirstRunWizardUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Where should your reports go?"].waitForExistence(timeout: 2))
     }
 
-    func testCallProtectionScreenOffersCommunityBlocking() {
+    func testReportsOffersCallProtectionSetupAndBothSettingsPaths() {
         let app = XCUIApplication()
         app.launchArguments = ["--skip-onboarding", "--offline"]
         app.launch()
 
-        app.tab("You").tap()
-        app.buttons["settings.callProtection"].tap()
+        let shortcut = app.buttons["reports.callProtection"]
+        XCTAssertTrue(shortcut.waitForExistence(timeout: 3))
+        XCTAssertTrue(shortcut.label.contains("Set up call protection"))
+        shortcut.tap()
 
         XCTAssertTrue(app.staticTexts["Block junk calls before they ring"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.buttons["protection.refresh"].exists)
         XCTAssertTrue(app.buttons["protection.settings"].exists)
+        XCTAssertTrue(app.staticTexts["protection.extensionDirections"].label.contains("Junk Call Protection"))
+        let unknown = app.staticTexts["protection.unknownCallerDirections"]
+        app.scrollTo(unknown)
+        XCTAssertTrue(unknown.label.contains("Ask Reason for Calling"))
         let toggle = app.switches["protection.communityToggle"]
         app.scrollTo(toggle)
         XCTAssertEqual(toggle.value as? String, "0", "Community blocking is opt-in on a fresh install")

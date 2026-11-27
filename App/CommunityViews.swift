@@ -654,6 +654,19 @@ struct PrivacyView: View {
 
 // MARK: - Call Protection
 
+struct CallProtectionSetupDirections: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text("Turn on Block The Junk in iPhone Settings").font(.headline)
+            Text("Go to Settings › Apps › Phone › Call Blocking & Identification and turn on Junk Call Protection. Return to Block The Junk to check the status.")
+                .font(.subheadline)
+                .foregroundStyle(JunkTheme.secondaryText)
+                .accessibilityIdentifier("protection.extensionDirections")
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
 struct ProtectionStatusSummary: View {
     @EnvironmentObject private var protection: CallProtection
 
@@ -694,8 +707,9 @@ struct CallProtectionView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     statusCard
-                    communityCard
                     screeningCard
+                    unknownCallerCard
+                    communityCard
                     allowlistCard
                     Label("iOS compares the incoming caller ID on your iPhone. Block The Junk never receives, records, or listens to calls. Numbers shorter than 10 digits, like 911, are never blocked.", systemImage: "lock.shield.fill")
                         .font(.footnote)
@@ -736,32 +750,35 @@ struct CallProtectionView: View {
                     }
                 }
                 ProtectionStatusSummary()
+                if protection.status != .enabled {
+                    CallProtectionSetupDirections()
+                }
                 HStack(spacing: 10) {
                     metric(value: protection.snapshot.numbers.count.formatted(), label: protection.isCurrent ? "block rules" : "prepared rules", icon: "number")
                     metric(value: protection.ownCount.formatted(), label: "yours", icon: "person.fill")
                 }
                 VStack(spacing: 10) {
                     Button {
-                        Task { await model.refreshCallProtection(force: true) }
+                        Task { await protection.openSettings() }
                     } label: {
-                        Label(protection.isRefreshing ? "Updating…" : "Update protection", systemImage: "arrow.triangle.2.circlepath")
+                        Label("Open Call Blocking & Identification", systemImage: "gearshape.fill")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(JunkTheme.mint)
                     .foregroundStyle(JunkTheme.ink)
-                    .disabled(protection.isRefreshing)
-                    .accessibilityIdentifier("protection.refresh")
+                    .accessibilityIdentifier("protection.settings")
 
                     Button {
-                        Task { await protection.openSettings() }
+                        Task { await model.refreshCallProtection(force: true) }
                     } label: {
-                        Label("iPhone Settings", systemImage: "gearshape.fill")
+                        Label(protection.isRefreshing ? "Updating…" : "Update protection", systemImage: "arrow.triangle.2.circlepath")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.bordered)
                     .tint(JunkTheme.mint)
-                    .accessibilityIdentifier("protection.settings")
+                    .disabled(protection.isRefreshing)
+                    .accessibilityIdentifier("protection.refresh")
                 }
             }
         }
@@ -788,11 +805,18 @@ struct CallProtectionView: View {
                         .font(.footnote)
                         .foregroundStyle(JunkTheme.secondaryText)
                 }
-                Divider().overlay(JunkTheme.line)
-                Text("Ask unknown callers why they’re calling").font(.headline)
-                Text("On iOS 26, open Settings › Apps › Phone › Screen Unknown Callers, then choose Ask Reason for Calling.")
+            }
+        }
+    }
+
+    private var unknownCallerCard: some View {
+        JunkCard {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Screen unknown callers with iPhone").font(.headline)
+                Text("On iOS 26, go to Settings › Apps › Phone › Screen Unknown Callers and choose Ask Reason for Calling. iPhone asks unknown callers why they’re calling before your phone rings.")
                     .font(.subheadline)
                     .foregroundStyle(JunkTheme.secondaryText)
+                    .accessibilityIdentifier("protection.unknownCallerDirections")
                 Link("Apple’s call screening guide", destination: URL(string: "https://support.apple.com/guide/iphone/screen-and-block-calls-iphe4b3f7823/ios")!)
                     .font(.subheadline)
             }

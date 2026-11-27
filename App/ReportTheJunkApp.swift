@@ -349,6 +349,7 @@ struct RootView: View {
 
 struct LogView: View {
     @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var protection: CallProtection
     let addAction: () -> Void
 
     @State private var removal: JunkReport?
@@ -363,6 +364,21 @@ struct LogView: View {
     var body: some View {
         NavigationStack {
             List {
+                NavigationLink {
+                    CallProtectionView()
+                } label: {
+                    JunkCard {
+                        SettingsLinkRow(
+                            title: protection.isCurrent ? "Call Protection" : "Set up call protection",
+                            detail: protection.isCurrent ? "Protection on" : "Call screening and spam labels on iPhone",
+                            icon: "shield.lefthalf.filled",
+                            color: JunkTheme.mint
+                        )
+                    }
+                }
+                .buttonStyle(.plain)
+                .evidenceListRow()
+                .accessibilityIdentifier("reports.callProtection")
                 LogHero(reportCount: reports.count, weeklyCount: reportsThisWeek).evidenceListRow()
                 if reports.isEmpty {
                     EmptyLogView(addAction: addAction).evidenceListRow()

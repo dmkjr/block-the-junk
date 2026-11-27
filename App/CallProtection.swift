@@ -49,9 +49,9 @@ final class CallProtection: ObservableObject {
         case .enabled: isCurrent
             ? "iPhone has loaded the current protection list."
             : "The extension is enabled. Update protection to load the current list."
-        case .disabled: "Turn on Junk Call Protection under Call Blocking & Identification."
-        case .unknown: "Check Call Blocking & Identification in iPhone Settings."
-        @unknown default: "Check Call Blocking & Identification in iPhone Settings."
+        case .disabled: "iPhone needs permission to use your protection list."
+        case .unknown: "iPhone hasn’t reported if protection is enabled."
+        @unknown default: "iPhone hasn’t reported if protection is enabled."
         }
     }
 

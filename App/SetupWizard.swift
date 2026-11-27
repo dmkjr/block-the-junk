@@ -264,6 +264,7 @@ struct SetupWizard: View {
                     ProtectionStatusSummary()
                     Divider().overlay(JunkTheme.line)
                     if callProtection.status != .enabled {
+                        CallProtectionSetupDirections()
                         Button {
                             Task { await callProtection.openSettings() }
                         } label: {
@@ -274,9 +275,6 @@ struct SetupWizard: View {
                         .tint(JunkTheme.mint)
                         .foregroundStyle(JunkTheme.ink)
                         .accessibilityIdentifier("wizard.protection.settings")
-                        Text("Enable Junk Call Protection and return here to check your protection.")
-                            .font(.footnote)
-                            .foregroundStyle(JunkTheme.secondaryText)
                     } else if !callProtection.isCurrent || !callProtection.notice.isEmpty {
                         Button {
                             Task { await model.refreshCallProtection(force: true) }
