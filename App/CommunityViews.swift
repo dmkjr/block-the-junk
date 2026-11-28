@@ -793,6 +793,226 @@ struct ProtectionCoverageSummary: View {
     }
 }
 
+struct RecentCallersLink: View {
+    var body: some View {
+        NavigationLink {
+            RecentCallersView()
+        } label: {
+            JunkCard {
+                SettingsLinkRow(
+                    title: "Recent callers",
+                    detail: "Block a number or review a report",
+                    icon: "clock.arrow.circlepath",
+                    color: JunkTheme.mint
+                )
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("recentCallers.open")
+    }
+}
+
+private struct RecentCallersView: View {
+    @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var protection: CallProtection
+    @FocusState private var numberFocused: Bool
+    @State private var entry = ""
+    @State private var draft: Caller?
+    @State private var pendingRemoval: Caller?
+
+    private struct Caller: Identifiable {
+        let id: Int64
+        var address: String { "+\(id)" }
+    }
+
+    private var recentReports: ArraySlice<JunkReport> {
+        var seen = Set<Int64>()
+        return model.vault.visibleReports
+            .filter { $0.kind == "call" }
+            .sorted { $0.createdAt > $1.createdAt }
+            .filter {
+                guard let number = blockableNumber($0.address) else { return false }
+                return seen.insert(number).inserted
+            }
+            .prefix(20)
+    }
+
+    private var enteredNumber: Int64? { blockableNumber(entry) }
+
+    var body: some View {
+        ZStack {
+            JunkBackground()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    numberCard
+                    historyCard
+                    if !model.settings.personallyBlockedCallNumbers.isEmpty {
+                        personalBlocksCard
+                    }
+                }
+                .padding(18)
+                .frame(maxWidth: 720)
+                .frame(maxWidth: .infinity)
+            }
+            .scrollDismissesKeyboard(.interactively)
+        }
+        .navigationTitle("Recent callers")
+        .navigationBarTitleDisplayMode(.inline)
+        .junkNavigationStyle()
+        .onAppear { model.reload() }
+        .sheet(item: $draft) { caller in
+            AddView(caller: caller.address, savedAction: { draft = nil })
+        }
+        .alert("Remove personal block?", isPresented: Binding(
+            get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } }
+        ), presenting: pendingRemoval) { caller in
+            Button("Keep block", role: .cancel) {}
+            Button("Remove", role: .destructive) { model.setPersonalBlock(caller.id, blocked: false) }
+        } message: { _ in
+            Text("Call reports and community protection can still block this number. Use Always Allow in Call Protection to let it through.")
+        }
+    }
+
+    private var numberCard: some View {
+        JunkCard {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Add a caller").font(.headline)
+                Text("Copy a number from Phone and paste it here, or share a contact card or call-details screenshot to Block The Junk.")
+                    .font(.subheadline)
+                    .foregroundStyle(JunkTheme.secondaryText)
+                HStack {
+                    TextField("Caller’s number", text: $entry)
+                        .keyboardType(.phonePad)
+                        .textContentType(.telephoneNumber)
+                        .textFieldStyle(.roundedBorder)
+                        .focused($numberFocused)
+                        .accessibilityIdentifier("recentCallers.number")
+                    PasteButton(payloadType: String.self) { values in
+                        if let value = values.first { entry = value }
+                    }
+                    .labelStyle(.iconOnly)
+                    .tint(JunkTheme.mint)
+                }
+                if let enteredNumber {
+                    VStack(alignment: .leading, spacing: 8) {
+                        blockAction(enteredNumber)
+                        newReportButton(enteredNumber)
+                    }
+                } else if !entry.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Text("Enter a full phone number. Include + and the country code for an international number.")
+                        .font(.caption)
+                        .foregroundStyle(JunkTheme.secondaryText)
+                }
+            }
+        }
+    }
+
+    private var historyCard: some View {
+        JunkCard {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Logged calls").font(.headline)
+                Text("Calls you’ve shared or logged here. Your full history is in the Phone app.")
+                    .font(.subheadline)
+                    .foregroundStyle(JunkTheme.secondaryText)
+                if recentReports.isEmpty {
+                    Text("No callers logged yet.").font(.subheadline).foregroundStyle(JunkTheme.secondaryText)
+                }
+                ForEach(recentReports) { report in
+                    if let number = blockableNumber(report.address) {
+                        Divider()
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(report.address).font(.subheadline.weight(.semibold))
+                            Text("Logged \(report.createdAt.formatted(date: .abbreviated, time: .shortened))")
+                                .font(.caption)
+                                .foregroundStyle(JunkTheme.secondaryText)
+                            blockAction(number)
+                            NavigationLink {
+                                ReportDetail(report: report)
+                            } label: {
+                                Label("Review report", systemImage: "doc.text")
+                            }
+                            .buttonStyle(.bordered)
+                            .accessibilityIdentifier("recentCallers.review.\(number)")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var personalBlocksCard: some View {
+        JunkCard {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Personal blocks").font(.headline)
+                Text(protection.isCurrent
+                     ? "iPhone has loaded the current protection list."
+                     : "Enable or update Call Protection to load your blocks on this iPhone.")
+                    .font(.subheadline)
+                    .foregroundStyle(JunkTheme.secondaryText)
+                ForEach(model.settings.personallyBlockedCallNumbers.sorted(), id: \.self) { number in
+                    Divider()
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(Caller(id: number).address).font(.subheadline.weight(.semibold))
+                        if let report = recentReports.first(where: { blockableNumber($0.address) == number }) {
+                            NavigationLink {
+                                ReportDetail(report: report)
+                            } label: {
+                                Label("Review report", systemImage: "doc.text")
+                            }
+                            .buttonStyle(.bordered)
+                        } else {
+                            newReportButton(number)
+                        }
+                        Button("Remove personal block", systemImage: "minus.circle", role: .destructive) {
+                            pendingRemoval = Caller(id: number)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("recentCallers.remove.\(number)")
+                    }
+                }
+            }
+        }
+    }
+
+    private func newReportButton(_ number: Int64) -> some View {
+        Button("Review & submit report", systemImage: "doc.text") {
+            numberFocused = false
+            draft = Caller(id: number)
+        }
+        .buttonStyle(.bordered)
+        .accessibilityIdentifier("recentCallers.newReport.\(number)")
+    }
+
+    @ViewBuilder
+    private func blockAction(_ number: Int64) -> some View {
+        if model.settings.allowedCallNumbers.contains(number) {
+            Label("On Always Allow", systemImage: "checkmark.shield")
+                .font(.subheadline)
+                .foregroundStyle(JunkTheme.secondaryText)
+        } else if model.settings.personallyBlockedCallNumbers.contains(number) {
+            Label("On your personal block list", systemImage: "hand.raised.fill")
+                .font(.subheadline)
+                .foregroundStyle(JunkTheme.mint)
+                .accessibilityIdentifier("recentCallers.blocked.\(number)")
+        } else {
+            Button("Block caller", systemImage: "hand.raised.fill") {
+                numberFocused = false
+                model.setPersonalBlock(number, blocked: true)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(JunkTheme.mint)
+            .foregroundStyle(JunkTheme.ink)
+            .accessibilityIdentifier("recentCallers.block.\(number)")
+        }
+    }
+
+    private func blockableNumber(_ raw: String) -> Int64? {
+        guard let number = BlocklistBuilder.phoneNumber(from: raw),
+              number >= BlocklistBuilder.minimumBlockable else { return nil }
+        return number
+    }
+}
+
 struct CallProtectionView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var protection: CallProtection
@@ -806,6 +1026,7 @@ struct CallProtectionView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     statusCard
+                    RecentCallersLink()
                     screeningCard
                     unknownCallerCard
                     communityCard
@@ -853,7 +1074,7 @@ struct CallProtectionView: View {
                     CallProtectionSetupDirections()
                 }
                 ProtectionCoverageSummary()
-                Text("Blocking includes your reported numbers and any confirmed community numbers you enable. Spam labels combine community, FCC, and FTC reports. Always Allow removes numbers from both totals.")
+                Text("Blocking includes your personal blocks, reported numbers, and any confirmed community numbers you enable. Spam labels combine community, FCC, and FTC reports. Always Allow removes numbers from both totals.")
                     .font(.footnote)
                     .foregroundStyle(JunkTheme.secondaryText)
                 VStack(spacing: 10) {

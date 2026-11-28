@@ -79,13 +79,13 @@ final class CallProtection: ObservableObject {
         }
     }
 
-    /// Rebuilds the Call Directory list from this iPhone's call reports plus, when allowed,
+    /// Rebuilds the Call Directory list from this iPhone's call reports and personal blocks plus, when allowed,
     /// the community blocklist. The community list is fetched at most every 6 hours unless forced.
     func refresh(localReports: [JunkReport], settings: CommunitySettings, force: Bool) async {
         guard !AppEnvironment.isOffline else {
             if AppEnvironment.isDemo {
                 let lists = BlocklistBuilder.screening(
-                    local: BlocklistBuilder.localNumbers(localReports),
+                    local: BlocklistBuilder.localNumbers(localReports) + Array(settings.personallyBlockedCallNumbers),
                     community: settings.blockCommunityNumbers ? community.numbers : [],
                     suspected: settings.identifySuspectedSpam ? Self.demoLabels : [],
                     allowed: settings.allowedCallNumbers
@@ -157,7 +157,7 @@ final class CallProtection: ObservableObject {
         let expiresAt = source?.expiresAt ?? .distantPast
         let suspected = current.identifySuspectedSpam && expiresAt > Date() ? source?.numbers ?? [] : []
         let lists = BlocklistBuilder.screening(
-            local: BlocklistBuilder.localNumbers(JunkStore.load().reports),
+            local: BlocklistBuilder.localNumbers(JunkStore.load().reports) + Array(current.personallyBlockedCallNumbers),
             community: current.blockCommunityNumbers ? CommunityBlocklistStore.load().numbers : [],
             suspected: suspected, allowed: current.allowedCallNumbers
         )

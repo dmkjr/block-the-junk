@@ -18,6 +18,52 @@ final class FirstRunWizardUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["5 total numbers in your protection lists"].waitForExistence(timeout: 4))
     }
 
+    func testRecentCallersCanBlockWithoutFilingAndPrefillAReport() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo-data", "--skip-onboarding"]
+        app.launch()
+        app.buttons["reports.callProtection"].tap()
+        let recent = app.buttons["recentCallers.open"]
+        app.scrollTo(recent)
+        recent.tap()
+
+        let input = app.textFields["recentCallers.number"]
+        XCTAssertTrue(input.waitForExistence(timeout: 4))
+        input.tap()
+        input.typeText("8435550181")
+        let block = app.buttons["recentCallers.block.18435550181"]
+        XCTAssertTrue(block.waitForExistence(timeout: 4))
+        block.tap()
+        XCTAssertTrue(app.staticTexts["recentCallers.blocked.18435550181"].waitForExistence(timeout: 4))
+        XCTAssertFalse(app.staticTexts["Report saved"].exists)
+
+        app.buttons.matching(identifier: "recentCallers.newReport.18435550181").firstMatch.tap()
+        let number = app.textFields["report.address"]
+        XCTAssertTrue(number.waitForExistence(timeout: 4))
+        XCTAssertEqual(number.value as? String, "+18435550181")
+        app.buttons["report.save"].tap()
+        XCTAssertTrue(app.staticTexts["save.confirmation"].waitForExistence(timeout: 4))
+        let fcc = app.buttons["destination.fcc"]
+        app.scrollTo(fcc)
+        XCTAssertTrue(fcc.exists)
+        app.buttons["sheet.done"].tap()
+        XCTAssertTrue(input.waitForExistence(timeout: 4))
+    }
+
+    func testRecentCallersFromReportOpensTheExistingEvidence() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo-data", "--skip-onboarding"]
+        app.launch()
+        app.tab("Report").tap()
+        let recent = app.buttons["recentCallers.open"]
+        XCTAssertTrue(recent.waitForExistence(timeout: 4))
+        recent.tap()
+        let review = app.buttons["recentCallers.review.18035550123"]
+        app.scrollTo(review)
+        review.tap()
+        XCTAssertTrue(app.navigationBars["Evidence detail"].waitForExistence(timeout: 4))
+    }
+
     func testCarrierReportShowsSendAndCopySenderActions() {
         let app = XCUIApplication()
         app.launchArguments = ["-demo-data", "--skip-onboarding"]

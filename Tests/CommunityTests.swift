@@ -225,6 +225,26 @@ final class DestinationTests: XCTestCase {
         XCTAssertFalse(legacy.communityEnabled)
     }
 
+    func testPersonalBlocksPersistAndAlwaysAllowOverridesThem() throws {
+        let number: Int64 = 18435550181
+        let legacy = try JSONDecoder().decode(CommunitySettings.self, from: Data("{}".utf8))
+        XCTAssertTrue(legacy.personallyBlockedCallNumbers.isEmpty)
+
+        var settings = CommunitySettings()
+        settings.personallyBlockedCallNumbers.insert(number)
+        settings.allowedCallNumbers.insert(number)
+        let backing = MemoryBacking()
+        SettingsStore.save(settings, backing: backing)
+        let loaded = SettingsStore.load(backing: backing)
+        XCTAssertEqual(loaded.personallyBlockedCallNumbers, [number])
+        let lists = BlocklistBuilder.screening(
+            local: Array(loaded.personallyBlockedCallNumbers),
+            community: [], suspected: [number], allowed: loaded.allowedCallNumbers
+        )
+        XCTAssertTrue(lists.blocked.isEmpty)
+        XCTAssertTrue(lists.identified.isEmpty)
+    }
+
     func testLegacyProtectionPreferencesKeepTheirPreviousDefaults() throws {
         let legacy = try JSONDecoder().decode(CommunitySettings.self, from: Data("{}".utf8))
         XCTAssertTrue(legacy.blockCommunityNumbers)

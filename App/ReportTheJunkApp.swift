@@ -235,6 +235,19 @@ final class AppModel: ObservableObject {
         Task { await refreshCallProtection(force: false) }
     }
 
+    func setPersonalBlock(_ number: Int64, blocked: Bool) {
+        var current = SettingsStore.load()
+        if blocked {
+            guard number >= BlocklistBuilder.minimumBlockable, !current.allowedCallNumbers.contains(number) else { return }
+            current.personallyBlockedCallNumbers.insert(number)
+        } else {
+            current.personallyBlockedCallNumbers.remove(number)
+        }
+        SettingsStore.save(current)
+        settings = current
+        Task { await refreshCallProtection(force: false) }
+    }
+
     /// Foreground: retry queued submissions and refresh the community list if it is older than 6 hours.
     func becameActive() async {
         if let lastActive, Date().timeIntervalSince(lastActive) < 5 { return }
@@ -723,13 +736,20 @@ struct AddView: View {
 
     @EnvironmentObject private var model: AppModel
     @State private var kind = "call"
-    @State private var address = ""
+    @State private var address: String
     @State private var bodyText = ""
     @State private var note = ""
     @State private var saved = false
     @State private var savedReport: JunkReport?
     @FocusState private var focusedField: Field?
     let savedAction: () -> Void
+    private let opensFromRecentCallers: Bool
+
+    init(caller: String? = nil, savedAction: @escaping () -> Void) {
+        _address = State(initialValue: caller ?? "")
+        opensFromRecentCallers = caller != nil
+        self.savedAction = savedAction
+    }
 
     private var canSave: Bool {
         !address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
@@ -745,6 +765,9 @@ struct AddView: View {
                         VStack(alignment: .leading, spacing: 18) {
                             AddHero()
                             typePicker
+                            if kind == "call", !opensFromRecentCallers {
+                                RecentCallersLink()
+                            }
                             reportFields
                             evidenceTip
                             SiteKingsMark()
@@ -765,7 +788,14 @@ struct AddView: View {
             .navigationBarTitleDisplayMode(.inline)
             .junkNavigationStyle()
             .safeAreaInset(edge: .bottom, spacing: 0) { saveBar }
-            .toolbar { keyboardToolbar }
+            .toolbar {
+                keyboardToolbar
+                if opensFromRecentCallers {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Close", action: savedAction)
+                    }
+                }
+            }
             .overlay { savedOverlay }
             .sheet(item: $savedReport, onDismiss: savedAction) { report in
                 SavedReportSheet(reportID: report.id)

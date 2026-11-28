@@ -131,11 +131,13 @@ struct CommunitySettings: Codable, Equatable {
     var blockCommunityNumbers = false
     var identifySuspectedSpam = true
     var allowedCallNumbers: Set<Int64> = []
+    var personallyBlockedCallNumbers: Set<Int64> = []
 
     init() {}
 
     private enum CodingKeys: String, CodingKey {
         case disabledDestinations, shareCommunityReports, blockCommunityNumbers, identifySuspectedSpam, allowedCallNumbers
+        case personallyBlockedCallNumbers
         case shareUsage = "shareUsageOptIn"
     }
 
@@ -148,6 +150,7 @@ struct CommunitySettings: Codable, Equatable {
         blockCommunityNumbers = try c.decodeIfPresent(Bool.self, forKey: .blockCommunityNumbers) ?? true
         identifySuspectedSpam = try c.decodeIfPresent(Bool.self, forKey: .identifySuspectedSpam) ?? false
         allowedCallNumbers = try c.decodeIfPresent(Set<Int64>.self, forKey: .allowedCallNumbers) ?? []
+        personallyBlockedCallNumbers = try c.decodeIfPresent(Set<Int64>.self, forKey: .personallyBlockedCallNumbers) ?? []
     }
 
     func isEnabled(_ destination: Destination) -> Bool {
