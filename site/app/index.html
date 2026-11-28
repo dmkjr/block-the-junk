@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The app — Block the Junk</title>
+  <link rel="icon" href="/assets/mark.png">
+  <link rel="stylesheet" href="/assets/site.css?v=write3">
+  <script>document.documentElement.classList.add("js");</script>
+</head>
+<body>
+  <svg class="filters" aria-hidden="true">
+    <filter id="chalk" x="-3%" y="-8%" width="106%" height="120%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="2" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="1.6"/>
+    </filter>
+  </svg>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="wrap site-header">
+    <a class="brand" href="/"><img src="/assets/mark.png" alt="">Block the Junk</a>
+    <nav class="nav" aria-label="Pages">
+      <a href="/">Home</a>
+      <a href="/how-the-data-works/">How the data works</a>
+      <a href="/app/" aria-current="page">The app</a>
+      <a href="/data/">Data</a>
+    </nav>
+  </header>
+  <main id="main" class="wrap">
+    <section>
+      <p class="kicker">By SiteKings</p>
+      <h1>Report the Junk</h1>
+      <svg class="chalk-line" viewBox="0 0 320 18" aria-hidden="true">
+        <path pathLength="100" d="M4 8 C 60 4, 90 14, 160 8 S 250 3, 316 11"/>
+      </svg>
+      <p class="lede">Stop junk calls. File them. The app is free.</p>
+    </section>
+
+    <section class="reveal cards">
+      <article class="card">
+        <svg class="icon" viewBox="0 0 64 64" aria-hidden="true">
+          <path pathLength="100" d="M16 42c2-16 12-26 22-26 8 0 10 8 10 8l8-2-6 16s-8 12-18 12c-10 0-16-8-16-8"/>
+        </svg>
+        <h2>What it does</h2>
+        <p>It keeps a private log of unwanted phone calls. Share a number into the app, or run the Log junk call shortcut. Texts and emails can be logged the same way. Filing is a separate step. You send it only if you mean to, and the form carries your name.</p>
+      </article>
+      <article class="card">
+        <svg class="icon" viewBox="0 0 64 64" aria-hidden="true">
+          <path pathLength="100" d="M32 12l16 6v14c0 12-8 18-16 22-8-4-16-10-16-22V18z"/>
+        </svg>
+        <h2>Privacy</h2>
+        <p>The log stays on your phone. Nothing leaves it except a report you choose to send. The declaration on the FCC form stays yours.</p>
+      </article>
+      <article class="card">
+        <svg class="icon" viewBox="0 0 64 64" aria-hidden="true">
+          <path pathLength="100" d="M18 40c8-16 20-16 28 0M24 28h16M32 18v28"/>
+        </svg>
+        <h2>Why it is free</h2>
+        <p>Reporting only works when people can do it. There is nothing to upsell: no ads, no tracking, and no sale of the log.</p>
+      </article>
+    </section>
+
+    <section class="reveal">
+      <h2>Get it</h2>
+      <p class="intro">Report the Junk is not on the App Store yet. This page will link to the listing when there is one. There is no store button in this preview, because a dead link would look like the app is available.</p>
+      <p class="kicker">By SiteKings</p>
+    </section>
+  </main>
+  <footer class="wrap site-footer">
+    <div class="row">
+      <strong>Block the Junk</strong>
+      <p class="kicker">By SiteKings</p>
+    </div>
+    <p><a href="/privacy/">Privacy</a> · <a href="https://junk.sitekings.net/v1/public/screening.csv">Screening feed</a> · <a href="https://junk.sitekings.net/v1/public/blocklist.csv">Community feed</a></p>
+    <p>Feed rows are reports, not proof about any business or person. Caller ID can be spoofed. Agency records are unverified.</p>
+  </footer>
+  <script src="/assets/site.js?v=write3"></script>
+</body>
+</html>

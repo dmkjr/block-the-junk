@@ -1,0 +1,43 @@
+{
+  "generated_at": "2026-11-27",
+  "policy": "Baked at build time. Regenerate at most once every 48 hours. Pages do not fetch the FCC, the FTC, or the feed when someone opens them. If a later regeneration fails, keep the last good values and their retrieval date.",
+  "next_refresh_after": "2026-11-29",
+  "claims": [
+    {
+      "id": "fcc-unwanted-calls-total",
+      "value": 1870861,
+      "label": "Complaint records in the FCC Unwanted Calls open data set",
+      "source": "FCC Unwanted Calls open data set, view metadata column Issue, non_null",
+      "url": "https://opendata.fcc.gov/d/vakf-fz8e",
+      "retrieved_at": "2026-11-27",
+      "note": "FCC metadata rowsUpdatedAt 2026-11-27T05:47:26Z. The FCC does not verify these complaints. Issue breakdown in the same metadata: Unwanted Calls 1557367; Telemarketing (including do not call and spoofing) 210892; Robocalls 102602. Those three counts sum to the total."
+    },
+    {
+      "id": "ftc-dnc-complaints-fy2025",
+      "value": "over 2.6 million",
+      "label": "Do Not Call complaints the FTC received in fiscal year 2025",
+      "source": "FTC National Do Not Call Registry Data Book for Fiscal Year 2025",
+      "url": "https://www.ftc.gov/reports/national-do-not-call-registry-data-book-fiscal-year-2025",
+      "retrieved_at": "2026-11-27",
+      "note": "The same page says the Registry included over 258 million active registrations, and that Do Not Call complaint data are unverified consumer complaints, not a survey. The Dec 11, 2025 FTC press release gives the finer registration figure: about 258.5 million active registrations as of September 30, 2025, with more than 4.7 million numbers added in FY2025, and says unwanted calls remain about 48% lower than FY2021, when the FTC received approximately five million reports."
+    },
+    {
+      "id": "screening-feed-rows",
+      "value": 913,
+      "label": "Phone numbers in the live screening CSV, excluding the header",
+      "source": "Block The Junk screening feed",
+      "url": "https://junk.sitekings.net/v1/public/screening.csv",
+      "retrieved_at": "2026-11-27",
+      "note": "HTTP 200, text/csv. Header plus 913 data rows."
+    },
+    {
+      "id": "community-feed-rows",
+      "value": 0,
+      "label": "Phone numbers in the live community CSV, excluding the header",
+      "source": "Block The Junk community feed",
+      "url": "https://junk.sitekings.net/v1/public/blocklist.csv",
+      "retrieved_at": "2026-11-27",
+      "note": "HTTP 200. Header only: phone_number,report_count,distinct_installations. Not shown as a hero counter."
+    }
+  ]
+}

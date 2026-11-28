@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Data — Block the Junk</title>
+  <link rel="icon" href="/assets/mark.png">
+  <link rel="stylesheet" href="/assets/site.css?v=write3">
+  <script>document.documentElement.classList.add("js");</script>
+</head>
+<body>
+  <svg class="filters" aria-hidden="true">
+    <filter id="chalk" x="-3%" y="-8%" width="106%" height="120%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="2" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="1.6"/>
+    </filter>
+  </svg>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="wrap site-header">
+    <a class="brand" href="/"><img src="/assets/mark.png" alt="">Block the Junk</a>
+    <nav class="nav" aria-label="Pages">
+      <a href="/">Home</a>
+      <a href="/how-the-data-works/">How the data works</a>
+      <a href="/app/">The app</a>
+      <a href="/data/" aria-current="page">Data</a>
+    </nav>
+  </header>
+  <main id="main" class="wrap">
+    <section>
+      <p class="kicker">By SiteKings</p>
+      <h1>Data</h1>
+      <svg class="chalk-line" viewBox="0 0 320 18" aria-hidden="true">
+        <path pathLength="100" d="M4 8 C 40 13, 70 4, 120 9 S 180 14, 220 8"/>
+      </svg>
+      <p class="lede">Two public CSV files. No key. Replace the whole file when you refresh. Do not add the rows to an old copy.</p>
+    </section>
+
+    <section class="reveal">
+      <h2>Feeds</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>File</th><th>What it is</th><th class="num">Rows on Nov 27, 2026</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><a href="https://junk.sitekings.net/v1/public/screening.csv">screening.csv</a></td>
+              <td>Approved community numbers plus recent FCC and FTC signals. One row per number, with a count for each source.</td>
+              <td class="num">913</td>
+            </tr>
+            <tr>
+              <td><a href="https://junk.sitekings.net/v1/public/blocklist.csv">blocklist.csv</a></td>
+              <td>Community file only: approved Block The Junk reports. On this date the file was a header and no numbers. That is a count of published rows, not a claim that no junk calls exist.</td>
+              <td class="num">0</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="cite">Counted from the live files, retrieved Nov 27, 2026. Column meanings are from the stop-the-junk-feed README, same day.</p>
+    </section>
+
+    <section class="reveal prose">
+      <h2>Columns</h2>
+      <p>Screening columns: <code>phone_number</code> (US, E.164), <code>community_report_count</code>, <code>community_distinct_installations</code>, <code>fcc_report_count</code>, <code>ftc_report_count</code>.</p>
+      <p>Community columns: <code>phone_number</code>, <code>report_count</code>, <code>distinct_installations</code>.</p>
+      <p>Keep the phone column as text in a spreadsheet. A zero means that source has no published signal for the row.</p>
+    </section>
+
+    <section class="reveal prose">
+      <h2>How often this site refreshes</h2>
+      <p>The counters on this site are written into the pages at build time. They refresh at most once every 48 hours. Opening a page does not call your phone, the feed, the FCC, or the FTC. The file behind the numbers is <a href="/assets/claims.json">claims.json</a>. This copy was generated Nov 27, 2026. The next refresh is not before Nov 29, 2026. If a refresh fails, the last good numbers stay, with the old date.</p>
+    </section>
+
+    <section class="reveal prose">
+      <h2>If you reuse a figure</h2>
+      <p>Keep the source and the date we read it. A number with no source line does not belong on this site.</p>
+    </section>
+  </main>
+  <footer class="wrap site-footer">
+    <div class="row">
+      <strong>Block the Junk</strong>
+      <p class="kicker">By SiteKings</p>
+    </div>
+    <p><a href="/privacy/">Privacy</a> · <a href="https://junk.sitekings.net/v1/public/screening.csv">Screening feed</a> · <a href="https://junk.sitekings.net/v1/public/blocklist.csv">Community feed</a></p>
+    <p>Feed rows are reports, not proof about any business or person. Caller ID can be spoofed. Agency records are unverified.</p>
+  </footer>
+  <script src="/assets/site.js?v=write3"></script>
+</body>
+</html>
