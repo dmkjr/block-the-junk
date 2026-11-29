@@ -15,6 +15,28 @@ async function blocklist() {
   return (await (await call("GET", "/v1/blocklist")).json()) as any;
 }
 
+describe("native iOS reporting", () => {
+  it("serves the classification extension's Apple associated domain entry", async () => {
+    const result = await call("GET", "/.well-known/apple-app-site-association");
+    expect(result.status).toBe(200);
+    expect(await result.json()).toEqual({
+      classificationreport: { apps: ["37Y7346V62.net.sitekings.reportthejunk.native-report"] },
+    });
+  });
+
+  it("acknowledges an iOS block request without ingesting evidence", async () => {
+    const req = new Request("https://junk.test/v1/apple/classification-ack", {
+      method: "POST",
+      body: '{"synthetic":"test only"}',
+    });
+    const result = await worker.fetch(req, {} as any);
+    expect(result.status).toBe(200);
+    expect(await result.json()).toEqual({ ok: true });
+    expect(req.bodyUsed).toBe(false);
+    expect((await call("GET", "/v1/apple/classification-ack")).status).toBe(405);
+  });
+});
+
 describe("normalization", () => {
   it("normalizes US numbers", () => {
     expect(normalizeAddress("call", "843-555-1234")).toBe("+18435551234");

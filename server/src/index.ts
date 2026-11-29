@@ -609,6 +609,16 @@ async function health(env: Env): Promise<Response> {
 
 async function route(req: Request, env: Env): Promise<Response> {
   const path = new URL(req.url).pathname.replace(/\/+$/, "") || "/";
+  if (path === "/.well-known/apple-app-site-association") {
+    allow(req, "GET");
+    return json({ classificationreport: { apps: ["37Y7346V62.net.sitekings.reportthejunk.native-report"] } });
+  }
+  if (path === "/v1/apple/classification-ack") {
+    allow(req, "POST");
+    // iOS needs an acknowledgement before offering to block the sender. Evidence stays
+    // in the app's on-device vault. Do not read, log, forward, or persist the request body.
+    return json({ ok: true });
+  }
   if (path === "/health") { allow(req, "GET"); return health(env); }
   if (path === "/v1/reports") { allow(req, "POST"); return submitReport(req, env); }
   if (path === "/v1/screening/labels") { allow(req, "GET"); return screeningLabels(env); }

@@ -8,3 +8,16 @@ The existing Cloudflare Worker is report-the-junk at junk.sitekings.net and uses
 4. Deploy the verified Worker. Confirm /health returns 200 and the database check passes. Confirm anonymous calls to /v1/admin/overview fail, authenticated calls return only aggregates, and the CSV/status endpoints show the approved set. Avoid posting test evidence against real phone numbers.
 5. For call screening, apply migration 0003 before the new Worker is exposed. Use docs/screening-sources.md to configure the separate import credential and schedule. Verify label-only matches are absent from the blocklist and public CSV.
 6. Coordinate HyperController deployment and internal TestFlight. Verify the branded owner-only dashboard after the credential and Worker are connected. Publish no App Store release and enable no external testers.
+
+## Native iOS Report & Block
+
+Deploy this Worker change before distributing the matching iOS build. It uses the
+existing production Worker and D1 binding. It requires no migration or new secret.
+Verify that the following production paths return HTTP 200 directly over HTTPS.
+
+- GET /.well-known/apple-app-site-association returns the native reporting extension ID under classificationreport.
+- POST /v1/apple/classification-ack returns an acknowledgement for a synthetic empty JSON object. It does not ingest evidence.
+- GET /health, the existing screening endpoints and the public feed remain healthy.
+
+Verify the association through Apple's associated domains CDN and allow propagation
+before the signed iPhone check. Keep request body logging disabled for this route.
