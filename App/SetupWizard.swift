@@ -288,6 +288,7 @@ struct SetupWizard: View {
                     }
                 }
             }
+            NativeReportingSetupCard()
             privacyNote("iPhone checks incoming numbers on this device. Block The Junk never receives or records your calls.")
         }
         .task { await model.refreshCallProtection(force: false) }

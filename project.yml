@@ -33,6 +33,8 @@ targets:
         embed: true
       - target: ReportBlocker
         embed: true
+      - target: ReportNative
+        embed: true
     info:
       path: App/Info.plist
       properties:
@@ -136,6 +138,42 @@ targets:
           CODE_SIGN_STYLE: Manual
           CODE_SIGN_IDENTITY: "Apple Distribution: SiteKings LLC. (37Y7346V62)"
           PROVISIONING_PROFILE_SPECIFIER: "Report the Junk Blocker App Store"
+  ReportNative:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: NativeReport
+        excludes:
+          - Info.plist
+          - ReportNative.entitlements
+      - path: Shared/JunkKit.swift
+      - path: Shared/BlocklistKit.swift
+      - path: Shared/SharedStorage.swift
+      - path: Shared/Destinations.swift
+    info:
+      path: NativeReport/Info.plist
+      properties:
+        CFBundleDisplayName: Block The Junk
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.identitylookup.classification-ui
+          NSExtensionMainStoryboard: MainInterface
+          NSExtensionAttributes:
+            ILClassificationExtensionNetworkReportDestination: https://junk.sitekings.net/v1/apple/classification-ack
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: net.sitekings.reportthejunk.native-report
+        PRODUCT_NAME: ReportNative
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: NativeReport/ReportNative.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+      configs:
+        Release:
+          CODE_SIGN_STYLE: Manual
+          CODE_SIGN_IDENTITY: "Apple Distribution: SiteKings LLC. (37Y7346V62)"
+          PROVISIONING_PROFILE_SPECIFIER: "Block The Junk Native Report App Store"
   ReportTheJunkTests:
     type: bundle.unit-test
     platform: iOS

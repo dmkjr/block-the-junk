@@ -18,6 +18,18 @@ final class FirstRunWizardUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["5 total numbers in your protection lists"].waitForExistence(timeout: 4))
     }
 
+    func testCallProtectionExplainsHowToEnableNativeReporting() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo-data", "--skip-onboarding"]
+        app.launch()
+        app.buttons["reports.callProtection"].tap()
+        let settings = app.staticTexts["nativeReporting.settingsPath"]
+        app.scrollTo(settings)
+        XCTAssertTrue(settings.exists)
+        XCTAssertTrue(settings.label.contains("SMS/Call Reporting"))
+        XCTAssertTrue(settings.label.contains("Block The Junk"))
+    }
+
     func testRecentCallersCanBlockWithoutFilingAndPrefillAReport() {
         let app = XCUIApplication()
         app.launchArguments = ["-demo-data", "--skip-onboarding"]

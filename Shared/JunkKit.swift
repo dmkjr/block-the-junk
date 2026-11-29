@@ -317,6 +317,24 @@ enum ComplaintText {
     }
 }
 
+struct NativeCommunication: Hashable {
+    static let source = "native-report"
+    let kind: String
+    let sender: String?
+    let receivedAt: Date
+    let body: String?
+
+    var address: String {
+        guard let sender = sender?.trimmingCharacters(in: .whitespacesAndNewlines), !sender.isEmpty else {
+            return "unknown"
+        }
+        if sender.range(of: #"^\+?[0-9(). -]*[0-9][0-9(). -]*$"#, options: .regularExpression) != nil {
+            return Intake.cleanNumber(sender)
+        }
+        return sender.lowercased()
+    }
+}
+
 enum JunkStore {
     private static let lock = NSRecursiveLock()
     /// Team keychain group. The App Store profiles allow 37Y7346V62.*, so the app and the share extension can share the log without an App Group.
@@ -383,13 +401,43 @@ enum JunkStore {
         return item as? Data
     }
 
-    private static func keychainWrite(_ data: Data) {
+    @discardableResult
+    private static func keychainWrite(_ data: Data) -> Bool {
         let query = keychainQuery()
-        SecItemDelete(query as CFDictionary)
+        let status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        if status == errSecSuccess { return true }
+        guard status == errSecItemNotFound else { return false }
         var add = query
         add[kSecValueData as String] = data
         add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        SecItemAdd(add as CFDictionary, nil)
+        return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
+    }
+
+    /// The system's classification extension saves evidence locally. Agency filing takes place in the app.
+    static func addNativeCommunications(_ evidence: [NativeCommunication]) -> Bool {
+        guard !evidence.isEmpty else { return false }
+        lock.lock()
+        defer { lock.unlock() }
+        var vault = load()
+        for item in evidence {
+            let text = item.body ?? ""
+            guard !vault.reports.contains(where: {
+                $0.source == NativeCommunication.source && $0.kind == item.kind
+                    && $0.address == item.address && $0.body == text
+                    && abs($0.createdAt.timeIntervalSince(item.receivedAt)) < 1
+            }) else { continue }
+            vault.reports.insert(JunkReport(
+                id: UUID(), remoteID: nil, createdAt: item.receivedAt, kind: item.kind,
+                address: item.address, body: text, note: "", status: "new", confirmation: "",
+                source: NativeCommunication.source
+            ), at: 0)
+        }
+        if memoryVault != nil {
+            memoryVault = vault
+            return true
+        }
+        guard let data = try? JSONEncoder.iso.encode(vault) else { return false }
+        return keychainWrite(data)
     }
 
     @discardableResult

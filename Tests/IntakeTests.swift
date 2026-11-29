@@ -4,6 +4,27 @@ import UniformTypeIdentifiers
 @testable import ReportTheJunk
 
 final class IntakeTests: XCTestCase {
+    func testNativeItemsKeepTheSystemSenderAndDateWithoutImplicitBlocking() {
+        JunkStore.useMemory(Vault())
+        defer { JunkStore.useMemory(Vault()) }
+
+        let received = Date(timeIntervalSince1970: 1_700_000_000)
+        let call = NativeCommunication(kind: "call", sender: "(843) 555-0181", receivedAt: received, body: nil)
+        let sms = NativeCommunication(kind: "text", sender: "77260", receivedAt: received,
+                                      body: "Call 866-555-0101 or email someone@example.test")
+        XCTAssertFalse(JunkStore.addNativeCommunications([]))
+        XCTAssertTrue(JunkStore.addNativeCommunications([call, sms, call]))
+        XCTAssertTrue(JunkStore.addNativeCommunications([sms]))
+        let entries = JunkStore.load().reports
+        XCTAssertEqual(entries.count, 2)
+        XCTAssertEqual(entries.first?.address, "77260")
+        XCTAssertEqual(entries.first?.body, sms.body)
+        XCTAssertEqual(entries.last?.address, "+18435550181")
+        XCTAssertEqual(entries.last?.createdAt, received)
+        XCTAssertTrue(entries.allSatisfy { $0.community == .notShared && $0.destinationsSent.isEmpty })
+        XCTAssertTrue(BlocklistBuilder.localNumbers(entries).isEmpty)
+    }
+
     func testScreenshotUsesHeaderCallerAndIgnoresTranscriptCallback() throws {
         func scan(header: String) throws -> String? {
             let image = UIGraphicsImageRenderer(size: CGSize(width: 470, height: 940)).image { context in

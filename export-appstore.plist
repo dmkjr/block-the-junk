@@ -16,6 +16,8 @@
 		<string>Report the Junk Share App Store</string>
 		<key>net.sitekings.reportthejunk.blocker</key>
 		<string>Report the Junk Blocker App Store</string>
+		<key>net.sitekings.reportthejunk.native-report</key>
+		<string>Block The Junk Native Report App Store</string>
 	</dict>
 	<key>uploadSymbols</key>
 	<true/>

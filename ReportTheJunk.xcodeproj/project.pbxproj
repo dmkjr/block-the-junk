@@ -7,7 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		0171409666A126F14DEFF4C7 /* ClassificationViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A32B840B03A9362D6495F0 /* ClassificationViewController.swift */; };
 		0475826AF4407B2B501BE50D /* FCCFiling.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9587AF34E02398879C20BED /* FCCFiling.swift */; };
+		09C9CA238008CDB13770F66C /* ReportNative.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B23A1382526A145DB0FD1C4B /* ReportNative.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		159CFE8FA1A37BFBA3CD5A00 /* Destinations.swift in Sources */ = {isa = PBXBuildFile; fileRef = A75234334B25DABC720D2001 /* Destinations.swift */; };
 		273E782513744BEE64551DCD /* Destinations.swift in Sources */ = {isa = PBXBuildFile; fileRef = A75234334B25DABC720D2001 /* Destinations.swift */; };
 		3BCAD919F8A5A154D4AC3579 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1D3CDF4F2490A767F9E2540D /* Assets.xcassets */; };
@@ -24,17 +26,22 @@
 		6B78B06D05ACDBD75B0515A3 /* DesignSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E5A8145B6DA39EF30C0A7E0 /* DesignSystem.swift */; };
 		6CB1B2E8AEF6944E3BF2F092 /* KeyboardNavigationUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1442D8CB3EEEC6B800FFB7B /* KeyboardNavigationUITests.swift */; };
 		759CE8F2F27D999A0D708AAA /* CallProtection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08DDE67035D78229018C375D /* CallProtection.swift */; };
+		828D53B66F4EE567EB1FBD02 /* JunkKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 927F5D7D39627461B5F35C53 /* JunkKit.swift */; };
 		843FF9E480340F4E72EE38D2 /* DemoData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13D6395309B83894E5AD2EBA /* DemoData.swift */; };
 		87CE8B72D2E728327D2DC47E /* CommunityViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DB965A937CBAF8CBB0602BE /* CommunityViews.swift */; };
 		8D8F925065C338BCA80D1D76 /* AppStoreScreenshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A64B6DD7E989DEBF5C60619 /* AppStoreScreenshotTests.swift */; };
 		8F3EE0ED4DAB043E270EBB30 /* BlocklistKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EB3B30F7AC805651859105E /* BlocklistKit.swift */; };
 		918C8EF39D2E19543D62E2FC /* IntakeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93E43C344D9AAFD6EEA0368E /* IntakeTests.swift */; };
+		9ED66371BCA0B7035994C9E5 /* Destinations.swift in Sources */ = {isa = PBXBuildFile; fileRef = A75234334B25DABC720D2001 /* Destinations.swift */; };
 		A1015BF561A096A9AD9A52F0 /* Telemetry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9656BCACF4173EBCA224AC93 /* Telemetry.swift */; };
 		A6834553EC5413142A59AEC7 /* BlocklistKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EB3B30F7AC805651859105E /* BlocklistKit.swift */; };
 		B18EC4EDACDB6EF099202643 /* SharedStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0607C72E736C082CF53D43C3 /* SharedStorage.swift */; };
 		B69943C4B003D9BEB7D7D9C0 /* CommunityClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 332F66A90AB42C4025FF58B0 /* CommunityClient.swift */; };
+		BF7EA8C6898C82FCFD48586C /* BlocklistKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EB3B30F7AC805651859105E /* BlocklistKit.swift */; };
 		C52B5C2594E322E1BDB08D7C /* JunkKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 927F5D7D39627461B5F35C53 /* JunkKit.swift */; };
+		C5913484CD8EE4D0100B85DB /* MainInterface.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 5F01E5FE121DA6E13C546101 /* MainInterface.storyboard */; };
 		CE3AD56B5B7ABECA60371113 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A58B4994AB29DE0637BE881D /* PrivacyInfo.xcprivacy */; };
+		D5BC9F6BBDD99919F7EB334A /* SharedStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0607C72E736C082CF53D43C3 /* SharedStorage.swift */; };
 		D5C2D26B2F1FCB09154A79C8 /* ReportBlocker.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B60950094F5AD5FA345525B0 /* ReportBlocker.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		DCC7803843BCA4E231DF7CAA /* Intents.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD6366CAFBF4823464A9F269 /* Intents.swift */; };
 		DCD917F4858509D014D130A8 /* BlocklistKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EB3B30F7AC805651859105E /* BlocklistKit.swift */; };
@@ -46,6 +53,13 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		7638C35016329349F57547AF /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B321D7FEEC73DF6B1CCD5104 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 61C44CA37DD0E1C8F8C30658;
+			remoteInfo = ReportNative;
+		};
 		76F478BFAEEB5D8367346776 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = B321D7FEEC73DF6B1CCD5104 /* Project object */;
@@ -85,6 +99,7 @@
 			files = (
 				69AE60C107F48AB75783BC34 /* ReportShare.appex in Embed Foundation Extensions */,
 				D5C2D26B2F1FCB09154A79C8 /* ReportBlocker.appex in Embed Foundation Extensions */,
+				09C9CA238008CDB13770F66C /* ReportNative.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -109,6 +124,7 @@
 		3DB965A937CBAF8CBB0602BE /* CommunityViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommunityViews.swift; sourceTree = "<group>"; };
 		4A6F4E7B8B71CA0FFC13DE92 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		5E3538E72E4850BB510FDF97 /* ReportTheJunkTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = ReportTheJunkTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		5F01E5FE121DA6E13C546101 /* MainInterface.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = MainInterface.storyboard; sourceTree = "<group>"; };
 		5F502C0F9E739038A06AEFD5 /* ReportTheJunk.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ReportTheJunk.entitlements; sourceTree = "<group>"; };
 		8A64B6DD7E989DEBF5C60619 /* AppStoreScreenshotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStoreScreenshotTests.swift; sourceTree = "<group>"; };
 		8B9D660F3BD7FA87E0ADB0FF /* FirstRunWizardUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstRunWizardUITests.swift; sourceTree = "<group>"; };
@@ -119,11 +135,13 @@
 		9656BCACF4173EBCA224AC93 /* Telemetry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Telemetry.swift; sourceTree = "<group>"; };
 		A58B4994AB29DE0637BE881D /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		A75234334B25DABC720D2001 /* Destinations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Destinations.swift; sourceTree = "<group>"; };
+		B23A1382526A145DB0FD1C4B /* ReportNative.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = ReportNative.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		B60950094F5AD5FA345525B0 /* ReportBlocker.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = ReportBlocker.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		C1442D8CB3EEEC6B800FFB7B /* KeyboardNavigationUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardNavigationUITests.swift; sourceTree = "<group>"; };
 		CE5A2D56ED1C1B6029328A75 /* SetupWizard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupWizard.swift; sourceTree = "<group>"; };
 		D9587AF34E02398879C20BED /* FCCFiling.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FCCFiling.swift; sourceTree = "<group>"; };
 		EBAF182E6365E9603A1F0CB7 /* ReportTheJunkApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReportTheJunkApp.swift; sourceTree = "<group>"; };
+		F1A32B840B03A9362D6495F0 /* ClassificationViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClassificationViewController.swift; sourceTree = "<group>"; };
 		FD6366CAFBF4823464A9F269 /* Intents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Intents.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -142,12 +160,22 @@
 			isa = PBXGroup;
 			children = (
 				B60950094F5AD5FA345525B0 /* ReportBlocker.appex */,
+				B23A1382526A145DB0FD1C4B /* ReportNative.appex */,
 				2796A0B23E348E34A975CEB8 /* ReportShare.appex */,
 				387B7058C72B906D5ED08DD9 /* ReportTheJunk.app */,
 				5E3538E72E4850BB510FDF97 /* ReportTheJunkTests.xctest */,
 				8C7C18224F1D0E96BEFE2A75 /* ReportTheJunkUITests.xctest */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		3ED89957F456BDD1F9C8080E /* NativeReport */ = {
+			isa = PBXGroup;
+			children = (
+				F1A32B840B03A9362D6495F0 /* ClassificationViewController.swift */,
+				5F01E5FE121DA6E13C546101 /* MainInterface.storyboard */,
+			);
+			path = NativeReport;
 			sourceTree = "<group>";
 		};
 		77038C014D5EB3E9D88F8B09 /* UITests */ = {
@@ -174,6 +202,7 @@
 			children = (
 				C85EF8237F7B3D07FBC4AC85 /* App */,
 				91BFBB3E30137468ED232E7C /* CallDirectory */,
+				3ED89957F456BDD1F9C8080E /* NativeReport */,
 				0CA89F6BA07A0218F9715B62 /* Share */,
 				A8C959E595AFA7B451B27D8B /* Shared */,
 				C1D11D8D338A91FBC0887023 /* Tests */,
@@ -226,6 +255,24 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		61C44CA37DD0E1C8F8C30658 /* ReportNative */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 2E12B4D831D194B41B5D3973 /* Build configuration list for PBXNativeTarget "ReportNative" */;
+			buildPhases = (
+				BBF7ED2F2DD3224637296C3F /* Sources */,
+				C50B50866DDBCE6B239FF52A /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = ReportNative;
+			packageProductDependencies = (
+			);
+			productName = ReportNative;
+			productReference = B23A1382526A145DB0FD1C4B /* ReportNative.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		68A8447BA38992220135FD74 /* ReportBlocker */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 2ED1AA2BB7626C5BCBB00FE5 /* Build configuration list for PBXNativeTarget "ReportBlocker" */;
@@ -291,6 +338,7 @@
 			dependencies = (
 				EC1934EAD39FF7C80C08A457 /* PBXTargetDependency */,
 				F2749B51A8C18EB1C0989CA7 /* PBXTargetDependency */,
+				B9EE1856B14CC6E37540E58A /* PBXTargetDependency */,
 			);
 			name = ReportTheJunk;
 			packageProductDependencies = (
@@ -324,8 +372,11 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
-				LastUpgradeCheck = 1430;
+				LastUpgradeCheck = 1600;
 				TargetAttributes = {
+					61C44CA37DD0E1C8F8C30658 = {
+						DevelopmentTeam = 37Y7346V62;
+					};
 					68A8447BA38992220135FD74 = {
 						DevelopmentTeam = 37Y7346V62;
 					};
@@ -361,6 +412,7 @@
 				C23BDA85C932DB7F32AAE618 /* ReportTheJunk */,
 				A34F78BE74FA91FA9E2480DE /* ReportShare */,
 				68A8447BA38992220135FD74 /* ReportBlocker */,
+				61C44CA37DD0E1C8F8C30658 /* ReportNative */,
 				92BEC9F261413C85D85442B5 /* ReportTheJunkTests */,
 				CC328CC1E6C7F5112CDD4B65 /* ReportTheJunkUITests */,
 			);
@@ -368,6 +420,14 @@
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		C50B50866DDBCE6B239FF52A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C5913484CD8EE4D0100B85DB /* MainInterface.storyboard in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		FBF14FDF8281991D2FEB1876 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -433,6 +493,18 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		BBF7ED2F2DD3224637296C3F /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				BF7EA8C6898C82FCFD48586C /* BlocklistKit.swift in Sources */,
+				0171409666A126F14DEFF4C7 /* ClassificationViewController.swift in Sources */,
+				9ED66371BCA0B7035994C9E5 /* Destinations.swift in Sources */,
+				828D53B66F4EE567EB1FBD02 /* JunkKit.swift in Sources */,
+				D5BC9F6BBDD99919F7EB334A /* SharedStorage.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		CEEB74CDC8274C8B02587B52 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -460,6 +532,11 @@
 			target = C23BDA85C932DB7F32AAE618 /* ReportTheJunk */;
 			targetProxy = 76F478BFAEEB5D8367346776 /* PBXContainerItemProxy */;
 		};
+		B9EE1856B14CC6E37540E58A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 61C44CA37DD0E1C8F8C30658 /* ReportNative */;
+			targetProxy = 7638C35016329349F57547AF /* PBXContainerItemProxy */;
+		};
 		EC1934EAD39FF7C80C08A457 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = A34F78BE74FA91FA9E2480DE /* ReportShare */;
@@ -473,6 +550,29 @@
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		0F685EE1F55018E86E49FA26 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = NativeReport/ReportNative.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Distribution: SiteKings LLC. (37Y7346V62)";
+				CODE_SIGN_STYLE = Manual;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = NativeReport/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "net.sitekings.reportthejunk.native-report";
+				PRODUCT_NAME = ReportNative;
+				PROVISIONING_PROFILE_SPECIFIER = "Block The Junk Native Report App Store";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 		57DFB0442B426D08245968F7 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -680,6 +780,26 @@
 			};
 			name = Release;
 		};
+		8779569BABE1184C8D020631 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = NativeReport/ReportNative.entitlements;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = NativeReport/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "net.sitekings.reportthejunk.native-report";
+				PRODUCT_NAME = ReportNative;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
 		88BDD864D26E4DF197280226 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -805,6 +925,15 @@
 			buildConfigurations = (
 				7B09A2ED243D6C9488276FCC /* Debug */,
 				57DFB0442B426D08245968F7 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		2E12B4D831D194B41B5D3973 /* Build configuration list for PBXNativeTarget "ReportNative" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				8779569BABE1184C8D020631 /* Debug */,
+				0F685EE1F55018E86E49FA26 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

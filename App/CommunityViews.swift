@@ -700,6 +700,26 @@ struct PrivacyView: View {
 
 // MARK: - Call Protection
 
+struct NativeReportingSetupCard: View {
+    var body: some View {
+        JunkCard {
+            VStack(alignment: .leading, spacing: 10) {
+                Label("Report from Phone and Messages", systemImage: "exclamationmark.bubble")
+                    .font(.headline)
+                    .foregroundStyle(JunkTheme.mint)
+                    .accessibilityIdentifier("nativeReporting.heading")
+                Text("Open Settings › Apps › Phone › SMS/Call Reporting and select Block The Junk.")
+                    .font(.subheadline)
+                    .accessibilityIdentifier("nativeReporting.settingsPath")
+                Text("In Phone, swipe left on a recent call and tap Report when available. In Messages, use Report Messages when offered. Tap Done to save the evidence. You can also ask iOS to block the sender.")
+                    .font(.subheadline)
+                    .foregroundStyle(JunkTheme.secondaryText)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
 struct CallProtectionSetupDirections: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -1027,6 +1047,7 @@ struct CallProtectionView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     statusCard
                     RecentCallersLink()
+                    NativeReportingSetupCard()
                     screeningCard
                     unknownCallerCard
                     communityCard

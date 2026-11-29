@@ -31,7 +31,7 @@ enum BlocklistBuilder {
 
     static func localNumbers(_ reports: [JunkReport]) -> [Int64] {
         reports
-            .filter { $0.kind.lowercased() == "call" }
+            .filter { $0.kind.lowercased() == "call" && $0.source != NativeCommunication.source }
             .compactMap { phoneNumber(from: $0.address) }
     }
 
