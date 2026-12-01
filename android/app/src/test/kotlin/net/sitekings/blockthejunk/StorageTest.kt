@@ -90,4 +90,11 @@ class StorageTest {
         store.put("settings", null)
         org.junit.Assert.assertEquals(0, dir.listFiles()!!.size)
     }
+
+    @Test
+    fun restoreIgnoresRangesThatCouldNotBeEntered() {
+        val repo = net.sitekings.blockthejunk.data.Repository.forTesting()
+        repo.restore(net.sitekings.blockthejunk.core.ListBackup(reports = emptyList(), blockedNumbers = emptyList(), allowedNumbers = emptyList(), blockedPrefixes = listOf(1843555L, 1800555L, 7L), keywords = emptyList()))
+        org.junit.Assert.assertEquals(setOf(1843555L), repo.settings().blockedPrefixes)
+    }
 }

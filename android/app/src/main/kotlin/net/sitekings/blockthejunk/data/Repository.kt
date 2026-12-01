@@ -116,7 +116,7 @@ class Repository(private val secure: KeyValueStore, private val plain: KeyValueS
             s.copy(
                 personallyBlockedCallNumbers = s.personallyBlockedCallNumbers + backup.blockedNumbers.filter(Numbers::isBlockable),
                 allowedCallNumbers = s.allowedCallNumbers + backup.allowedNumbers.filter(Numbers::isBlockable),
-                blockedPrefixes = (s.blockedPrefixes + backup.blockedPrefixes).sorted().take(BlockedPrefixes.MAX_COUNT).toSet(),
+                blockedPrefixes = (s.blockedPrefixes + backup.blockedPrefixes.filter { BlockedPrefixes.parse(it.toString()) == it }).sorted().take(BlockedPrefixes.MAX_COUNT).toSet(),
             )
         }
         var filter = filterSettings()
