@@ -53,3 +53,12 @@ telecom, calls still alive (RINGING means it rang):
 app log:
   11-30 20:57:50.273  7581  7581 I BlockTheJunk: screened incoming call: outcome=ALLOWED why=NOT_LISTED
 telecom: [Call id=TC@10, state=RINGING (RINGING means the call rang)
+
+=== Signed release build (R8), Android 16, own AVD on port 5592, 2026-11-30 ===
+Personal block, range block: rejected before ringing. Always Allow in range, unlisted, suspected (label only): rang.
+Suspected with Silence on: recorded as Silenced. Locked screen: block rejected, unlisted rang.
+After a restart, before first unlock: rang (fails open). After unlock: block rejected; lists survived the restart.
+FCC, state, APWG and 7726 and email intents open the right app or site and only record "Opened. Not confirmed."
+CSV and JSON export, erase everything, restore, and refusal of an invalid file: correct. The JSON decodes in the iPhone app.
+Text share, 180% text, small screen and landscape: no crash. Release build writes no screening log lines.
+Not run: physical phone, Android 10 to 15, hidden callers, community sharing and directory (they post to production).

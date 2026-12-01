@@ -90,10 +90,16 @@ fun ProtectionStatusCard(model: AppViewModel, roleTick: Int, onRoleChanged: () -
                 if (Build.VERSION.SDK_INT >= 33) notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Stat("Blocked", model.blockedCount.toString(), Junk.coral, Modifier.weight(1f))
-            Stat("Ranges", model.settings.blockedPrefixes.size.toString(), Junk.sky, Modifier.weight(1f))
-            Stat("Suspected", model.labelCount.toString(), Junk.amber, Modifier.weight(1f))
+        // Three across breaks words at large text sizes, so stack them there.
+        val stats = listOf(
+            Triple("Blocked", model.blockedCount, Junk.coral),
+            Triple("Ranges", model.settings.blockedPrefixes.size, Junk.sky),
+            Triple("Suspected", model.labelCount, Junk.amber),
+        )
+        if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f) {
+            stats.forEach { (label, count, color) -> Stat(label, count.toString(), color, Modifier.fillMaxWidth()) }
+        } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            stats.forEach { (label, count, color) -> Stat(label, count.toString(), color, Modifier.weight(1f)) }
         }
     }
 }
@@ -199,7 +205,7 @@ fun BlockOptionsCard(model: AppViewModel) {
             s.blockCommunityNumbers,
         ) { model.setCommunityBlocking(it) }
         ToggleRow(
-            "Label suspected spam", "Notify you about calls from numbers people recently complained about to the FCC, the FTC or the community.",
+            "Label suspected spam", "Notify you about calls from numbers people recently complained about to the FCC or the FTC.",
             s.identifySuspectedSpam,
         ) { model.setSuspected(it) }
         ToggleRow(

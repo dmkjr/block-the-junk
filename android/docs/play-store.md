@@ -1,6 +1,6 @@
 # Block The Junk for Android: Google Play listing
 
-Draft for the first Play release. Keep it in step with the iPhone listing in `docs/app-store/metadata.md`. Nothing here has been entered into Play Console.
+Ready to enter in Play Console for the first release. Nothing here has been entered yet.
 
 ## Store listing (en-US)
 
@@ -56,9 +56,9 @@ Every feature is free. The code is public under the Mozilla Public License 2.0. 
 
 ## Graphics
 
-- Icon: adaptive icon from `Brand/mark.svg` (mint shield on Ink), built in `app/src/main/res`. A 512 px PNG export of the same artwork is still to be made for the Play listing.
-- Phone screenshots: `docs/screenshots` (1080 x 2400, Android 16 emulator). Suggested order: 06 Protect, 08 Screened calls, 09 What to block, 12 Evidence and filing, 15 Check a text, 04 Where reports go.
-- Feature graphic (1024 x 500): not made yet. Use `Brand/wordmark.svg` on Ink.
+- App icon: `docs/play/icon-512.png`
+- Feature graphic: `docs/play/feature-1024x500.png`
+- Phone screenshots (1080 x 1920, signed release build, fictional data): `docs/play/phone/`, in file name order. Play refuses images longer than twice their width, so `docs/screenshots` (1080 x 2400) is for reference only.
 
 ## Data safety answers (implied by the code)
 
@@ -96,11 +96,16 @@ Network requests made without any opt-in: `GET /v1/screening/labels` (a public l
 - Texts: the app does not read, receive or filter SMS. The "Check a text" tool only sees text the user shares or pastes.
 - App access: no login. All features work without an account. Content rating: expect a rating for an utility app with no user-generated content shared between users. Target audience: 18 and over is the safe choice, since the app files complaints with agencies.
 - Backups: `allowBackup="false"` and `dataExtractionRules` exclude everything from cloud backup and device transfer.
-- Signing: the release bundle is built unsigned (`bundleRelease`). Use Play App Signing and sign outside this repository.
+- Countries: United States only. The agencies, number rules and number ranges are US specific.
+- Government apps declaration: not a government app and not affiliated with one. The listing says so.
+- Ads: no. News, health and financial features: none. Content rating questionnaire: utility; no violence, sexual content, gambling or user-to-user sharing of content.
+- Advertising ID: not used.
+- Signing: set `ANDROID_KEYSTORE_PATH`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` to sign `bundleRelease` with the upload key. Enroll in Play App Signing.
+- Before the first unlock after a restart the app cannot read its encrypted lists, so calls ring normally.
 
 ## App access and review notes (paste into Play Console)
 
-No account or sign-in is needed. Open the app and finish the four-step setup. To test call screening, tap "Turn on call screening" and choose Block The Junk in the Android dialog. Add a number under Protect > Your lists > Block, or a range under "Block a number range", then place a call from a second phone. The call is rejected before it rings and a "Blocked a call" notification appears; Protect > Screened calls lists it. Community sharing is off by default, so no report leaves the phone unless it is switched on under You > Where reports go. Filing opens the official FCC, FTC, state, APWG or carrier destinations and needs the user to submit; use fictional data.
+No account or sign-in is needed. Open the app and finish the four-step setup. To test call screening, tap "Choose Block The Junk" and choose Block The Junk in the Android dialog. Add a number under Protect > Your lists > Block, or a range under "Block a number range", then place a call from a second phone. The call is rejected before it rings and a "Blocked a call" notification appears; Protect > Screened calls lists it. Community sharing is off by default, so no report leaves the phone unless it is switched on under You > Where reports go. Filing opens the official FCC, FTC, state, APWG or carrier destinations and needs the user to submit; use fictional data.
 
 ## Release notes
 

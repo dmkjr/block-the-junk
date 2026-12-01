@@ -57,7 +57,7 @@ cd android
 ```
 
 - Debug APK: `app/build/outputs/apk/debug/app-debug.apk`
-- Release bundle: `app/build/outputs/bundle/release/app-release.aab` (R8 on, **unsigned**). Signing and Play upload happen outside this repository.
+- Release bundle: `app/build/outputs/bundle/release/app-release.aab` (R8 on; signed when the four `ANDROID_KEY*` variables are set, otherwise unsigned). Play upload happens outside this repository.
 
 `local.properties` (git-ignored) points Gradle at the SDK if `ANDROID_HOME` is not set.
 

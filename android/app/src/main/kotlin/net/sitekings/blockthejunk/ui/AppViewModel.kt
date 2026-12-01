@@ -360,7 +360,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearHistory() = io { repo.clearCallHistory() }
 
-    fun finishSetup() = io { repo.setupDone = true; app.telemetry.record("setup_completed") }
+    /** Also fetches the public label list now; the periodic refresh can be hours away, for example after everything was deleted. */
+    fun finishSetup() = io(after = { net.sitekings.blockthejunk.screening.RefreshWorker.runSoon(app) }) { repo.setupDone = true; app.telemetry.record("setup_completed") }
 
     fun eraseEverything() = io(after = { notice = "Everything on this phone was deleted." }) { repo.eraseAll() }
 
