@@ -1,9 +1,8 @@
 <?php
 declare(strict_types=1);
 
-// When installed at <docroot>/_screening/index.php, keep data and credentials
-// in a private sibling of the docroot.
-const PRIVATE_DIR = __DIR__ . '/../../.block-the-junk-screening';
+// ISPConfig provisions a private sibling of the docroot within open_basedir.
+const PRIVATE_DIR = __DIR__ . '/../../private/block-the-junk-screening';
 const MAX_AGE = 172800;
 const WINDOW = 2592000;
 const MAX_BODY = 6291456;

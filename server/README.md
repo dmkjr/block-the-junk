@@ -61,14 +61,20 @@ stored on m5-studio, and the compiled feed on DelfinIQ.
 ### Ship Captain rollout
 
 1. Verify the existing Block The Junk DelfinIQ site and the approved web27
-   deployment access. Back up the scoped paths, then place
-   `server/feed-origin/index.php` at `<docroot>/_screening/index.php`. The
-   origin requires PHP 8.1 or later. Create a PHP-user-owned, private
-   `.block-the-junk-screening` directory beside the docroot. Its
-   `credentials.json` holds separate random `read_key` and `publish_key`
-   values of at least 32 characters each. Verify the private directory is
-   outside every public docroot and that unauthenticated POST returns 401.
-   The route accepts up to 6 MiB of input and 100,000 compiled rows.
+   deployment access. If PHP is disabled, enable PHP-FPM 8.5 for ISPConfig
+   site 27 only after explicit approval for that setting. Record the previous
+   site settings, verify its generated FPM pool and handler, and smoke-test
+   the existing home, app and privacy pages before proceeding. Use ISPConfig
+   to restore the previous PHP setting if the static pages regress.
+   Place `server/feed-origin/index.php` at `<docroot>/_screening/index.php`.
+   Use the existing ISPConfig private directory at
+   `/var/www/clients/client4/web27/private/block-the-junk-screening` with mode
+   0700 and `credentials.json` with mode 0600, both owned by web27. The JSON
+   file holds separate random `read_key` and `publish_key` values of at
+   least 32 characters each. Verify the directory is outside every public
+   docroot and inside open_basedir. Check the PHP, Apache, and Cloudflare
+   request-body limits against 6 MiB and verify unauthenticated POST returns
+   401. The compiled feed supports up to 100,000 rows.
 2. Stage `server/tools` in the scheduler's runtime directory and run
    `npm ci --omit=dev` there. Use Node 20 or later. Set
    `PLAYWRIGHT_BROWSERS_PATH` to the approved browser-cache path on m5-studio
@@ -79,22 +85,33 @@ stored on m5-studio, and the compiled feed on DelfinIQ.
    using the scheduled environment. Verify both sources refreshed and the
    origin's authenticated JSON and CSV agree before Worker cutover.
 3. Deploy the Worker on its existing Free plan and D1 binding. Set
-   `SCREENING_ORIGIN` to the HTTPS endpoint and `SCREENING_ORIGIN_TOKEN` to
-   the `read_key`. This release uses the existing schema. Before origin
+   `SCREENING_ORIGIN` to the HTTPS endpoint. Use `wrangler secret put SCREENING_ORIGIN_TOKEN`
+   for the `read_key`. Supply the existing D1 database ID in the Captain's
+   untracked Wrangler config. This release uses the existing schema. Before origin
    configuration, the Worker serves the legacy agency snapshots. A configured
    origin failure returns 503 so clients can distinguish failure from an empty
-   feed. Use the normal Free-plan Worker CPU settings.
+   feed. Use the normal Free-plan Worker CPU settings. The public response
+   cache uses canonical paths and expires after at most 30 seconds or the
+   origin's earlier limit.
 4. Verify `/v1/screening/labels` and `/v1/public/screening.csv` on
    `junk.sitekings.net`, plus `/v1/blocklist`, the community CSV, and
    `/health`. Compare JSON and CSV agency totals while accounting for their
    existing community inclusion rules. The reference replay rebuilt 852
    labels, then returned 18,027 with the full FTC window and the same FCC and
    moderation inputs. Live inputs and expiry determine the actual count.
-5. Switch the existing m5-studio LaunchAgent to the staged runner with
-   `--secrets`, `--state-dir`, and the browser-cache environment. Verify
-   the scheduled process publishes both sources and report aggregate counts.
-   For rollback, restore the previous Worker version and scheduler tools and
-   refresh the legacy snapshots through the previous scheduled path.
+5. Back up the existing m5-studio LaunchAgent
+   `net.sitekings.block-the-junk-screening` and installed scheduler tools.
+   Keep its existing label, Python executable, interval, RunAtLoad and log
+   paths. Replace the script argument with the staged
+   `run_screening_imports.py` path if it changed, replace the value after
+   `--secrets` with the mode-0600 publisher config, and append
+   `--state-dir` followed by the absolute mode-0700 state directory.
+   Set `EnvironmentVariables.PLAYWRIGHT_BROWSERS_PATH` to the same approved
+   path used for the provisioning dry run. Validate the plist and verify
+   the scheduled process publishes both sources. Record aggregate counts.
+   For rollback, restore the previous Worker version, LaunchAgent and
+   scheduler tools, refresh the legacy snapshots, then restore the former
+   ISPConfig PHP setting if this release enabled it.
 
 ## Tests
 

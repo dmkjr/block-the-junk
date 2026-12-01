@@ -462,10 +462,12 @@ describe("DelfinIQ screening origin", () => {
     for (let reporter = 1; reporter <= 3; reporter++) await report(reporter, communityNumber);
     await confirm(communityNumber, timestamp);
     await env.DB.prepare("INSERT INTO phone_reviews VALUES (?, 'suppressed', ?)").bind(suppressed, timestamp).run();
-    const fetchOrigin = vi.fn(async (_url: URL, request: RequestInit) => {
-      const body = JSON.parse(String(request.body));
-      expect(request.headers).toMatchObject({ "X-Screening-Key": "origin-test-token" });
-      expect(request.redirect).toBe("error");
+    const fetchOrigin = vi.fn(async (request: Request) => {
+      const body = await request.json() as { mode: string; excluded: string[]; community: [string, number, number?][] };
+      expect(request).toBeInstanceOf(Request);
+      expect(request.url).toBe(origin);
+      expect(request.headers.get("X-Screening-Key")).toBe("origin-test-token");
+      expect(request.redirect).toBe("manual");
       expect(body.excluded).toContain(suppressed);
       if (body.mode === "csv") {
         expect(body.community).toEqual([[communityNumber, 3, 3]]);
@@ -486,15 +488,18 @@ describe("DelfinIQ screening origin", () => {
       expect(await labels.json()).toEqual({ numbers: [communityNumber], expires_at: timestamp + 4 });
       const csv = await worker.fetch(new Request(csvPath), config);
       expect(await csv.text()).toBe("csv body\n");
+      const cached = await worker.fetch(new Request(labelPath + "?cache-buster=1"), config);
+      expect(await cached.json()).toEqual({ numbers: [communityNumber], expires_at: timestamp + 4 });
       expect(fetchOrigin).toHaveBeenCalledTimes(2);
-      expect(String(fetchOrigin.mock.calls[0][0])).toBe(origin);
     } finally {
+      const cache = (caches as CacheStorage & { default: Cache }).default;
+      await Promise.all([cache.delete(labelPath), cache.delete(csvPath)]);
       vi.unstubAllGlobals();
     }
   });
 
   it("returns unavailable when the configured origin cannot supply a valid feed", async () => {
-    const fetchOrigin = vi.fn(async () => new Response("upstream error", { status: 502 }));
+    const fetchOrigin = vi.fn(async () => Response.redirect("https://untrusted.test/", 302));
     vi.stubGlobal("fetch", fetchOrigin);
     try {
       const labels = await worker.fetch(new Request(labelPath), config);

@@ -397,13 +397,14 @@ async function hostedScreening(
   const type = mode === "labels" ? "application/json" : "text/csv; charset=utf-8";
   let remote: Response;
   try {
-    remote = await fetch(origin, {
+    const request = new Request(origin, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Screening-Key": env.SCREENING_ORIGIN_TOKEN },
       body: JSON.stringify({ mode, community, excluded }),
-      redirect: "error",
+      redirect: "manual",
       signal: AbortSignal.timeout(8000),
     });
+    remote = await fetch(request);
   } catch {
     throw new HttpError(503, "Screening origin is unavailable.", PRIVATE_HEADERS);
   }
@@ -417,6 +418,24 @@ async function hostedScreening(
   return new Response(remote.body, {
     headers: { ...PUBLIC_HEADERS, "Content-Type": type, "Cache-Control": `public, max-age=${maxAge}` },
   });
+}
+
+async function cachedScreening(
+  req: Request, env: Env, path: string, load: () => Promise<Response>,
+): Promise<Response> {
+  if (!env.SCREENING_ORIGIN || !env.SCREENING_ORIGIN_TOKEN) return load();
+  const key = new Request(new URL(path, req.url));
+  const cache = (caches as CacheStorage & { default: Cache }).default;
+  const prior = await cache.match(key);
+  if (prior) return prior;
+  const response = await load();
+  const maxAge = Number(response.headers.get("Cache-Control")?.split("max-age=")[1]) || 0;
+  if (response.ok && maxAge > 0) {
+    // Cap both edge and downstream caching so reviews take effect promptly.
+    response.headers.set("Cache-Control", `public, max-age=${Math.min(maxAge, 30)}`);
+    await cache.put(key, response.clone());
+  }
+  return response;
 }
 
 async function screeningLabels(env: Env): Promise<Response> {
@@ -662,11 +681,11 @@ async function route(req: Request, env: Env): Promise<Response> {
   }
   if (path === "/health") { allow(req, "GET"); return health(env); }
   if (path === "/v1/reports") { allow(req, "POST"); return submitReport(req, env); }
-  if (path === "/v1/screening/labels") { allow(req, "GET"); return screeningLabels(env); }
+  if (path === "/v1/screening/labels") { allow(req, "GET"); return cachedScreening(req, env, path, () => screeningLabels(env)); }
   if (path === "/v1/admin/screening/snapshot") { allow(req, "POST"); return importScreening(req, env); }
   if (path === "/v1/blocklist") { allow(req, "GET"); return blocklist(req, env); }
   if (path === "/v1/public/blocklist.csv") { allow(req, "GET"); return publicFeed(env, true); }
-  if (path === "/v1/public/screening.csv") { allow(req, "GET"); return combinedScreeningFeed(env); }
+  if (path === "/v1/public/screening.csv") { allow(req, "GET"); return cachedScreening(req, env, path, () => combinedScreeningFeed(env)); }
   if (path === "/v1/public/phone-search") { allow(req, "GET"); return publicDirectory(req, env); }
   if (path === "/v1/mobile/phone-directory") { allow(req, "POST"); return mobileDirectory(req, env); }
   if (path === "/v1/public/feed-status") { allow(req, "GET"); return publicFeed(env, false); }
