@@ -498,6 +498,32 @@ describe("DelfinIQ screening origin", () => {
     }
   });
 
+  it("keeps the short expiry when the edge rewrites a cached response and never serves past it", async () => {
+    const cache = (caches as CacheStorage & { default: Cache }).default;
+    const entry = (until: number) => Response.json({ numbers: ["cached"] }, {
+      headers: { "Cache-Control": "public, max-age=14400", "X-Screening-Cached-Until": String(until) },
+    });
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ numbers: [], expires_at: Math.floor(Date.now() / 1000) + 600 }, {
+      headers: { "X-Screening-Max-Age": "300" },
+    })));
+    try {
+      await cache.put(labelPath, entry(Date.now() + 10_000));
+      const hit = await worker.fetch(new Request(labelPath), config);
+      expect(await hit.json()).toEqual({ numbers: ["cached"] });
+      const age = Number(hit.headers.get("Cache-Control")?.match(/^public, max-age=(\d+)$/)?.[1]);
+      expect(age).toBeGreaterThan(0);
+      expect(age).toBeLessThanOrEqual(10);
+      expect(hit.headers.get("X-Screening-Cached-Until")).toBeNull();
+      await cache.put(labelPath, entry(Date.now() - 1));
+      const expired = await worker.fetch(new Request(labelPath), config);
+      expect((await expired.json() as { numbers: string[] }).numbers).not.toContain("cached");
+      expect(expired.headers.get("X-Screening-Cached-Until")).toBeNull();
+    } finally {
+      await cache.delete(labelPath);
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("returns unavailable when the configured origin cannot supply a valid feed", async () => {
     const fetchOrigin = vi.fn(async () => Response.redirect("https://untrusted.test/", 302));
     vi.stubGlobal("fetch", fetchOrigin);

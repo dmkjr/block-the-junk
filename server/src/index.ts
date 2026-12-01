@@ -420,6 +420,8 @@ async function hostedScreening(
   });
 }
 
+const CACHED_UNTIL = "X-Screening-Cached-Until";
+
 async function cachedScreening(
   req: Request, env: Env, path: string, load: () => Promise<Response>,
 ): Promise<Response> {
@@ -427,13 +429,26 @@ async function cachedScreening(
   const key = new Request(new URL(path, req.url));
   const cache = (caches as CacheStorage & { default: Cache }).default;
   const prior = await cache.match(key);
-  if (prior) return prior;
+  // Cloudflare may rewrite Cache-Control on a cache hit, so the expiry is kept in its own header.
+  const remaining = Math.floor((Number(prior?.headers.get(CACHED_UNTIL)) - Date.now()) / 1000);
+  if (prior && remaining > 0) {
+    const hit = new Response(prior.body, prior);
+    hit.headers.set("Cache-Control", `public, max-age=${Math.min(remaining, 30)}`);
+    hit.headers.delete(CACHED_UNTIL);
+    hit.headers.delete("Age");
+    return hit;
+  }
+  await prior?.body?.cancel();
+  const started = Date.now();
   const response = await load();
   const maxAge = Number(response.headers.get("Cache-Control")?.split("max-age=")[1]) || 0;
   if (response.ok && maxAge > 0) {
     // Cap both edge and downstream caching so reviews take effect promptly.
-    response.headers.set("Cache-Control", `public, max-age=${Math.min(maxAge, 30)}`);
-    await cache.put(key, response.clone());
+    const lifetime = Math.min(maxAge, 30);
+    response.headers.set("Cache-Control", `public, max-age=${lifetime}`);
+    const stored = response.clone();
+    stored.headers.set(CACHED_UNTIL, String(started + lifetime * 1000));
+    await cache.put(key, stored);
   }
   return response;
 }

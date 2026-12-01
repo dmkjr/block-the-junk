@@ -116,11 +116,12 @@ stored on m5-studio, and the compiled feed on DelfinIQ.
    +  <key>EnvironmentVariables</key>
    +  <dict>
    +      <key>PLAYWRIGHT_BROWSERS_PATH</key>
-   +      <string>/Volumes/SplashCache/Development/Caches/playwright</string>
+   +      <string>/Users/dmkjr/.local/lib/block-the-junk/playwright</string>
    +  </dict>
        <key>RunAtLoad</key>
    ```
 
+   LaunchAgents cannot read the external SSD, so Firefox lives on internal storage.
    Validate the plist and verify that the scheduled process publishes both
    sources. Record aggregate counts. For rollback, restore the previous Worker
    version, LaunchAgent and scheduler tools, refresh the legacy snapshots,
