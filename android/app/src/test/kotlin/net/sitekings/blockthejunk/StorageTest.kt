@@ -71,4 +71,23 @@ class StorageTest {
         repo.appendCall(net.sitekings.blockthejunk.core.ScreenedCall(java.time.Instant.now(), "", "Blocked", "x"))
         assertTrue(repo.callHistory().isEmpty())
     }
+
+    @Test
+    fun savingOverUnreadableDataKeepsTheOriginal() {
+        val dir = java.nio.file.Files.createTempDirectory("btj").toFile()
+        val box = object : net.sitekings.blockthejunk.data.Box {
+            override fun seal(plain: ByteArray) = byteArrayOf(1) + plain
+            override fun open(sealed: ByteArray) = if (sealed.firstOrNull() == 1.toByte()) sealed.drop(1).toByteArray() else null
+        }
+        val store = net.sitekings.blockthejunk.data.FileStore(dir, box)
+        val damaged = byteArrayOf(9, 9)
+        java.io.File(dir, "settings").writeBytes(damaged)
+        store.put("settings", "new".toByteArray())
+        org.junit.Assert.assertArrayEquals("new".toByteArray(), store.get("settings"))
+        org.junit.Assert.assertArrayEquals(damaged, java.io.File(dir, "settings.unreadable").readBytes())
+        store.put("settings", "newer".toByteArray())
+        org.junit.Assert.assertArrayEquals(damaged, java.io.File(dir, "settings.unreadable").readBytes())
+        store.put("settings", null)
+        org.junit.Assert.assertEquals(0, dir.listFiles()!!.size)
+    }
 }

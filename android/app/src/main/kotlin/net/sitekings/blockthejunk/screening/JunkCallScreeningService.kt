@@ -35,8 +35,8 @@ class JunkCallScreeningService : CallScreeningService() {
             decision = Decision(Outcome.ALLOWED, Why.ERROR)
         }
         respond(callDetails, decision)
-        // The outcome and reason only, never the number, so the log shows what happened without recording who called.
-        Log.i(TAG, "screened incoming call: outcome=${decision.outcome} why=${decision.why}")
+        // Debug builds only, and never the number.
+        if (net.sitekings.blockthejunk.BuildConfig.DEBUG) Log.i(TAG, "screened incoming call: outcome=${decision.outcome} why=${decision.why}")
 
         // Everything below is best effort and can never change the answer.
         try {

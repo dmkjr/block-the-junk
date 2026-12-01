@@ -69,6 +69,8 @@ class FileStore(private val dir: File, private val box: Box? = null) : KeyValueS
 
     private fun file(key: String) = File(dir, key.replace(Regex("[^A-Za-z0-9._-]"), "_"))
 
+    private fun unreadable(f: File) = File(dir, f.name + ".unreadable")
+
     @Synchronized
     override fun get(key: String): ByteArray? {
         val f = file(key)
@@ -86,10 +88,19 @@ class FileStore(private val dir: File, private val box: Box? = null) : KeyValueS
         val f = file(key)
         if (value == null) {
             f.delete()
+            unreadable(f).delete()
             return
         }
+        // A damaged file or a temporary Keystore failure reads as "nothing saved". Keep what is there before replacing it,
+        // so the user's blocks and evidence are never destroyed by the next save.
+        if (box != null && f.isFile && !unreadable(f).exists() && get(key) == null) {
+            check(f.renameTo(unreadable(f))) { "Could not preserve ${f.name}" }
+        }
         val tmp = File(dir, f.name + ".tmp")
-        tmp.writeBytes(if (box == null) value else box.seal(value))
+        java.io.FileOutputStream(tmp).use {
+            it.write(if (box == null) value else box.seal(value))
+            it.fd.sync()
+        }
         if (!tmp.renameTo(f)) {
             f.delete()
             check(tmp.renameTo(f)) { "Could not save ${f.name}" }
