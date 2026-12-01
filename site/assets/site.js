@@ -23,11 +23,16 @@
       word.className = "chalk-word";
       Array.from(part).forEach(function (ch) {
         var glyph = document.createElement("span");
+        var gap = step * (0.62 + Math.random() * 0.7);
+        i += gap;
         glyph.className = "chalk-ch";
-        glyph.style.animationDelay = (extra + i * step) + "ms";
+        glyph.dataset.t = String(Math.round(extra + i));
+        glyph.style.animationDelay = glyph.dataset.t + "ms";
+        glyph.style.animationDuration = Math.round(260 + Math.random() * 170) + "ms";
+        glyph.style.setProperty("--press", (0.8 + Math.random() * 0.2).toFixed(2));
+        glyph.style.setProperty("--tilt", ((Math.random() * 4.2) - 2.1).toFixed(2) + "deg");
         glyph.textContent = ch;
         word.appendChild(glyph);
-        i += 1;
       });
       ink.appendChild(word);
     });
@@ -35,7 +40,7 @@
     el.classList.add("chalk-write");
     el.appendChild(ink);
 
-    var total = extra + i * step + 480;
+    var total = extra + i + 340;
     if (i > 0 && (el.tagName === "H1" || el.tagName === "H2")) trackNib(el, ink, step, extra, total);
 
     var line = el.nextElementSibling;
@@ -60,7 +65,9 @@
     function frame(now) {
       var elapsed = now - start;
       var idx = 0;
-      if (elapsed > extra) idx = Math.min(chars.length - 1, Math.floor((elapsed - extra) / step));
+      for (var n = 0; n < chars.length; n++) {
+        if (elapsed + 30 >= Number(chars[n].dataset.t)) idx = n;
+      }
       var ch = chars[idx];
       var er = el.getBoundingClientRect();
       var cr = ch.getBoundingClientRect();
@@ -83,16 +90,16 @@
 
   function arm(section) {
     var heads = section.querySelectorAll("h2");
-    heads.forEach(function (el, idx) { write(el, 150, idx * 520); });
-    var after = heads.length ? 900 : 0;
+    heads.forEach(function (el, idx) { write(el, 105, idx * 360); });
+    var after = heads.length ? 640 : 0;
     section.querySelectorAll("h3").forEach(function (el, idx) {
-      write(el, 110, after + idx * 480);
+      write(el, 78, after + idx * 320);
     });
     replayDraw(section);
   }
 
-  document.querySelectorAll("main h1").forEach(function (el) { write(el, 220, 280); });
-  document.querySelectorAll(".num.phrase").forEach(function (el) { write(el, 170, 360); });
+  document.querySelectorAll("main h1").forEach(function (el) { write(el, 145, 180); });
+  document.querySelectorAll(".num.phrase").forEach(function (el) { write(el, 115, 240); });
 
   var nodes = document.querySelectorAll(".reveal");
   if ("IntersectionObserver" in window) {
@@ -126,7 +133,7 @@
     el.appendChild(shown);
     el.appendChild(nib);
     var start = performance.now();
-    var duration = 5200;
+    var duration = 3400;
     function tick(now) {
       var t = Math.min(1, (now - start) / duration);
       var eased = t * t * (3 - 2 * t);

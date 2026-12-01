@@ -3,10 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="robots" content="noindex">
   <title>How the data works — Block the Junk</title>
+  <meta name="description" content="How Block the Junk reads public FCC and FTC unwanted-call files, what the feed publishes, and what a listed number does not prove.">
+  <link rel="canonical" href="https://blockthejunk.com/how-the-data-works/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Block the Junk">
+  <meta property="og:url" content="https://blockthejunk.com/how-the-data-works/">
+  <meta property="og:title" content="How the data works — Block the Junk">
+  <meta property="og:description" content="How Block the Junk reads public FCC and FTC unwanted-call files, what the feed publishes, and what a listed number does not prove.">
+  <meta property="og:image" content="https://blockthejunk.com/assets/mark.png">
   <link rel="icon" href="/assets/mark.png">
-  <link rel="stylesheet" href="/assets/site.css?v=write3">
+  <link rel="stylesheet" href="/assets/site.css?v=index1">
   <script>document.documentElement.classList.add("js");</script>
 </head>
 <body>
@@ -28,7 +35,7 @@
   </header>
   <main id="main" class="wrap">
     <section>
-      <p class="kicker">By SiteKings</p>
+      <p class="kicker"><a href="https://sitekings.net" target="_blank" rel="noopener noreferrer">By SiteKings</a></p>
       <h1>How the data works</h1>
       <svg class="chalk-line" viewBox="0 0 320 18" aria-hidden="true">
         <path pathLength="100" d="M4 9 C 70 4, 120 14, 200 8 S 280 4, 316 11"/>
@@ -43,35 +50,35 @@
 
     <section class="reveal prose">
       <h2>Publication</h2>
-      <p>The FCC publishes unwanted-call complaint records as an open data set. On Nov 27, 2026 that set had 1,870,861 records. The same metadata splits them into Unwanted Calls (1,557,367), Telemarketing, including do not call and spoofing (210,892), and Robocalls (102,602). The FCC does not verify the complaints.</p>
-      <p class="cite"><a href="https://opendata.fcc.gov/d/vakf-fz8e">FCC Unwanted Calls open data set</a>, view metadata, retrieved Nov 27, 2026. The set’s own rowsUpdatedAt stamp is 2026-11-27T05:47:26Z.</p>
+      <p>The FCC publishes unwanted-call complaint records as an open data set. On Nov 30, 2026 that set had 1,872,229 records. The same metadata splits them into Unwanted Calls (1,558,735), Telemarketing, including do not call and spoofing (210,892), and Robocalls (102,602). The FCC does not verify the complaints.</p>
+      <p class="cite"><a href="https://opendata.fcc.gov/d/vakf-fz8e">FCC Unwanted Calls open data set</a>, view metadata, retrieved Nov 30, 2026. The set’s own rowsUpdatedAt stamp is 2026-11-30T05:35:11Z.</p>
       <p>In fiscal year 2025 the FTC received over 2.6 million Do Not Call complaints. The data book says those complaints are unverified, and that they are not a survey. A Dec 11, 2025 FTC press release says unwanted calls remain about 48% lower than in FY2021, when the FTC received approximately five million reports. The same release says more than 4.7 million numbers were added to the Registry in FY2025, for about 258.5 million active registrations on September 30, 2025. The data book page rounds that registration total to “over 258 million.”</p>
-      <p class="cite"><a href="https://www.ftc.gov/reports/national-do-not-call-registry-data-book-fiscal-year-2025">Data book FY2025</a> and the <a href="https://www.ftc.gov/news-events/news/press-releases/2025/12/ftc-releases-annual-do-not-call-registry-data-book">Dec 11, 2025 press release</a>, both retrieved Nov 27, 2026.</p>
+      <p class="cite"><a href="https://www.ftc.gov/reports/national-do-not-call-registry-data-book-fiscal-year-2025">Data book FY2025</a> and the <a href="https://www.ftc.gov/news-events/news/press-releases/2025/12/ftc-releases-annual-do-not-call-registry-data-book">Dec 11, 2025 press release</a>, both retrieved Nov 30, 2026.</p>
       <p>The FTC updates its reported-numbers file each weekday by about noon Eastern. Weekend data is included on Monday. Carriers and other partners use it for call blocking.</p>
-      <p class="cite"><a href="https://www.ftc.gov/policy-notices/open-government/data-sets/do-not-call-data">FTC Do Not Call reported calls data</a>, retrieved Nov 27, 2026.</p>
+      <p class="cite"><a href="https://www.ftc.gov/developer/api/v0/endpoints/do-not-call-dnc-reported-calls-data-api">FTC Do Not Call reported-calls API</a>, retrieved Nov 30, 2026.</p>
     </section>
 
     <section class="reveal prose">
       <h2>Our feed</h2>
       <p>We publish two CSV files. The community file is approved Block The Junk reports. The screening file adds recent FCC and FTC signals, with a separate count for each source. Each number appears once. A zero in a column means that source had nothing published for the row. Adding the agency columns does not count unique people, because two agencies may describe the same call.</p>
       <p>The public notes do not give a numeric cutoff. A number can leave after a correction, a withdrawal, an expiration, or a change in corroboration. Use the screening file as a signal, and check the context before you block. To ask for a correction, use the <a href="https://sitekings.net/contact/">SiteKings contact page</a>.</p>
-      <p class="cite">Wording follows the <a href="https://github.com/dmkjr/stop-the-junk-feed">stop-the-junk-feed</a> README, read Nov 27, 2026. Live files: <a href="https://junk.sitekings.net/v1/public/screening.csv">screening.csv</a> and <a href="https://junk.sitekings.net/v1/public/blocklist.csv">blocklist.csv</a>.</p>
+      <p class="cite">Wording follows the <a href="https://github.com/dmkjr/stop-the-junk-feed">stop-the-junk-feed</a> README, read Nov 27, 2026. Live files, counted again Nov 30, 2026: <a href="https://junk.sitekings.net/v1/public/screening.csv">screening.csv</a> (431 numbers) and <a href="https://junk.sitekings.net/v1/public/blocklist.csv">blocklist.csv</a> (header only).</p>
     </section>
 
     <section class="reveal prose">
       <h2>What the numbers do not mean</h2>
       <p>Caller ID can be spoofed. Complaints are unverified. A number that appears many times is not a finding of guilt. A number that appears once is not a finding of innocence. We publish recurrence, not accusations.</p>
-      <p class="cite">FTC FAQ on spoofed caller ID, retrieved Nov 27, 2026, and the feed README.</p>
+      <p class="cite"><a href="https://consumer.ftc.gov/national-do-not-call-registry-faqs">FTC FAQ</a> on spoofed caller ID, retrieved Nov 30, 2026, and the feed README.</p>
     </section>
   </main>
   <footer class="wrap site-footer">
     <div class="row">
       <strong>Block the Junk</strong>
-      <p class="kicker">By SiteKings</p>
+      <p class="kicker"><a href="https://sitekings.net" target="_blank" rel="noopener noreferrer">By SiteKings</a></p>
     </div>
     <p><a href="/privacy/">Privacy</a> · <a href="https://junk.sitekings.net/v1/public/screening.csv">Screening feed</a> · <a href="https://junk.sitekings.net/v1/public/blocklist.csv">Community feed</a></p>
     <p>Feed rows are reports, not proof about any business or person. Caller ID can be spoofed. Agency records are unverified.</p>
   </footer>
-  <script src="/assets/site.js?v=write3"></script>
+  <script src="/assets/site.js?v=index1"></script>
 </body>
 </html>
