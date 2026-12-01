@@ -23,7 +23,8 @@ FTC_API = "https://api.ftc.gov/v0/dnc-complaints"
 IMPORT_URL = "https://junk.sitekings.net/v1/admin/screening/snapshot"
 MAX_BYTES = 12 * 1024 * 1024
 MAX_NUMBERS = 10_000
-FTC_MAX_PAGES = 2000
+FTC_MAX_PAGES = 400
+FTC_MIN_PAGES = 20
 FTC_PAUSE_SECONDS = 0.25
 RETRIES = 4
 
@@ -91,8 +92,8 @@ def fcc_rows(start, end):
 
 
 def ftc_api_rows(start, end, key, max_pages=FTC_MAX_PAGES):
-    """Newest complaints first, one request at a time. The key allows 20,000 requests an hour and is shared,
-    so a run is capped well below that and never retries a rate limit."""
+    """Newest complaints first, one request at a time. The key is rate limited well below the 20,000 an hour
+    its headers report, so a run is capped and never retries a rate limit."""
     seen = set()
     for page in range(max_pages):
         if page:
@@ -104,7 +105,13 @@ def ftc_api_rows(start, end, key, max_pages=FTC_MAX_PAGES):
             "items_per_page": 50,
             "offset": page * 50,
         }
-        payload = json.loads(download_retrying(FTC_API + "?" + urlencode(params), headers={"X-Api-Key": key}))
+        try:
+            payload = json.loads(download_retrying(FTC_API + "?" + urlencode(params), headers={"X-Api-Key": key}))
+        except HTTPError as error:
+            # Newest complaints come first, so what was read before a rate limit is still a usable snapshot.
+            if error.code == 429 and page >= FTC_MIN_PAGES:
+                return
+            raise
         data = payload.get("data")
         if not isinstance(data, list):
             raise ValueError("Unexpected FTC API schema")
