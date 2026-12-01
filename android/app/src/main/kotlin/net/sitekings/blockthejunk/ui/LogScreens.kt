@@ -1,0 +1,295 @@
+package net.sitekings.blockthejunk.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import net.sitekings.blockthejunk.core.CommunityStatus
+import net.sitekings.blockthejunk.core.ComplaintText
+import net.sitekings.blockthejunk.core.Destination
+import net.sitekings.blockthejunk.core.JunkReport
+import net.sitekings.blockthejunk.core.Numbers
+import net.sitekings.blockthejunk.core.Outcome
+import net.sitekings.blockthejunk.core.StateComplaintRoute
+
+@Composable
+fun LogScreen(model: AppViewModel) {
+    val reports = model.vault.visibleReports
+    Body {
+        TabHeader("Evidence log", "Every junk call, text and email you report.")
+        PrimaryButton("Report junk") { model.push(Screen.Report()) }
+        if (reports.isEmpty()) {
+            JunkCard {
+                Text("Nothing logged yet", style = MaterialTheme.typography.titleLarge)
+                Secondary("Report a call, text or email to keep evidence on this phone. Calls you report are blocked right away. You can also share a text or number from another app to Block The Junk.")
+            }
+        }
+        reports.forEach { ReportRow(model, it) }
+        SiteKingsMark()
+    }
+}
+
+@Composable
+private fun ReportRow(model: AppViewModel, report: JunkReport) {
+    JunkCard(Modifier.clickable { model.push(Screen.Detail(report.id)) }) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatusPill(report.kind.replaceFirstChar { it.uppercase() }, when (report.kind) { "call" -> Junk.coral; "email" -> Junk.amber; else -> Junk.sky })
+            if (report.community == CommunityStatus.SHARED) StatusPill("Shared", Junk.mint)
+            if (report.community == CommunityStatus.WAITING) StatusPill("Waiting to share", Junk.amber)
+        }
+        Text(report.headline, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (report.body.isNotBlank() && report.body != report.address) {
+            Text(report.body, color = Junk.secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        Text(formatTime(report.createdAt), color = Junk.secondary, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+fun ReportScreen(model: AppViewModel, screen: Screen.Report) {
+    var text by remember { mutableStateOf(screen.prefill) }
+    var note by remember { mutableStateOf("") }
+    var kind by remember { mutableStateOf(screen.kind) }
+    val context = LocalContext.current
+
+    JunkCard {
+        Eyebrow("What did you get?")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("auto" to "Detect", "call" to "Call", "text" to "Text", "email" to "Email").forEach { (value, label) ->
+                FilterChip(
+                    kind == value, { kind = value }, label = { Text(label) },
+                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Junk.mint, selectedLabelColor = Junk.ink, labelColor = Junk.secondary),
+                )
+            }
+        }
+        OutlinedTextField(
+            text, { text = it }, Modifier.fillMaxWidth(), label = { Text("Number, email address or message") }, minLines = 3, maxLines = 8,
+            colors = fieldColors(), shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+        )
+        SoftButton("Paste from clipboard") { Device.readClipboard(context)?.let { text = it } }
+        OutlinedTextField(
+            note, { note = it }, Modifier.fillMaxWidth(), label = { Text("Notes (optional)") }, minLines = 2, maxLines = 5,
+            colors = fieldColors(), shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+        )
+        Secondary("Saved on this phone only. A reported call number is blocked. Nothing is shared unless you turned on community sharing.")
+        PrimaryButton("Save report", enabled = text.isNotBlank()) {
+            model.saveReport(text, kind, note, if (screen.source == "app") "app" else screen.source) { report ->
+                model.pop()
+                model.push(Screen.Detail(report.id))
+            }
+        }
+    }
+}
+
+@Composable
+fun DetailScreen(model: AppViewModel, id: String) {
+    val report = model.vault.reports.firstOrNull { it.id == id }
+    if (report == null) {
+        JunkCard { Text("This entry was removed.") }
+        return
+    }
+    val context = LocalContext.current
+    var note by remember(report.id) { mutableStateOf(report.note) }
+    var confirmRemove by remember { mutableStateOf(false) }
+    val number = Numbers.phoneNumber(report.address)
+
+    JunkCard {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatusPill(report.kind.replaceFirstChar { it.uppercase() }, Junk.coral)
+            StatusPill(report.community.label, if (report.community == CommunityStatus.SHARED) Junk.mint else Junk.secondary)
+        }
+        Text(report.headline, style = MaterialTheme.typography.headlineSmall)
+        Text(formatTime(report.createdAt), color = Junk.secondary)
+        if (report.body.isNotBlank() && report.body != report.address) Text(report.body)
+        if (report.kind == "call" && number != null && number >= Numbers.MINIMUM_BLOCKABLE && report.source != Numbers.NATIVE_SOURCE) {
+            if (number in model.settings.allowedCallNumbers) {
+                Secondary("This number is on your Always Allow list, so it still rings.")
+            } else {
+                Secondary("This number is blocked because you reported it.")
+                SoftButton("Always allow this number") { model.setAllowed(number, true) }
+            }
+        }
+    }
+
+    JunkCard {
+        Eyebrow("Notes")
+        OutlinedTextField(
+            note, { note = it }, Modifier.fillMaxWidth(), minLines = 2, maxLines = 6, colors = fieldColors(),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+        )
+        SoftButton("Save note", enabled = note != report.note) { model.saveNote(report.id, note) }
+    }
+
+    val destinations = Destination.guided(report, model.settings, Device.canSendText(context))
+    JunkCard {
+        Eyebrow("Where to report it")
+        Secondary("You file complaints yourself on the official sites. Opening a form is not the same as filing it, so tap \"I filed it\" only after you submit.")
+        if (destinations.isEmpty()) Secondary("No filing destinations apply. Turn some on in Where reports go.")
+    }
+    destinations.forEach { FilingCard(model, report, it) }
+
+    JunkCard {
+        SoftButton(report.logRemovalTitle, color = Junk.coral) { confirmRemove = true }
+    }
+    if (confirmRemove) {
+        AlertDialog(
+            onDismissRequest = { confirmRemove = false },
+            title = { Text(report.logRemovalTitle) },
+            text = { Text(report.logRemovalMessage) },
+            confirmButton = {
+                TextButton({ confirmRemove = false; model.removeFromLog(report.id); model.pop() }) { Text(report.logRemovalConfirmation, color = Junk.coral) }
+            },
+            dismissButton = { TextButton({ confirmRemove = false }) { Text("Cancel", color = Junk.secondary) } },
+            containerColor = Junk.surface,
+        )
+    }
+}
+
+@Composable
+private fun FilingCard(model: AppViewModel, report: JunkReport, destination: Destination) {
+    val context = LocalContext.current
+    val profile = model.vault.profile
+    val filed = destination.raw in report.destinationsReportedFiled
+    val opened = destination.raw in report.destinationsAwaitingReceipt
+    val same = model.sameSenderCount(report)
+
+    fun packet(footer: List<String>) = ComplaintText.packet(report, profile, same, footer = footer)
+
+    fun copyThenOpen(url: String, text: String) {
+        Device.copy(context, "Complaint", text)
+        if (Device.openUrl(context, url)) {
+            model.markOpened(report.id, destination)
+            Device.toast(context, "Complaint copied. Paste it into the form, review it and submit.")
+        } else {
+            Device.toast(context, "No browser found. The complaint is copied.")
+        }
+    }
+
+    JunkCard {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(destination.shortTitle, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            StatusPill(destination.stepLabel, Junk.sky)
+        }
+        Secondary(destination.detail)
+        when (destination) {
+            Destination.FCC -> {
+                if (!profile.readyForFcc) Secondary("The FCC form asks for your name, address, phone and email. Add them in You > Complaint details to fill the copied text.")
+                SoftButton("Copy complaint and open FCC form") { copyThenOpen(Destination.FCC_URL, packet(ComplaintText.fccFooter)) }
+            }
+            Destination.FTC -> {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SoftButton("Unwanted call") { copyThenOpen(Destination.FTC_UNWANTED_CALL_URL, packet(emptyList())) }
+                    SoftButton("Scam or fraud") { copyThenOpen(Destination.FTC_FRAUD_URL, packet(emptyList())) }
+                }
+            }
+            Destination.CARRIER_7726 -> {
+                Destination.carrierSender(report)?.let { sender ->
+                    SoftButton("Copy sender $sender") { Device.copy(context, "Sender", sender); Device.toast(context, "Sender copied.") }
+                }
+                SoftButton("Open text to 7726") {
+                    if (Device.composeText(context, "7726", report.body.ifBlank { report.address })) {
+                        model.markOpened(report.id, destination)
+                    } else {
+                        Device.toast(context, "No messaging app found.")
+                    }
+                }
+                if (report.carrierReportSentAt != null) Secondary("You said you sent this on ${formatTime(report.carrierReportSentAt)}.")
+            }
+            Destination.APWG -> {
+                val action = destination.action(report)
+                if (action is Destination.Action.Email) {
+                    SoftButton("Write email to APWG") {
+                        if (Device.composeEmail(context, action.recipient, "Phishing report", report.body.ifBlank { report.address })) model.markOpened(report.id, destination)
+                        else Device.toast(context, "No email app found.")
+                    }
+                } else if (action is Destination.Action.Open) {
+                    SoftButton("Open the APWG form") {
+                        Device.copy(context, "Message", report.body)
+                        if (Device.openUrl(context, action.url)) model.markOpened(report.id, destination)
+                    }
+                }
+            }
+            Destination.STATE_AG -> {
+                val route = StateComplaintRoute(profile.state)
+                Text(route.name?.let { "$it consumer protection" } ?: "Set your state in Complaint details to go straight to your office.", color = Junk.text)
+                if (route.requiresSouthCarolinaAccount) Secondary("South Carolina asks you to sign in or create a free account first.")
+                SoftButton("Copy complaint and open the portal") { copyThenOpen(route.url, packet(emptyList())) }
+            }
+            Destination.COMMUNITY -> Unit
+        }
+        when {
+            filed -> {
+                StatusPill("You marked this as filed", Junk.mint)
+                TextButton({ model.markFiled(report.id, destination, false) }) { Text("Undo", color = Junk.secondary) }
+            }
+            opened -> {
+                StatusPill("Opened. Not confirmed.", Junk.amber)
+                SoftButton("I filed it") { model.markFiled(report.id, destination, true); if (destination == Destination.CARRIER_7726) model.markCarrierSent(report.id) }
+            }
+        }
+    }
+}
+
+@Composable
+fun CallsScreen(model: AppViewModel) {
+    JunkCard {
+        Eyebrow("This phone only")
+        Secondary("Calls Block The Junk screened and acted on. The list is capped at 200, never uploaded, and you can clear it any time. Android doesn't give this app your phone's own call log.")
+        ToggleRow("Keep this list", "Turn off to stop recording and clear what's saved.", model.settings.keepCallHistory) { on ->
+            model.update { it.copy(keepCallHistory = on) }
+            if (!on) model.clearHistory()
+        }
+        if (model.history.isNotEmpty()) SoftButton("Clear screened calls", color = Junk.coral) { model.clearHistory() }
+    }
+    if (model.history.isEmpty()) {
+        JunkCard {
+            Text("No screened calls yet", style = MaterialTheme.typography.titleLarge)
+            Secondary("When a call is blocked, silenced or flagged, it shows up here.")
+        }
+    }
+    model.history.forEach { call ->
+        val color: Color = when (call.outcome) {
+            Outcome.BLOCKED.label -> Junk.coral
+            Outcome.SILENCED.label, Outcome.SUSPECTED.label -> Junk.amber
+            else -> Junk.mint
+        }
+        val number = call.number.takeIf { it.isNotEmpty() }?.let { Numbers.phoneNumber(it) }
+        JunkCard {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatusPill(call.outcome, color)
+                Text(formatTime(call.at), color = Junk.secondary, style = MaterialTheme.typography.bodySmall)
+            }
+            Text(number?.let { Numbers.pretty(it) } ?: "Hidden number", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Secondary(call.reason)
+            if (number != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SoftButton("Report") { model.push(Screen.Report(prefill = "+$number", kind = "call")) }
+                    SoftButton("Always allow", enabled = number !in model.settings.allowedCallNumbers) { model.setAllowed(number, true) }
+                }
+            }
+        }
+    }
+}

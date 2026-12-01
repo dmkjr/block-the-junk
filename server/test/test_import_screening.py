@@ -57,3 +57,20 @@ class RetryTests(unittest.TestCase):
             with patch.object(import_screening, "download", return_value=page(0)):
                 with self.assertRaises(ValueError):
                     list(import_screening.ftc_api_rows(end, end, "k", 5))
+
+    def test_a_rate_limit_keeps_pages_already_read_but_not_a_tiny_sample(self):
+        end = datetime(2026, 11, 30, tzinfo=timezone.utc)
+
+        def pages(good):
+            full = [json.dumps({"data": [{"id": f"{n}-{i}", "attributes": {"company-phone-number": "8435550100"}}
+                                         for i in range(50)]}) for n in range(good)]
+            return full + [self.error(429)]
+
+        with patch.object(import_screening.time, "sleep"):
+            with patch.object(import_screening, "download", side_effect=pages(import_screening.FTC_MIN_PAGES)) as get:
+                rows = list(import_screening.ftc_api_rows(end, end, "k"))
+                self.assertEqual(len(rows), 50 * import_screening.FTC_MIN_PAGES)
+                self.assertEqual(get.call_count, import_screening.FTC_MIN_PAGES + 1)
+            with patch.object(import_screening, "download", side_effect=pages(import_screening.FTC_MIN_PAGES - 1)):
+                with self.assertRaises(HTTPError):
+                    list(import_screening.ftc_api_rows(end, end, "k"))

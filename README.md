@@ -22,11 +22,14 @@ The claims are checkable here:
 | Call blocking is a list handed to iOS | `CallDirectory/`, `Shared/BlocklistKit.swift` |
 | Everything the app can send | `Shared/CommunityClient.swift`, `Shared/Telemetry.swift` |
 | Sharing is off by default | `CommunitySettings` in `Shared/SharedStorage.swift` |
+| Android call screening | `android/app/src/main/kotlin/net/sitekings/blockthejunk/screening/`, `core/Screening.kt` |
 | What the server stores | `server/migrations/`, `server/src/index.ts` |
 
 [Privacy policy](https://sitekings.net/privacy-policy/#report-the-junk)
 
 ## Build
+
+### iPhone and iPad
 
 iOS 17 or later, Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen):
 
@@ -39,6 +42,16 @@ xcodebuild test -project ReportTheJunk.xcodeproj -scheme ReportTheJunk -destinat
 ```
 
 To run on your own device, change the team and bundle identifiers in `project.yml` and the Keychain group in `Shared/`.
+
+### Android
+
+Android 10 or later. See [android/README.md](android/README.md). Android lets only the default messaging app filter texts, so the Android app checks texts you share or paste instead.
+
+```sh
+cd android && ./gradlew testDebugUnitTest assembleDebug
+```
+
+### Server
 
 The server is a Cloudflare Worker with D1; see [server/README.md](server/README.md) and [docs/API.md](docs/API.md).
 Open data: [stop-the-junk-feed](https://github.com/dmkjr/stop-the-junk-feed).

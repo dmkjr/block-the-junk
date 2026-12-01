@@ -4,3 +4,7 @@ xcuserdata/
 .DS_Store
 server/node_modules
 .wrangler
+
+android/.gradle/
+android/**/build/
+android/local.properties

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Block The Junk</string>
+    <string name="channel_screened">Screened calls</string>
+    <string name="channel_screened_description">Tells you when Block The Junk blocked a call or saw one that looks like spam.</string>
+</resources>
