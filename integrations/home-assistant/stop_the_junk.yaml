@@ -1,0 +1,10 @@
+rest:
+  - resource: !secret stop_the_junk_feed_status_url
+    scan_interval: 900
+    sensor:
+      - name: Block The Junk published numbers
+        unique_id: stop_the_junk_published_numbers
+        icon: mdi:phone-cancel
+        value_template: "{{ value_json.count }}"
+        json_attributes:
+          - minimum_reporters

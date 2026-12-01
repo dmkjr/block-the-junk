@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 690 168" role="img" aria-labelledby="title">
+  <title id="title">Block The Junk by SiteKings</title>
+  <rect width="690" height="168" rx="24" fill="#0a1518"/>
+  <g transform="translate(27 20)">
+  <path fill="#5df0bc" d="M64 6 111 24v31c0 30-16 53-47 67C33 108 17 85 17 55V24z"/>
+  <path fill="#0a1518" d="M43 37c-5-2-12 4-13 10-3 17 22 42 39 43 7 0 14-8 12-14-1-3-9-10-12-11-4-1-7 5-10 5-7-2-18-13-19-19 0-3 6-6 6-10 0-2-2-4-3-4z"/>
+  <path d="M71 41a20 20 0 0 1 16 15m-14-27a33 33 0 0 1 26 25" fill="none" stroke="#ff846d" stroke-width="6" stroke-linecap="round"/>
+  </g>
+  <text x="177" y="82" fill="#f3fbf7" font-family="Arial, Helvetica, sans-serif" font-size="60" font-weight="700" letter-spacing="-2.8">Block The Junk</text>
+  <text x="180" y="121" fill="#5df0bc" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="700" letter-spacing="4">BY SITEKINGS</text>
+</svg>

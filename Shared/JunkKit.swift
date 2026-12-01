@@ -1,0 +1,572 @@
+import Contacts
+import Foundation
+import ImageIO
+import UniformTypeIdentifiers
+import Vision
+
+enum ServiceEndpoint {
+    /// Public community service. HTTPS only; no accounts.
+    static let baseURL = URL(string: "https://junk.sitekings.net")!
+    static let source = URL(string: "https://github.com/dmkjr/block-the-junk")!
+    static let openData = URL(string: "https://github.com/dmkjr/stop-the-junk-feed")!
+    static let support = URL(string: "https://sitekings.net/support/")!
+    static let privacyPolicy = URL(string: "https://sitekings.net/privacy-policy/#report-the-junk")!
+}
+
+enum AppEnvironment {
+    /// `-demo-data` seeds an in-memory vault, skips first run, and turns networking into a no-op for screenshots.
+    static let isDemo = ProcessInfo.processInfo.arguments.contains("-demo-data")
+    /// UI tests: in-memory storage and no network, without the demo vault.
+    static let isOffline = isDemo || ProcessInfo.processInfo.arguments.contains("--offline")
+
+    static var appVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+    }
+
+    static var osVersion: String {
+        let v = ProcessInfo.processInfo.operatingSystemVersion
+        return "\(v.majorVersion).\(v.minorVersion)"
+    }
+}
+
+/// Lives only on this device (Keychain vault). Used to fill complaint text the user sends themselves.
+struct Profile: Codable, Equatable {
+    var first = ""
+    var last = ""
+    var street = ""
+    var city = ""
+    var state = ""
+    var zip = ""
+    var phone = ""
+    var email = ""
+
+    var name: String { "\(first) \(last)".trimmingCharacters(in: .whitespaces) }
+    var readyForFCC: Bool {
+        [first, last, street, city, state, zip, phone, email].allSatisfy { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+    }
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        // Older vaults also carry `token` and `serverURL` from the retired account service; they are ignored.
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        first = try c.decodeIfPresent(String.self, forKey: .first) ?? ""
+        last = try c.decodeIfPresent(String.self, forKey: .last) ?? ""
+        street = try c.decodeIfPresent(String.self, forKey: .street) ?? ""
+        city = try c.decodeIfPresent(String.self, forKey: .city) ?? ""
+        state = try c.decodeIfPresent(String.self, forKey: .state) ?? ""
+        zip = try c.decodeIfPresent(String.self, forKey: .zip) ?? ""
+        phone = try c.decodeIfPresent(String.self, forKey: .phone) ?? ""
+        email = try c.decodeIfPresent(String.self, forKey: .email) ?? ""
+    }
+}
+
+/// Whether a report reached the shared Block The Junk database.
+enum CommunityStatus: String, Codable {
+    case shared, waiting, notShared
+
+    var label: String {
+        switch self {
+        case .shared: "Shared"
+        case .waiting: "Waiting to share"
+        case .notShared: "Not shared"
+        }
+    }
+}
+
+struct JunkReport: Codable, Identifiable, Equatable {
+    var id: UUID
+    var remoteID: Int?
+    var createdAt: Date
+    var kind: String
+    var address: String
+    var body: String
+    var note: String
+    var status: String
+    var confirmation: String
+    var source: String
+    var community: CommunityStatus = .notShared
+    /// Destinations with a verified web confirmation or a system composer send result.
+    var destinationsSent: [String] = []
+    var carrierReportSentAt: Date?
+    var destinationsAwaitingReceipt: [String] = []
+    var destinationsReportedFiled: [String] = []
+    var hiddenFromLog = false
+
+    var retainsSubmission: Bool {
+        community != .notShared || remoteID != nil || !destinationsSent.isEmpty
+            || !destinationsAwaitingReceipt.isEmpty || !destinationsReportedFiled.isEmpty
+    }
+
+    var logRemovalTitle: String { retainsSubmission ? "Hide from log" : "Delete from log" }
+    var logRemovalConfirmation: String { retainsSubmission ? "Hide entry" : "Delete entry" }
+    var logRemovalMessage: String {
+        retainsSubmission
+            ? "This hides the entry on this iPhone. Your submission and filing history are retained."
+            : "This permanently deletes the unsubmitted entry from this iPhone."
+    }
+
+    var headline: String { address.isEmpty ? "unknown" : address }
+
+    enum CodingKeys: String, CodingKey {
+        case id, remoteID, createdAt, kind, address, body, note, status, confirmation, source, community, destinationsSent
+        case carrierReportSentAt, destinationsAwaitingReceipt, destinationsReportedFiled, hiddenFromLog
+    }
+}
+
+extension JunkReport {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        remoteID = try c.decodeIfPresent(Int.self, forKey: .remoteID)
+        createdAt = try c.decode(Date.self, forKey: .createdAt)
+        kind = try c.decodeIfPresent(String.self, forKey: .kind) ?? "text"
+        address = try c.decodeIfPresent(String.self, forKey: .address) ?? ""
+        body = try c.decodeIfPresent(String.self, forKey: .body) ?? ""
+        note = try c.decodeIfPresent(String.self, forKey: .note) ?? ""
+        status = try c.decodeIfPresent(String.self, forKey: .status) ?? "new"
+        confirmation = try c.decodeIfPresent(String.self, forKey: .confirmation) ?? ""
+        source = try c.decodeIfPresent(String.self, forKey: .source) ?? "app"
+        community = try c.decodeIfPresent(CommunityStatus.self, forKey: .community) ?? .notShared
+        // Older "done" markers could mean only that a webpage opened.
+        destinationsSent = try c.decodeIfPresent([String].self, forKey: .destinationsSent) ?? []
+        carrierReportSentAt = try c.decodeIfPresent(Date.self, forKey: .carrierReportSentAt)
+        destinationsAwaitingReceipt = try c.decodeIfPresent([String].self, forKey: .destinationsAwaitingReceipt) ?? []
+        destinationsReportedFiled = try c.decodeIfPresent([String].self, forKey: .destinationsReportedFiled) ?? []
+        hiddenFromLog = try c.decodeIfPresent(Bool.self, forKey: .hiddenFromLog) ?? false
+    }
+}
+
+struct Vault: Codable {
+    var profile = Profile()
+    var reports: [JunkReport] = []
+    var visibleReports: [JunkReport] { reports.filter { !$0.hiddenFromLog } }
+
+    private enum CodingKeys: String, CodingKey { case profile, reports }
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        profile = try container.decodeIfPresent(Profile.self, forKey: .profile) ?? Profile()
+        reports = try container.decodeIfPresent([JunkReport].self, forKey: .reports) ?? []
+    }
+}
+
+enum Intake {
+    static func screenshotCaller(from url: URL) -> String? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 2400,
+              ] as CFDictionary) else { return nil }
+
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.usesLanguageCorrection = false
+        // Phone shows caller ID near the top. Never look through the transcript for a number.
+        request.regionOfInterest = CGRect(x: 0, y: 0.72, width: 1, height: 0.23)
+        guard (try? VNImageRequestHandler(cgImage: image).perform([request])) != nil else { return nil }
+
+        let callers = Set((request.results ?? []).compactMap { observation -> String? in
+            guard let candidate = observation.topCandidates(1).first else { return nil }
+            let line = candidate.string.replacingOccurrences(
+                of: #"\s*[›❯>]\s*$"#, with: "", options: .regularExpression
+            )
+            return audioCaller(from: line)
+        })
+        return callers.count == 1 ? callers.first : nil
+    }
+
+    static func contactNumbers(from data: Data) -> [String] {
+        guard let contacts = try? CNContactVCardSerialization.contacts(with: data) else { return [] }
+        return contactNumbers(from: contacts)
+    }
+
+    static func contactNumbers(from contacts: [CNContact]) -> [String] {
+        var seen = Set<String>()
+        return contacts.filter { $0.isKeyAvailable(CNContactPhoneNumbersKey) }
+            .flatMap { $0.phoneNumbers }.compactMap { phone in
+            let value = phone.value.stringValue
+            let raw = value.lowercased().hasPrefix("tel:") ? String(value.dropFirst(4)) : value
+            guard let number = BlocklistBuilder.phoneNumber(from: raw),
+                  number >= BlocklistBuilder.minimumBlockable else { return nil }
+            let normalized = "+\(number)"
+            return seen.insert(normalized).inserted ? normalized : nil
+        }
+    }
+
+    static func audioCaller(from title: String) -> String? {
+        let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let withoutExtension = name.replacingOccurrences(
+            of: #"\.(m4a|mp3|wav|aac|caf|aiff)$"#,
+            with: "", options: [.regularExpression, .caseInsensitive]
+        )
+        let numberText = withoutExtension.replacingOccurrences(
+            of: #"^(?:voicemail from\s+|caller:\s*|tel:\s*)"#,
+            with: "", options: [.regularExpression, .caseInsensitive]
+        )
+        .replacingOccurrences(of: #"[\u2010-\u2015\u2212]"#, with: "-", options: .regularExpression)
+        .replacingOccurrences(of: #"[\u00a0\u202f]"#, with: " ", options: .regularExpression)
+        guard numberText.range(of: #"^\d{4}-\d{2}-\d{2}(?:\D|$)"#, options: .regularExpression) == nil,
+              let number = BlocklistBuilder.phoneNumber(from: numberText),
+              number >= BlocklistBuilder.minimumBlockable else { return nil }
+        return "+\(number)"
+    }
+
+    static func sharedAudioCaller(_ provider: NSItemProvider, title: String?, caption: String?) async -> String? {
+        for candidate in [provider.suggestedName, title, caption].compactMap({ $0 }) {
+            if let caller = audioCaller(from: candidate) { return caller }
+        }
+
+        if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+            let caller: String? = await withCheckedContinuation { continuation in
+                provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
+                    let url = item as? URL
+                    continuation.resume(returning: url.flatMap { $0.isFileURL ? audioCaller(from: $0.lastPathComponent) : nil })
+                }
+            }
+            if let caller { return caller }
+        }
+
+        guard let audioType = provider.registeredTypeIdentifiers.first(where: {
+            UTType($0)?.conforms(to: .audio) == true
+        }) else { return nil }
+        return await withCheckedContinuation { continuation in
+            provider.loadFileRepresentation(forTypeIdentifier: audioType) { url, _ in
+                continuation.resume(returning: url.flatMap { audioCaller(from: $0.lastPathComponent) })
+            }
+        }
+    }
+
+    static func parse(_ raw: String, hint: String = "auto") -> (kind: String, address: String, text: String) {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        var kind = hint.lowercased()
+        var address = ""
+        if let mail = text.range(of: #"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}"#, options: [.regularExpression, .caseInsensitive]) {
+            address = String(text[mail])
+            if kind == "auto" || kind == "text" || kind == "call" { kind = "email" }
+        }
+        if address.isEmpty, text.range(of: #"^\d{5,6}$"#, options: .regularExpression) != nil {
+            address = text
+            if kind == "auto" { kind = "text" }
+        }
+        if address.isEmpty, let phone = text.range(of: #"\+?\d[\d\s().-]{6,}\d"#, options: .regularExpression) {
+            let found = String(text[phone])
+            address = cleanNumber(found)
+            if kind == "auto" {
+                let leftover = text.replacingOccurrences(of: found, with: "")
+                let letters = leftover.filter { $0.isLetter || $0.isNumber }
+                kind = letters.count <= 6 ? "call" : "text"
+            }
+        }
+        if address.isEmpty, let url = text.range(of: #"https?://[^\s/]+"#, options: [.regularExpression, .caseInsensitive]) {
+            address = String(text[url]).replacingOccurrences(of: "https://", with: "").replacingOccurrences(of: "http://", with: "")
+            if kind == "auto" { kind = "text" }
+        }
+        if address.isEmpty { address = "unknown" }
+        if kind == "auto" { kind = address.contains("@") ? "email" : "text" }
+        return (kind, address, text)
+    }
+
+    static func cleanNumber(_ raw: String) -> String {
+        let digits = raw.filter { $0.isNumber || $0 == "+" }
+        if digits.hasPrefix("+1"), digits.count == 12 { return digits }
+        if digits.count == 11, digits.hasPrefix("1") { return "+" + digits }
+        if digits.count == 10 { return "+1" + digits }
+        return digits
+    }
+}
+
+enum ComplaintText {
+    static let fccFooter = [
+        "File at https://consumercomplaints.fcc.gov/hc/en-us/requests/new?ticket_form_id=39744",
+        "Issue: Unwanted calls/texts. Sub-issue: All other unwanted calls/texts.",
+    ]
+
+    static func packet(report: JunkReport, profile: Profile, sameSender: Int, communitySummary: String? = nil, footer: [String] = fccFooter) -> String {
+        let kindWord = ["call": "phone call", "text": "text message", "email": "email"][report.kind] ?? report.kind
+        let when = report.createdAt.formatted(date: .long, time: .shortened)
+        let body = report.body.count > 600 ? String(report.body.prefix(600)) + " ..." : report.body
+        var lines = [
+            "UNWANTED COMMUNICATION COMPLAINT",
+            String(repeating: "=", count: 40),
+            "Complainant: \(profile.name.isEmpty ? "[your name]" : profile.name)",
+            "Address: \(profile.street.isEmpty ? "[street]" : profile.street), \(profile.city.isEmpty ? "[city]" : profile.city), \(profile.state) \(profile.zip)",
+            "Phone: \(profile.phone.isEmpty ? "[phone]" : profile.phone)   Email: \(profile.email.isEmpty ? "[email]" : profile.email)",
+            "",
+            "Date/time received: \(when)",
+            "Type: unwanted \(kindWord)",
+            "Sender / originating number or address: \(report.address)",
+            "Reports from this sender in my log: \(sameSender)",
+            "",
+            "Description:",
+            "On \(when) I logged an unwanted \(kindWord) from \(report.address).",
+        ]
+        if let communitySummary { lines += ["", communitySummary] }
+        if !body.isEmpty {
+            lines += ["", "Content as received:", "\"\(body.replacingOccurrences(of: "\"", with: "'"))\""]
+        }
+        if !report.note.isEmpty {
+            lines += ["", "Additional information: \(report.note)"]
+        }
+        lines += [
+            "",
+            "Requested action: add this sender to the record for enforcement under the Telephone Consumer Protection Act and the Truth in Caller ID Act.",
+        ]
+        if !footer.isEmpty { lines += [""] + footer }
+        return lines.joined(separator: "\n")
+    }
+}
+
+struct NativeCommunication: Hashable {
+    static let source = "native-report"
+    let kind: String
+    let sender: String?
+    let receivedAt: Date
+    let body: String?
+
+    var address: String {
+        guard let sender = sender?.trimmingCharacters(in: .whitespacesAndNewlines), !sender.isEmpty else {
+            return "unknown"
+        }
+        if sender.range(of: #"^\+?[0-9(). -]*[0-9][0-9(). -]*$"#, options: .regularExpression) != nil {
+            return Intake.cleanNumber(sender)
+        }
+        return sender.lowercased()
+    }
+}
+
+enum JunkStore {
+    private static let lock = NSRecursiveLock()
+    /// Team keychain group. The App Store profiles allow 37Y7346V62.*, so the app and the share extension can share the log without an App Group.
+    private static let accessGroup = "37Y7346V62.net.sitekings.reportthejunk"
+    private static let service = "net.sitekings.reportthejunk.vault"
+    /// Set in demo mode (and tests) so nothing touches the real Keychain vault.
+    private static var memoryVault: Vault?
+
+    static func useMemory(_ vault: Vault) {
+        lock.lock()
+        memoryVault = vault
+        lock.unlock()
+    }
+
+    private static var fileURL: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let dir = base.appendingPathComponent("ReportTheJunk", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("vault.json")
+    }
+
+    static func load() -> Vault {
+        lock.lock()
+        defer { lock.unlock() }
+        if let memoryVault { return memoryVault }
+        if let data = keychainRead(), let vault = try? JSONDecoder.iso.decode(Vault.self, from: data) {
+            // Earlier builds also kept a readable copy on disk.
+            try? FileManager.default.removeItem(at: fileURL)
+            return vault
+        }
+        guard let data = try? Data(contentsOf: fileURL),
+              let vault = try? JSONDecoder.iso.decode(Vault.self, from: data) else {
+            return Vault()
+        }
+        if keychainWrite(data) { try? FileManager.default.removeItem(at: fileURL) }
+        return vault
+    }
+
+    static func save(_ vault: Vault) {
+        lock.lock()
+        defer { lock.unlock() }
+        if memoryVault != nil {
+            memoryVault = vault
+            return
+        }
+        let data = (try? JSONEncoder.iso.encode(vault)) ?? Data()
+        // The Keychain copy is encrypted and stays on this device. A file would be copied into iCloud and
+        // computer backups, so one exists only where the Keychain group is unavailable (unsigned builds).
+        if keychainWrite(data) {
+            try? FileManager.default.removeItem(at: fileURL)
+        } else {
+            try? data.write(to: fileURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            var url = fileURL
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try? url.setResourceValues(values)
+        }
+    }
+
+    private static func keychainQuery() -> [String: Any] {
+        [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: "vault",
+            kSecAttrAccessGroup as String: accessGroup,
+        ]
+    }
+
+    private static func keychainRead() -> Data? {
+        var query = keychainQuery()
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var item: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess else { return nil }
+        return item as? Data
+    }
+
+    @discardableResult
+    private static func keychainWrite(_ data: Data) -> Bool {
+        let query = keychainQuery()
+        let status = SecItemUpdate(query as CFDictionary, [
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+        ] as CFDictionary)
+        if status == errSecSuccess { return true }
+        guard status == errSecItemNotFound else { return false }
+        var add = query
+        add[kSecValueData as String] = data
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
+    }
+
+    /// The system's classification extension saves evidence locally. Agency filing takes place in the app.
+    static func addNativeCommunications(_ evidence: [NativeCommunication]) -> Bool {
+        guard !evidence.isEmpty else { return false }
+        lock.lock()
+        defer { lock.unlock() }
+        var vault = load()
+        for item in evidence {
+            let text = item.body ?? ""
+            guard !vault.reports.contains(where: {
+                $0.source == NativeCommunication.source && $0.kind == item.kind
+                    && $0.address == item.address && $0.body == text
+                    && abs($0.createdAt.timeIntervalSince(item.receivedAt)) < 1
+            }) else { continue }
+            vault.reports.insert(JunkReport(
+                id: UUID(), remoteID: nil, createdAt: item.receivedAt, kind: item.kind,
+                address: item.address, body: text, note: "", status: "new", confirmation: "",
+                source: NativeCommunication.source
+            ), at: 0)
+        }
+        if memoryVault != nil {
+            memoryVault = vault
+            return true
+        }
+        guard let data = try? JSONEncoder.iso.encode(vault) else { return false }
+        return keychainWrite(data)
+    }
+
+    @discardableResult
+    static func add(raw: String, hint: String, note: String, source: String) -> JunkReport {
+        let parsed = Intake.parse(raw, hint: hint)
+        return insert(kind: parsed.kind, address: parsed.address, body: parsed.text, note: note, source: source)
+    }
+
+    @discardableResult
+    static func addSharedAudio(caller: String?) -> JunkReport {
+        insert(kind: "call", address: caller ?? "unknown",
+               body: "Shared audio. The recording stays in its original app.", note: "", source: "share")
+    }
+
+    static func addSharedContact(caller: String) -> JunkReport {
+        insert(kind: "call", address: caller,
+               body: "Number imported from a shared contact card.", note: "", source: "share")
+    }
+
+    static func addSharedScreenshot(caller: String) -> JunkReport {
+        insert(kind: "call", address: caller,
+               body: "Caller number confirmed from a shared screenshot.", note: "", source: "share")
+    }
+
+    private static func insert(kind: String, address: String, body: String, note: String, source: String) -> JunkReport {
+        lock.lock()
+        defer { lock.unlock() }
+        var vault = load()
+        let report = JunkReport(
+            id: UUID(),
+            remoteID: nil,
+            createdAt: Date(),
+            kind: kind,
+            address: address,
+            body: body,
+            note: note,
+            status: "new",
+            confirmation: "",
+            source: source
+        )
+        vault.reports.insert(report, at: 0)
+        save(vault)
+        return report
+    }
+
+    /// Adds reports from a backup, keeping what is already here. Returns how many were new.
+    static func merge(_ reports: [JunkReport]) -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        var vault = load()
+        let known = Set(vault.reports.map(\.id))
+        let added = reports.filter { !known.contains($0.id) }
+        guard !added.isEmpty else { return 0 }
+        vault.reports = (vault.reports + added).sorted { $0.createdAt > $1.createdAt }
+        save(vault)
+        return added.count
+    }
+
+    static func update(_ report: JunkReport) {
+        lock.lock()
+        defer { lock.unlock() }
+        var vault = load()
+        guard let idx = vault.reports.firstIndex(where: { $0.id == report.id }) else { return }
+        vault.reports[idx] = report
+        save(vault)
+    }
+
+    static func report(id: UUID) -> JunkReport? {
+        load().reports.first { $0.id == id }
+    }
+
+    /// Applies a change to one stored report, reading the latest vault first.
+    static func modify(id: UUID, _ change: (inout JunkReport) -> Void) {
+        lock.lock()
+        defer { lock.unlock() }
+        var vault = load()
+        guard let idx = vault.reports.firstIndex(where: { $0.id == id }) else { return }
+        change(&vault.reports[idx])
+        save(vault)
+    }
+
+    /// Pending and submitted evidence can be hidden locally. It stays available for receipts and blocking.
+    @discardableResult
+    static func removeFromLog(id: UUID) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        var vault = load()
+        guard let index = vault.reports.firstIndex(where: { $0.id == id }) else { return false }
+        let shouldDelete = !vault.reports[index].retainsSubmission
+        if shouldDelete {
+            vault.reports.remove(at: index)
+        } else {
+            vault.reports[index].hiddenFromLog = true
+        }
+        save(vault)
+        return shouldDelete
+    }
+}
+
+extension JSONDecoder {
+    static let iso: JSONDecoder = {
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .iso8601
+        return d
+    }()
+}
+
+extension JSONEncoder {
+    static let iso: JSONEncoder = {
+        let e = JSONEncoder()
+        e.dateEncodingStrategy = .iso8601
+        e.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return e
+    }()
+}

@@ -1,0 +1,27 @@
+name = "report-the-junk"
+main = "src/index.ts"
+compatibility_date = "2026-08-01"
+
+routes = [{ pattern = "junk.sitekings.net", custom_domain = true }]
+workers_dev = false
+
+# Per-IP report limit (in memory at Cloudflare's edge; IPs are not written to D1).
+[[ratelimits]]
+name = "REPORT_LIMITER"
+namespace_id = "7701"
+  [ratelimits.simple]
+  limit = 20
+  period = 60
+
+[vars]
+BLOCK_THRESHOLD = "3"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "report-the-junk"
+database_id = "REPLACE_AFTER_D1_CREATE"
+migrations_dir = "migrations"
+
+# Daily retention job (04:17 UTC): telemetry 395 days, device presence 30 UTC days, and stale rate-limit rows.
+[triggers]
+crons = ["17 4 * * *"]
