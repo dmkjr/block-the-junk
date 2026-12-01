@@ -72,8 +72,9 @@ stored on m5-studio, and the compiled feed on DelfinIQ.
    0700 and `credentials.json` with mode 0600, both owned by web27. The JSON
    file holds separate random `read_key` and `publish_key` values of at
    least 32 characters each. Verify the directory is outside every public
-   docroot and inside open_basedir. Check the PHP, Apache, and Cloudflare
-   request-body limits against 6 MiB and verify unauthenticated POST returns
+   docroot and inside open_basedir. Check PHP-FPM `post_max_size`, Apache
+   `LimitRequestBody`, and the Cloudflare upload limit against 6 MiB. Verify
+   that unauthenticated POST returns
    401. The compiled feed supports up to 100,000 rows.
 2. Stage `server/tools` in the scheduler's runtime directory and run
    `npm ci --omit=dev` there. Use Node 20 or later. Set
@@ -101,17 +102,29 @@ stored on m5-studio, and the compiled feed on DelfinIQ.
    moderation inputs. Live inputs and expiry determine the actual count.
 5. Back up the existing m5-studio LaunchAgent
    `net.sitekings.block-the-junk-screening` and installed scheduler tools.
-   Keep its existing label, Python executable, interval, RunAtLoad and log
-   paths. Replace the script argument with the staged
-   `run_screening_imports.py` path if it changed, replace the value after
-   `--secrets` with the mode-0600 publisher config, and append
-   `--state-dir` followed by the absolute mode-0700 state directory.
-   Set `EnvironmentVariables.PLAYWRIGHT_BROWSERS_PATH` to the same approved
-   path used for the provisioning dry run. Validate the plist and verify
-   the scheduled process publishes both sources. Record aggregate counts.
-   For rollback, restore the previous Worker version, LaunchAgent and
-   scheduler tools, refresh the legacy snapshots, then restore the former
-   ISPConfig PHP setting if this release enabled it.
+   Stage the new tools at the existing runtime path. Use the following
+   plist diff on m5-studio, matching the credential, state, and Firefox
+   paths to the ones used in the successful first publisher run.
+
+   ```diff
+         <string>--secrets</string>
+   -     <string>/Users/dmkjr/private_keys/block-the-junk-screening.json</string>
+   +     <string>/Users/dmkjr/private_keys/block-the-junk-screening-publisher.json</string>
+   +     <string>--state-dir</string>
+   +     <string>/Users/dmkjr/.local/state/block-the-junk-screening</string>
+       </array>
+   +  <key>EnvironmentVariables</key>
+   +  <dict>
+   +      <key>PLAYWRIGHT_BROWSERS_PATH</key>
+   +      <string>/Volumes/SplashCache/Development/Caches/playwright</string>
+   +  </dict>
+       <key>RunAtLoad</key>
+   ```
+
+   Validate the plist and verify that the scheduled process publishes both
+   sources. Record aggregate counts. For rollback, restore the previous Worker
+   version, LaunchAgent and scheduler tools, refresh the legacy snapshots,
+   then restore the former ISPConfig PHP setting if this release enabled it.
 
 ## Tests
 
