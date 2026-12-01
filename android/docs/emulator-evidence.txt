@@ -1,0 +1,55 @@
+Emulator: sdk_gphone64_arm64, Android API 36, own AVD btj_test on port 5590, headless.
+Call screening role holder: net.sitekings.blockthejunk
+State set through the app UI before the calls: range block (843) 555-xxxx; blocked by you +1 (212) 555-0133; Always Allow +1 (843) 555-0142. Community blocking, silence, hidden-number blocking and sharing all at defaults (off).
+
+=== 1 Personal block (212) 555-0133  ->  adb emu gsm call 2125550133 ===
+app log:
+  11-30 20:53:14.119  5744  5744 I BlockTheJunk: screened incoming call: outcome=BLOCKED why=PERSONAL_BLOCK
+telecom, calls still alive (RINGING means it rang):
+  (none: the call was rejected before it rang)
+
+=== 2 Range block (843) 555-0177  ->  adb emu gsm call 8435550177 ===
+app log:
+  11-30 20:53:21.323  5744  5744 I BlockTheJunk: screened incoming call: outcome=BLOCKED why=RANGE
+telecom, calls still alive (RINGING means it rang):
+  (none: the call was rejected before it rang)
+
+=== 3 Always Allow inside the blocked range (843) 555-0142  ->  adb emu gsm call 8435550142 ===
+app log:
+  11-30 20:53:28.532  5744  5744 I BlockTheJunk: screened incoming call: outcome=ALLOWED why=ALWAYS_ALLOW
+telecom, calls still alive (RINGING means it rang):
+  [Call id=TC@7, state=RINGING
+
+=== 4 Unlisted number (470) 555-0199  ->  adb emu gsm call 4705550199 ===
+app log:
+  11-30 20:53:35.769  5744  5744 I BlockTheJunk: screened incoming call: outcome=ALLOWED why=NOT_LISTED
+telecom, calls still alive (RINGING means it rang):
+  [Call id=TC@8, state=RINGING
+
+=== Telecom termination reasons for these four calls (dumpsys telecom, Analytics) ===
+             callTerminationReason: Code: (REJECTED) Label: () Description: () Reason: (INCOMING_REJECTED) 
+             callTerminationReason: Code: (REJECTED) Label: () Description: () Reason: (INCOMING_REJECTED) 
+             callTerminationReason: Code: (MISSED) Label: () Description: () Reason: (INCOMING_MISSED) 
+             callTerminationReason: Code: (MISSED) Label: () Description: () Reason: (INCOMING_MISSED) 
+
+=== Notifications posted by the app (titles and text) ===
+  android.bigText=String (Blocked +1 (212) 555-0133. A number you blocked.)
+  android.bigText=String (Blocked +1 (843) 555-0177. In a number range you block.)
+  android.text=String (4 missed calls)
+  android.text=String (Blocked +1 (212) 555-0133. A number you blocked.)
+  android.text=String (Blocked +1 (843) 555-0177. In a number range you block.)
+  android.text=String (Missed call)
+  android.text=String (Performance is impacted. To disable, check bootloader.)
+  android.text=null
+  android.title=String ((470) 555-0199)
+  android.title=String ((843) 555-0142)
+  android.title=String (Blocked a call)
+  android.title=String (Missed call)
+  android.title=String (Missed calls)
+  android.title=String (Serial console enabled)
+
+=== 5 Fail open: the encrypted settings file is corrupted (run-as), then (212) 555-0133, blocked in case 1, calls again ===
+-rw------- 1 u0_a213 u0_a213 8 2026-11-30 20:57 no_backup/data/secure/settings
+app log:
+  11-30 20:57:50.273  7581  7581 I BlockTheJunk: screened incoming call: outcome=ALLOWED why=NOT_LISTED
+telecom: [Call id=TC@10, state=RINGING (RINGING means the call rang)
