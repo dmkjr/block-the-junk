@@ -1047,8 +1047,10 @@ struct CallProtectionView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     statusCard
                     RecentCallersLink()
+                    MessageFilterLink()
                     NativeReportingSetupCard()
                     screeningCard
+                    BlockedRangesCard()
                     unknownCallerCard
                     communityCard
                     allowlistCard

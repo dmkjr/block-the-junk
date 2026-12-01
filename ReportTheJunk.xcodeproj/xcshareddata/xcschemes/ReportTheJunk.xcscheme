@@ -30,6 +30,34 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
+               BlueprintIdentifier = "431705E2A613EA13417725EB"
+               BuildableName = "ReportFilter.appex"
+               BlueprintName = "ReportFilter"
+               ReferencedContainer = "container:ReportTheJunk.xcodeproj">
+            </BuildableReference>
+         </BuildActionEntry>
+         <BuildActionEntry
+            buildForTesting = "YES"
+            buildForRunning = "YES"
+            buildForProfiling = "YES"
+            buildForArchiving = "YES"
+            buildForAnalyzing = "YES">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "61C44CA37DD0E1C8F8C30658"
+               BuildableName = "ReportNative.appex"
+               BlueprintName = "ReportNative"
+               ReferencedContainer = "container:ReportTheJunk.xcodeproj">
+            </BuildableReference>
+         </BuildActionEntry>
+         <BuildActionEntry
+            buildForTesting = "YES"
+            buildForRunning = "YES"
+            buildForProfiling = "YES"
+            buildForArchiving = "YES"
+            buildForAnalyzing = "YES">
+            <BuildableReference
+               BuildableIdentifier = "primary"
                BlueprintIdentifier = "A34F78BE74FA91FA9E2480DE"
                BuildableName = "ReportShare.appex"
                BlueprintName = "ReportShare"

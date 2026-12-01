@@ -474,6 +474,16 @@ describe("external screening snapshots", () => {
     expect(await (await call("GET", "/v1/public/blocklist.csv")).text()).not.toContain(shared);
   });
 
+  it("accepts a full 10,000 number snapshot and rejects a larger one", async () => {
+    const now = timestamp();
+    const many = (count: number) => Array.from({ length: count }, (_, i) =>
+      candidate("+1843" + String(2_000_000 + i), 2, now));
+    expect((await importSnapshot("ftc", now, many(10_000))).status).toBe(200);
+    const labels = await worker.fetch(new Request("https://junk.test/v1/screening/labels"), config);
+    expect(((await labels.json()) as any).numbers).toHaveLength(10_000);
+    expect((await importSnapshot("ftc", now, many(10_001))).status).toBe(400);
+  });
+
   it("combines approved community numbers and fresh public agency matches, keeping counts separate", async () => {
     const now = timestamp();
     const communityOnly = "+18435550180";

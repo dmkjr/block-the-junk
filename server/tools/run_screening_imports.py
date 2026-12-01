@@ -30,7 +30,7 @@ def run_sources(values, *, run=subprocess.run):
     for source in ("fcc", "ftc"):
         try:
             result = run([sys.executable, str(importer), source, "--publish"],
-                         env={**os.environ, **values}, timeout=1200, check=False)
+                         env={**os.environ, **values}, timeout=3600, check=False)
             if result.returncode != 0:
                 failures.append(source)
         except (OSError, subprocess.TimeoutExpired):

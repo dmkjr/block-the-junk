@@ -49,9 +49,9 @@ function threshold(env: Env): number {
   return Number.isFinite(n) && n > 0 ? n : 3;
 }
 
-async function readJson(req: Request): Promise<Record<string, unknown>> {
+async function readJson(req: Request, maxBytes = MAX_BODY_BYTES): Promise<Record<string, unknown>> {
   const text = await req.text();
-  if (text.length > MAX_BODY_BYTES) throw new HttpError(413, "Request body is too large.");
+  if (text.length > maxBytes) throw new HttpError(413, "Request body is too large.");
   let v: unknown;
   try { v = JSON.parse(text); } catch { throw new HttpError(400, "Request body must be valid JSON."); }
   if (!isObj(v)) throw new HttpError(400, "Request body must be a JSON object.");
@@ -313,7 +313,9 @@ async function requireServiceToken(req: Request, token: string | undefined): Pro
 
 }
 
-const SCREENING_IMPORT_MAX = 2500;
+const SCREENING_IMPORT_MAX = 10_000;
+/** 10,000 candidates are about 650 KB, above the limit for public requests. */
+const SCREENING_MAX_BODY_BYTES = 1536 * 1024;
 const SCREENING_MAX_AGE = 2 * 86400;
 const COMPLAINT_MAX_AGE = 30 * 86400;
 type ScreeningCandidate = { number: string; reports: number; last_seen: number };
@@ -321,7 +323,7 @@ type ExternalReportCounts = { fcc: number; ftc: number };
 
 async function importScreening(req: Request, env: Env): Promise<Response> {
   await requireServiceToken(req, env.SCREENING_IMPORT_TOKEN);
-  const body = await readJson(req);
+  const body = await readJson(req, SCREENING_MAX_BODY_BYTES);
   if ((body.source !== "fcc" && body.source !== "ftc") ||
       !Array.isArray(body.candidates) || body.candidates.length > SCREENING_IMPORT_MAX ||
       typeof body.collected_at !== "number" || !Number.isSafeInteger(body.collected_at)) {

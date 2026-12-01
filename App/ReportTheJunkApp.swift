@@ -1,3 +1,4 @@
+import BackgroundTasks
 import SwiftUI
 
 @main
@@ -20,6 +21,23 @@ struct ReportTheJunkApp: App {
                 .environmentObject(model.protection)
                 .preferredColorScheme(.dark)
         }
+        .backgroundTask(.appRefresh(ListRefresh.identifier)) {
+            await ListRefresh.schedule()
+            await model.refreshCallProtection(force: false)
+        }
+    }
+}
+
+/// Keeps the block list and labels current even when the app is not opened. Labels expire after a few hours.
+enum ListRefresh {
+    static let identifier = "net.sitekings.reportthejunk.refresh"
+
+    @MainActor
+    static func schedule() {
+        guard !AppEnvironment.isOffline else { return }
+        let request = BGAppRefreshTaskRequest(identifier: identifier)
+        request.earliestBeginDate = Date().addingTimeInterval(CommunityBlocklistCache.maxAge)
+        try? BGTaskScheduler.shared.submit(request)
     }
 }
 
@@ -232,7 +250,41 @@ final class AppModel: ObservableObject {
         if allowed { settings.allowedCallNumbers.insert(number) }
         else { settings.allowedCallNumbers.remove(number) }
         SettingsStore.save(settings)
-        Task { await refreshCallProtection(force: false) }
+        // A range is expanded by the extension, so an exception inside one only takes effect on reload.
+        let reload = settings.blockedPrefixes.contains(BlockedPrefixes.prefix(of: number))
+        Task { await refreshCallProtection(force: reload) }
+    }
+
+    @discardableResult
+    func setBlockedPrefix(_ prefix: Int64, blocked: Bool) -> Bool {
+        var current = SettingsStore.load()
+        if blocked {
+            guard current.blockedPrefixes.count < BlockedPrefixes.maxCount else { return false }
+            current.blockedPrefixes.insert(prefix)
+        } else {
+            current.blockedPrefixes.remove(prefix)
+        }
+        SettingsStore.save(current)
+        settings = current
+        Task { await refreshCallProtection(force: true) }
+        return true
+    }
+
+    func restore(_ backup: ListBackup) -> Int {
+        let added = JunkStore.merge(backup.reports)
+        var current = SettingsStore.load()
+        current.allowedCallNumbers.formUnion(backup.allowedNumbers.filter { $0 >= BlocklistBuilder.minimumBlockable })
+        current.personallyBlockedCallNumbers.formUnion(
+            backup.blockedNumbers.filter { $0 >= BlocklistBuilder.minimumBlockable && !current.allowedCallNumbers.contains($0) })
+        current.blockedPrefixes = Set(current.blockedPrefixes.union(
+            backup.blockedPrefixes.filter { BlockedPrefixes.parse(String($0)) == $0 }).sorted().prefix(BlockedPrefixes.maxCount))
+        SettingsStore.save(current)
+        var filter = MessageFilterSettings.load()
+        backup.keywords.forEach { _ = filter.addKeyword($0) }
+        MessageFilterSettings.save(filter)
+        reload()
+        Task { await refreshCallProtection(force: true) }
+        return added
     }
 
     func setPersonalBlock(_ number: Int64, blocked: Bool) {
@@ -253,6 +305,8 @@ final class AppModel: ObservableObject {
         if let lastActive, Date().timeIntervalSince(lastActive) < 5 { return }
         lastActive = Date()
         reload()
+        // The text filter acts only once it can read saved settings, so the first launch writes them.
+        if SharedStorage.backing.data(for: SettingsStore.key) == nil { SettingsStore.save(settings) }
         recordPresenceIfNeeded()
         await Telemetry.shared.record("app_open")
         await CommunitySubmitter.shared.drain()
@@ -348,6 +402,7 @@ struct RootView: View {
             case .active:
                 Task { await model.becameActive() }
             case .background:
+                ListRefresh.schedule()
                 let task = UIApplication.shared.beginBackgroundTask(withName: "telemetry")
                 Task {
                     await Telemetry.shared.flush()
@@ -489,6 +544,8 @@ private struct PhoneDirectoryView: View {
             JunkBackground()
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
+                    NumberCheckCard()
+                    if directory == nil, !loading, error == nil { directoryIntro }
                     if let directory, directory.unlocked {
                         searchCard
                         if searched { resultsCard(directory) }
@@ -509,7 +566,19 @@ private struct PhoneDirectoryView: View {
         .navigationTitle("Search numbers")
         .navigationBarTitleDisplayMode(.inline)
         .junkNavigationStyle()
-        .task { await fetch(.access) }
+    }
+
+    private var directoryIntro: some View {
+        JunkCard {
+            VStack(alignment: .leading, spacing: 12) {
+                Label("Community directory", systemImage: "person.3.fill").font(.headline)
+                Text("Search numbers other people reported. This contacts our server and sends your random installation ID to check access.")
+                    .font(.subheadline).foregroundStyle(JunkTheme.secondaryText)
+                Button("Open the directory") { Task { await fetch(.access) } }
+                    .buttonStyle(.bordered).tint(JunkTheme.mint)
+                    .accessibilityIdentifier("numberSearch.openDirectory")
+            }
+        }
     }
 
     private func lockedCard(_ directory: CommunityClient.Directory) -> some View {
@@ -667,7 +736,7 @@ private struct EmptyLogView: View {
                     Eyebrow(text: "How it works")
                     FeatureRow(number: "01", title: "Capture", detail: "Log a call, paste a message, or share directly from Messages.", icon: "square.and.pencil")
                     Divider().overlay(JunkTheme.line)
-                    FeatureRow(number: "02", title: "Share", detail: "The sender and message join the shared database that powers community call blocking.", icon: "person.3.fill", color: JunkTheme.sky)
+                    FeatureRow(number: "02", title: "Share", detail: "Optional. If you turn it on, the sender and message join the shared database that powers community blocking.", icon: "person.3.fill", color: JunkTheme.sky)
                     Divider().overlay(JunkTheme.line)
                     FeatureRow(number: "03", title: "Send to more places", detail: "Prepare an FCC complaint from your profile or open the other reporting options.", icon: "paperplane.fill", color: JunkTheme.coral)
                 }
@@ -1349,6 +1418,28 @@ struct SettingsView: View {
                     )
                 }
                 .accessibilityIdentifier("settings.privacy")
+                Divider().overlay(JunkTheme.line).padding(.vertical, 10)
+                NavigationLink {
+                    BackupView()
+                } label: {
+                    SettingsLinkRow(
+                        title: "Export and back up",
+                        detail: "Your evidence and lists belong to you",
+                        icon: "square.and.arrow.up.fill", color: JunkTheme.amber
+                    )
+                }
+                .accessibilityIdentifier("settings.backup")
+                Divider().overlay(JunkTheme.line).padding(.vertical, 10)
+                NavigationLink {
+                    AboutView()
+                } label: {
+                    SettingsLinkRow(
+                        title: "Why we built this",
+                        detail: "Open source, private and free",
+                        icon: "heart.fill", color: JunkTheme.coral
+                    )
+                }
+                .accessibilityIdentifier("settings.about")
             }
         }
     }

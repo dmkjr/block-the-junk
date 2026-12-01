@@ -107,6 +107,58 @@ enum CommunityBlocklistStore {
     }
 }
 
+/// Number ranges ("neighbor spoofing"): +1 area code + exchange, 10,000 numbers each.
+enum BlockedPrefixes {
+    static let size: Int64 = 10_000
+    /// Call Directory extensions have little memory, so the number of ranges is capped.
+    static let maxCount = 10
+
+    /// 18435550123 -> 1843555
+    static func prefix(of number: Int64) -> Int64 { number / size }
+
+    /// Accepts "843 555", "(843) 555", "+1 843-555" or a full number in the range.
+    static func parse(_ raw: String) -> Int64? {
+        let allowed = CharacterSet(charactersIn: "+-(). ").union(.decimalDigits)
+        guard raw.unicodeScalars.allSatisfy(allowed.contains) else { return nil }
+        var digits = raw.filter(\.isNumber)
+        if digits.count == 7 || digits.count == 11, digits.hasPrefix("1") { digits.removeFirst() }
+        if digits.count == 10 { digits = String(digits.prefix(6)) }
+        guard digits.range(of: "^[2-9](?!11)[0-9]{2}[2-9](?!11)[0-9]{2}$", options: .regularExpression) != nil else { return nil }
+        // Toll-free ranges carry banks, pharmacies and doctors. Blocking 10,000 of them at once is never the right tool.
+        guard !["800", "833", "844", "855", "866", "877", "888"].contains(digits.prefix(3)) else { return nil }
+        return Int64("1" + digits)
+    }
+
+    static func display(_ prefix: Int64) -> String {
+        let digits = String(prefix).dropFirst()
+        return "(\(digits.prefix(3))) \(digits.suffix(3))-xxxx"
+    }
+
+    /// Numbers these ranges add beyond the ones already blocked or always allowed.
+    static func addedCount(_ prefixes: Set<Int64>, blocked: [Int64], allowed: Set<Int64>) -> Int {
+        let taken = Set(blocked.filter { prefixes.contains(prefix(of: $0)) })
+            .union(allowed.filter { prefixes.contains(prefix(of: $0)) })
+        return prefixes.count * Int(size) - taken.count
+    }
+
+    /// Walks the explicit list and the ranges together, ascending and unique, without building the full list in memory.
+    static func forEachBlocked(numbers: [Int64], prefixes: Set<Int64>, allowed: Set<Int64>, _ body: (Int64) -> Void) {
+        var index = 0
+        func drain(below limit: Int64) {
+            while index < numbers.count, numbers[index] < limit {
+                if !prefixes.contains(prefix(of: numbers[index])) { body(numbers[index]) }
+                index += 1
+            }
+        }
+        for prefix in prefixes.sorted().prefix(maxCount) {
+            let start = prefix * size
+            drain(below: start)
+            for number in start..<(start + size) where !allowed.contains(number) { body(number) }
+        }
+        drain(below: .max)
+    }
+}
+
 enum BlocklistStore {
     static let key = "call-blocklist.v1"
 

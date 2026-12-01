@@ -35,7 +35,8 @@ final class CallProtection: ObservableObject {
         status == .enabled && lastLoadedAt != nil && loadedSnapshot == snapshot.updatedAt && !needsRetry
     }
 
-    var blockedCount: Int { snapshot.numbers.count }
+    @Published private(set) var rangeCount = 0
+    var blockedCount: Int { snapshot.numbers.count + rangeCount }
     var coveredCount: Int { blockedCount + suspectedCount }
 
     var statusTitle: String {
@@ -68,6 +69,7 @@ final class CallProtection: ObservableObject {
             }
         }
         snapshot = BlocklistStore.load()
+        updateRangeCount(SettingsStore.load())
         suspectedCount = ScreeningLabelsStore.load(ScreeningLabelsStore.directoryKey)?.numbers.count ?? 0
         if status == .disabled, loadedSnapshot != nil {
             loadedSnapshot = nil
@@ -92,6 +94,7 @@ final class CallProtection: ObservableObject {
                 )
                 snapshot = BlocklistSnapshot(numbers: lists.blocked, updatedAt: snapshot.updatedAt)
                 suspectedCount = lists.identified.count
+                updateRangeCount(settings)
                 loadedSnapshot = snapshot.updatedAt
                 if force { lastLoadedAt = Date() }
             }
@@ -179,6 +182,7 @@ final class CallProtection: ObservableObject {
                 }
             }
             suspectedCount = lists.identified.count
+            updateRangeCount(current)
             if status == .enabled && (!isCurrent || force) {
                 if await reloadExtension() == nil {
                     let loadedAt = Date()
@@ -207,6 +211,24 @@ final class CallProtection: ObservableObject {
         } else {
             notice = ""
         }
+    }
+
+    private func updateRangeCount(_ settings: CommunitySettings) {
+        rangeCount = BlockedPrefixes.addedCount(settings.blockedPrefixes, blocked: snapshot.numbers, allowed: settings.allowedCallNumbers)
+    }
+
+    /// Which of this iPhone's lists a number is in. Runs on the device; nothing is looked up online.
+    func check(_ number: Int64, settings: CommunitySettings) -> NumberStanding {
+        if settings.allowedCallNumbers.contains(number) { return .alwaysAllowed }
+        if settings.personallyBlockedCallNumbers.contains(number) { return .personallyBlocked }
+        if snapshot.numbers.contains(number) { return .blocked }
+        if settings.blockedPrefixes.contains(BlockedPrefixes.prefix(of: number)) { return .inBlockedRange }
+        let labels = AppEnvironment.isDemo ? Self.demoLabels : ScreeningLabelsStore.load(ScreeningLabelsStore.directoryKey)?.numbers ?? []
+        return labels.contains(number) ? .suspected : .notListed
+    }
+
+    enum NumberStanding {
+        case alwaysAllowed, personallyBlocked, blocked, inBlockedRange, suspected, notListed
     }
 
     private enum ListPreparationError: Error {

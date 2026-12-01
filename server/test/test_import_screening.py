@@ -1,5 +1,8 @@
+from datetime import datetime, timezone
 import io
+import json
 import unittest
+from urllib.error import HTTPError
 from unittest.mock import patch
 
 from server.tools import import_screening
@@ -25,3 +28,32 @@ class ScreeningRequestTests(unittest.TestCase):
         self.assertEqual(headers.get("user-agent"), "BlockTheJunk-Importer/1.0")
         self.assertEqual(headers.get("authorization"), "Bearer test-token")
         self.assertEqual(headers.get("content-type"), "application/json")
+
+
+class RetryTests(unittest.TestCase):
+    def error(self, code):
+        return HTTPError("https://example.test", code, "x", {}, None)
+
+    def test_retries_server_errors_but_never_a_rate_limit(self):
+        with patch.object(import_screening.time, "sleep"):
+            with patch.object(import_screening, "download", side_effect=[self.error(500), "ok"]) as get:
+                self.assertEqual(import_screening.download_retrying("u"), "ok")
+                self.assertEqual(get.call_count, 2)
+            for code, calls in ((429, 1), (404, 1), (500, import_screening.RETRIES)):
+                with patch.object(import_screening, "download", side_effect=self.error(code)) as get:
+                    with self.assertRaises(HTTPError):
+                        import_screening.download_retrying("u")
+                    self.assertEqual(get.call_count, calls)
+
+    def test_ftc_paging_stops_at_the_cap_and_on_a_repeated_page(self):
+        def page(start):
+            return json.dumps({"data": [{"id": str(n), "attributes": {"company-phone-number": "8435550100",
+                                         "created-date": "2026-11-27 10:00:00"}} for n in range(start, start + 50)]})
+        end = datetime(2026, 11, 30, tzinfo=timezone.utc)
+        with patch.object(import_screening.time, "sleep"):
+            with patch.object(import_screening, "download", side_effect=[page(0), page(50), page(100)]) as get:
+                self.assertEqual(len(list(import_screening.ftc_api_rows(end, end, "k", 2))), 100)
+                self.assertEqual(get.call_count, 2)
+            with patch.object(import_screening, "download", return_value=page(0)):
+                with self.assertRaises(ValueError):
+                    list(import_screening.ftc_api_rows(end, end, "k", 5))

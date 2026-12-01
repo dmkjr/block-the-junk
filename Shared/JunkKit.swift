@@ -7,6 +7,9 @@ import Vision
 enum ServiceEndpoint {
     /// Public community service. HTTPS only; no accounts.
     static let baseURL = URL(string: "https://junk.sitekings.net")!
+    static let source = URL(string: "https://github.com/dmkjr/block-the-junk")!
+    static let openData = URL(string: "https://github.com/dmkjr/stop-the-junk-feed")!
+    static let support = URL(string: "https://sitekings.net/support/")!
     static let privacyPolicy = URL(string: "https://sitekings.net/privacy-policy/#report-the-junk")!
 }
 
@@ -361,13 +364,15 @@ enum JunkStore {
         defer { lock.unlock() }
         if let memoryVault { return memoryVault }
         if let data = keychainRead(), let vault = try? JSONDecoder.iso.decode(Vault.self, from: data) {
+            // Earlier builds also kept a readable copy on disk.
+            try? FileManager.default.removeItem(at: fileURL)
             return vault
         }
         guard let data = try? Data(contentsOf: fileURL),
               let vault = try? JSONDecoder.iso.decode(Vault.self, from: data) else {
             return Vault()
         }
-        keychainWrite(data)
+        if keychainWrite(data) { try? FileManager.default.removeItem(at: fileURL) }
         return vault
     }
 
@@ -379,8 +384,17 @@ enum JunkStore {
             return
         }
         let data = (try? JSONEncoder.iso.encode(vault)) ?? Data()
-        keychainWrite(data)
-        try? data.write(to: fileURL, options: .atomic)
+        // The Keychain copy is encrypted and stays on this device. A file would be copied into iCloud and
+        // computer backups, so one exists only where the Keychain group is unavailable (unsigned builds).
+        if keychainWrite(data) {
+            try? FileManager.default.removeItem(at: fileURL)
+        } else {
+            try? data.write(to: fileURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            var url = fileURL
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try? url.setResourceValues(values)
+        }
     }
 
     private static func keychainQuery() -> [String: Any] {
@@ -404,12 +418,15 @@ enum JunkStore {
     @discardableResult
     private static func keychainWrite(_ data: Data) -> Bool {
         let query = keychainQuery()
-        let status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        let status = SecItemUpdate(query as CFDictionary, [
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+        ] as CFDictionary)
         if status == errSecSuccess { return true }
         guard status == errSecItemNotFound else { return false }
         var add = query
         add[kSecValueData as String] = data
-        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
     }
 
@@ -481,6 +498,19 @@ enum JunkStore {
         vault.reports.insert(report, at: 0)
         save(vault)
         return report
+    }
+
+    /// Adds reports from a backup, keeping what is already here. Returns how many were new.
+    static func merge(_ reports: [JunkReport]) -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        var vault = load()
+        let known = Set(vault.reports.map(\.id))
+        let added = reports.filter { !known.contains($0.id) }
+        guard !added.isEmpty else { return 0 }
+        vault.reports = (vault.reports + added).sorted { $0.createdAt > $1.createdAt }
+        save(vault)
+        return added.count
     }
 
     static func update(_ report: JunkReport) {

@@ -10,6 +10,8 @@ import json
 import os
 from pathlib import Path
 import re
+import time
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
@@ -20,7 +22,10 @@ SOURCES = {
 FTC_API = "https://api.ftc.gov/v0/dnc-complaints"
 IMPORT_URL = "https://junk.sitekings.net/v1/admin/screening/snapshot"
 MAX_BYTES = 12 * 1024 * 1024
-MAX_NUMBERS = 2500
+MAX_NUMBERS = 10_000
+FTC_MAX_PAGES = 2000
+FTC_PAUSE_SECONDS = 0.25
+RETRIES = 4
 
 
 class SameOriginRedirect(HTTPRedirectHandler):
@@ -39,6 +44,19 @@ def download(url, data=None, headers=None):
     if len(content) > MAX_BYTES:
         raise ValueError("Source exceeded the download limit")
     return content.decode("utf-8-sig")
+
+
+def download_retrying(url, headers=None):
+    """Both agencies answer with short-lived 5xx errors, so a single failure must not lose a day of labels."""
+    for attempt in range(RETRIES):
+        try:
+            return download(url, headers=headers)
+        except (HTTPError, URLError, TimeoutError, ConnectionError) as error:
+            if isinstance(error, HTTPError) and error.code < 500:
+                raise
+            if attempt == RETRIES - 1:
+                raise
+            time.sleep(2 ** attempt * 2)
 
 
 class FTCFiles(HTMLParser):
@@ -64,7 +82,7 @@ def fcc_rows(start, end):
         "$order": "reports DESC,caller_id_number",
         "$limit": "10000",
     }
-    rows = json.loads(download(SOURCES["fcc"] + "?" + urlencode(params)))
+    rows = json.loads(download_retrying(SOURCES["fcc"] + "?" + urlencode(params)))
     if not isinstance(rows, list) or any(
         not isinstance(row, dict) or not {"caller_id_number", "reports", "last_seen"}.issubset(row) for row in rows
     ):
@@ -72,9 +90,13 @@ def fcc_rows(start, end):
     return ((r["caller_id_number"], r["reports"], r["last_seen"]) for r in rows)
 
 
-def ftc_api_rows(start, end, key, max_pages):
+def ftc_api_rows(start, end, key, max_pages=FTC_MAX_PAGES):
+    """Newest complaints first, one request at a time. The key allows 20,000 requests an hour and is shared,
+    so a run is capped well below that and never retries a rate limit."""
     seen = set()
     for page in range(max_pages):
+        if page:
+            time.sleep(FTC_PAUSE_SECONDS)
         params = {
             "created_date_from": f'"{start.date()}"',
             "created_date_to": f'"{end.date()}"',
@@ -82,7 +104,7 @@ def ftc_api_rows(start, end, key, max_pages):
             "items_per_page": 50,
             "offset": page * 50,
         }
-        payload = json.loads(download(FTC_API + "?" + urlencode(params), headers={"X-Api-Key": key}))
+        payload = json.loads(download_retrying(FTC_API + "?" + urlencode(params), headers={"X-Api-Key": key}))
         data = payload.get("data")
         if not isinstance(data, list):
             raise ValueError("Unexpected FTC API schema")
@@ -164,13 +186,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", choices=SOURCES)
     parser.add_argument("--ftc-csv", action="append", type=Path, default=[], help="Locally downloaded official FTC CSV")
-    parser.add_argument("--ftc-api-pages", type=int, default=20, help="Max pages when FTC_API_KEY is set")
+    parser.add_argument("--ftc-api-pages", type=int, default=FTC_MAX_PAGES, help="Max pages when FTC_API_KEY is set")
     parser.add_argument("--publish", action="store_true", help="Replace this source snapshot using SCREENING_IMPORT_TOKEN")
     args = parser.parse_args()
     if args.source != "ftc" and args.ftc_csv:
         parser.error("--ftc-csv requires the ftc source")
-    if not 1 <= args.ftc_api_pages <= 50:
-        parser.error("--ftc-api-pages must be between 1 and 50")
+    if not 1 <= args.ftc_api_pages <= FTC_MAX_PAGES:
+        parser.error(f"--ftc-api-pages must be between 1 and {FTC_MAX_PAGES}")
     end = datetime.now(timezone.utc)
     start = end - timedelta(days=30)
     if args.source == "fcc":

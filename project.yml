@@ -11,7 +11,7 @@ settings:
     TARGETED_DEVICE_FAMILY: "1,2"
     CODE_SIGN_STYLE: Automatic
     MARKETING_VERSION: "1.0.0"
-    CURRENT_PROJECT_VERSION: "4"
+    CURRENT_PROJECT_VERSION: "20"
   configs:
     Release:
       CODE_SIGN_STYLE: Manual
@@ -35,6 +35,8 @@ targets:
         embed: true
       - target: ReportNative
         embed: true
+      - target: ReportFilter
+        embed: true
     info:
       path: App/Info.plist
       properties:
@@ -42,6 +44,8 @@ targets:
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         ITSAppUsesNonExemptEncryption: false
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [net.sitekings.reportthejunk.refresh]
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
@@ -64,7 +68,7 @@ targets:
         Release:
           CODE_SIGN_STYLE: Manual
           CODE_SIGN_IDENTITY: "Apple Distribution: SiteKings LLC. (37Y7346V62)"
-          PROVISIONING_PROFILE_SPECIFIER: "Report the Junk App Store"
+          PROVISIONING_PROFILE_SPECIFIER: "Block The Junk SK App Store"
   ReportShare:
     type: app-extension
     platform: iOS
@@ -103,7 +107,7 @@ targets:
         Release:
           CODE_SIGN_STYLE: Manual
           CODE_SIGN_IDENTITY: "Apple Distribution: SiteKings LLC. (37Y7346V62)"
-          PROVISIONING_PROFILE_SPECIFIER: "Report the Junk Share App Store"
+          PROVISIONING_PROFILE_SPECIFIER: "Block The Junk Share SK App Store"
   ReportBlocker:
     type: app-extension
     platform: iOS
@@ -137,7 +141,7 @@ targets:
         Release:
           CODE_SIGN_STYLE: Manual
           CODE_SIGN_IDENTITY: "Apple Distribution: SiteKings LLC. (37Y7346V62)"
-          PROVISIONING_PROFILE_SPECIFIER: "Report the Junk Blocker App Store"
+          PROVISIONING_PROFILE_SPECIFIER: "Block The Junk Blocker SK App Store"
   ReportNative:
     type: app-extension
     platform: iOS
@@ -173,7 +177,42 @@ targets:
         Release:
           CODE_SIGN_STYLE: Manual
           CODE_SIGN_IDENTITY: "Apple Distribution: SiteKings LLC. (37Y7346V62)"
-          PROVISIONING_PROFILE_SPECIFIER: "Block The Junk Native Report App Store"
+          PROVISIONING_PROFILE_SPECIFIER: "Block The Junk Native Report SK App Store"
+  ReportFilter:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: MessageFilter
+        excludes:
+          - Info.plist
+          - MessageFilter.entitlements
+      - path: Shared/JunkKit.swift
+      - path: Shared/BlocklistKit.swift
+      - path: Shared/SharedStorage.swift
+      - path: Shared/Destinations.swift
+      - path: Shared/MessageFilterKit.swift
+    info:
+      path: MessageFilter/Info.plist
+      properties:
+        CFBundleDisplayName: Block The Junk
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.identitylookup.message-filter
+          NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).MessageFilterExtension"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: net.sitekings.reportthejunk.message-filter
+        PRODUCT_NAME: ReportFilter
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: MessageFilter/MessageFilter.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+      configs:
+        Release:
+          CODE_SIGN_STYLE: Manual
+          CODE_SIGN_IDENTITY: "Apple Distribution: SiteKings LLC. (37Y7346V62)"
+          PROVISIONING_PROFILE_SPECIFIER: "Block The Junk Message Filter SK App Store"
   ReportTheJunkTests:
     type: bundle.unit-test
     platform: iOS
@@ -203,6 +242,8 @@ schemes:
         ReportTheJunk: all
         ReportShare: all
         ReportBlocker: all
+        ReportNative: all
+        ReportFilter: all
         ReportTheJunkTests: [test]
         ReportTheJunkUITests: [test]
     run:

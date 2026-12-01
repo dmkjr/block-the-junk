@@ -140,6 +140,7 @@ final class FirstRunWizardUITests: XCTestCase {
         let directory = app.buttons["reports.numberSearch"]
         XCTAssertTrue(directory.waitForExistence(timeout: 4))
         directory.tap()
+        app.buttons["numberSearch.openDirectory"].tap()
         let progress = app.staticTexts["numberSearch.progress"]
         XCTAssertTrue(progress.waitForExistence(timeout: 4))
         XCTAssertEqual(progress.label, "2 of 3 validated")
