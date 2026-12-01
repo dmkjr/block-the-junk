@@ -35,48 +35,66 @@ rate-limit counter rows. It also removes device-presence hashes outside the 30-d
 Reports are not touched; users delete theirs with `DELETE /v1/installs/{id}`.
 Test it locally with `npx wrangler dev --test-scheduled` then `curl "http://localhost:8787/__scheduled"`.
 
-## FTC screening import
+## Hosted FTC and FCC screening feeds
 
-The m5-studio screening scheduler runs FCC and FTC independently. The FTC job
-downloads all published [FTC daily files](https://www.ftc.gov/policy-notices/open-government/data-sets/do-not-call-data)
-that can contain data for the previous 30 days. It keeps normalized numbers and
-counts by call date, falling back to the complaint date when the call date is
-missing. A stale index, failed download, malformed file, or candidate overflow
-fails the run before upload. The last complete snapshot stays in place and
-expires after 48 hours.
+The m5-studio scheduler aggregates the official [FTC daily files](https://www.ftc.gov/policy-notices/open-government/data-sets/do-not-call-data)
+for a rolling 30-day window and refreshes the [FCC unwanted-calls feed](https://opendata.fcc.gov/Consumer/Consumer-Complaints-Data-Unwanted-Calls/vakf-fz8e).
+It retains the running FCC candidate limit of 2,500 and allows up to 300,000
+FTC candidates. The compiler retains one-complaint candidates until after
+combining agencies, then keeps numbers with at least two complaints. It records
+an expiry for each source contribution so a mixed-source match can drop as soon
+as one required complaint ages out.
 
-The FTC route accepts up to 300,000 distinct candidates, including singletons
-that can qualify alongside an FCC complaint. The existing FCC snapshot route
-and importer continue to use their own limits. Each full upload replaces the
-FTC candidates and snapshot timestamp in one D1 transaction.
+The scheduler keeps the last successful snapshot for each agency in a private
+state directory. The first publication requires both sources. On later runs
+each source's last successful snapshot can contribute for up to 48 hours.
+FTC uses all daily files in the published window and rejects an incomplete run.
+
+DelfinIQ stores the compiled agency snapshot outside the site docroot and
+replaces it atomically. Its authenticated PHP origin renders the app's existing
+JSON label feed and the public combined CSV. The existing Worker reads current
+moderation and community records from D1 and supplies them at request time.
+Community blocking keeps its existing approval and corroboration rules. The
+Worker streams the result through the existing URLs. Agency candidates are
+stored on m5-studio, and the compiled feed on DelfinIQ.
 
 ### Ship Captain rollout
 
-1. Confirm the existing `report-the-junk` Worker, D1 database, and Workers Paid
-   capacity. Daily replacement inserts and deletes roughly 196,000 candidates
-   apiece, which exceeds the [D1 Free plan's write quota](https://developers.cloudflare.com/d1/platform/pricing/). Record the last healthy Worker version
-   and preserve the existing scheduled tools and LaunchAgent for rollback.
-2. Apply additive migration `0005_full_ftc_screening.sql` before deploying the
-   Worker. Verify the current label and community feeds immediately afterward.
-   The Worker reads the legacy FTC snapshot until a full snapshot is accepted.
-3. Stage `server/tools` with its lockfile alongside the existing scheduler.
-   Install dependencies with `npm ci --omit=dev` from that directory. Use
-   Node 20 or later, set `PLAYWRIGHT_BROWSERS_PATH` to the approved browser
-   cache on m5-studio, and install Firefox there with
-   `./node_modules/.bin/playwright install firefox`. Test the FTC dry run under
-   the scheduler's working environment before switching the existing LaunchAgent.
-   The scheduler still reads `SCREENING_IMPORT_TOKEN` from the existing private
-   credential file.
-4. Run a first full FTC publish with the existing FCC snapshot in place, then
-   verify the live labels, the combined CSV, and the community blocklist. The
-   December 1 replay rebuilt the 852-label baseline and produced 18,027 labels
-   from 195,911 FTC candidates. Current inputs and expiry can change that count.
-   Switch the scheduler after the publish succeeds and verify both sources on
-   its next run. Report aggregate counts only.
-5. If rollback is needed, restore the previous Worker and scheduler together.
-   The additive tables are safe to leave in place. The rollback Worker reads
-   the original snapshot table, which the full FTC route never rewrites. Verify
-   an older scheduled run refreshes that snapshot if it has expired.
+1. Verify the existing Block The Junk DelfinIQ site and the approved web27
+   deployment access. Back up the scoped paths, then place
+   `server/feed-origin/index.php` at `<docroot>/_screening/index.php`. The
+   origin requires PHP 8.1 or later. Create a PHP-user-owned, private
+   `.block-the-junk-screening` directory beside the docroot. Its
+   `credentials.json` holds separate random `read_key` and `publish_key`
+   values of at least 32 characters each. Verify the private directory is
+   outside every public docroot and that unauthenticated POST returns 401.
+   The route accepts up to 6 MiB of input and 100,000 compiled rows.
+2. Stage `server/tools` in the scheduler's runtime directory and run
+   `npm ci --omit=dev` there. Use Node 20 or later. Set
+   `PLAYWRIGHT_BROWSERS_PATH` to the approved browser-cache path on m5-studio
+   and install Firefox there with `./node_modules/.bin/playwright install firefox`.
+   Create a scheduler-owned mode-0600 JSON config with `SCREENING_PUBLISH_URL`
+   set to the HTTPS PHP endpoint and `SCREENING_PUBLISH_TOKEN` set to the
+   `publish_key`. Run `run_screening_imports.py --secrets <config> --state-dir <private directory>`
+   using the scheduled environment. Verify both sources refreshed and the
+   origin's authenticated JSON and CSV agree before Worker cutover.
+3. Deploy the Worker on its existing Free plan and D1 binding. Set
+   `SCREENING_ORIGIN` to the HTTPS endpoint and `SCREENING_ORIGIN_TOKEN` to
+   the `read_key`. This release uses the existing schema. Before origin
+   configuration, the Worker serves the legacy agency snapshots. A configured
+   origin failure returns 503 so clients can distinguish failure from an empty
+   feed. Use the normal Free-plan Worker CPU settings.
+4. Verify `/v1/screening/labels` and `/v1/public/screening.csv` on
+   `junk.sitekings.net`, plus `/v1/blocklist`, the community CSV, and
+   `/health`. Compare JSON and CSV agency totals while accounting for their
+   existing community inclusion rules. The reference replay rebuilt 852
+   labels, then returned 18,027 with the full FTC window and the same FCC and
+   moderation inputs. Live inputs and expiry determine the actual count.
+5. Switch the existing m5-studio LaunchAgent to the staged runner with
+   `--secrets`, `--state-dir`, and the browser-cache environment. Verify
+   the scheduled process publishes both sources and report aggregate counts.
+   For rollback, restore the previous Worker version and scheduler tools and
+   refresh the legacy snapshots through the previous scheduled path.
 
 ## Tests
 

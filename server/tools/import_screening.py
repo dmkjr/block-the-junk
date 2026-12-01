@@ -20,9 +20,8 @@ SOURCES = {
     "fcc": "https://opendata.fcc.gov/resource/vakf-fz8e.json",
     "ftc": "https://www.ftc.gov/policy-notices/open-government/data-sets/do-not-call-data",
 }
-IMPORT_URL = "https://junk.sitekings.net/v1/admin/screening/snapshot"
 MAX_BYTES = 12 * 1024 * 1024
-FCC_MAX_NUMBERS = 10_000
+FCC_MAX_NUMBERS = 2500
 FTC_MAX_NUMBERS = 300_000
 FTC_FILE = re.compile(r"DNC_Complaint_Numbers_\d{4}-\d{2}-\d{2}\.csv")
 RETRIES = 4
@@ -164,59 +163,44 @@ def collect(rows, start, end, source):
             for number, (reports, seen) in ranked[:FCC_MAX_NUMBERS]]
 
 
+def build_snapshot(source, end, files=()):
+    start = end - timedelta(days=30)
+    if source == "fcc":
+        candidates = collect(fcc_rows(start, end), start, end, source)
+    elif files:
+        candidates = collect((row for file in files for row in ftc_rows(file)), start, end, source)
+    else:
+        with tempfile.TemporaryDirectory(prefix="block-the-junk-ftc-") as directory:
+            files = download_ftc_files(Path(directory), start, end)
+            candidates = collect((row for file in files for row in ftc_rows(file)), start, end, source)
+    if not candidates:
+        raise ValueError(f"{source.upper()} returned no usable numbers")
+    return {"source": source, "collected_at": int(end.timestamp()), "candidates": candidates}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", choices=SOURCES)
-    parser.add_argument("--ftc-csv", action="append", type=Path, default=[], help="Replay a local official FTC CSV without publishing")
+    parser.add_argument("--ftc-csv", action="append", type=Path, default=[], help="Replay a local official FTC CSV")
     parser.add_argument("--as-of", help="UTC ISO timestamp for an offline FTC replay")
-    parser.add_argument("--snapshot-file", type=Path, help="Write a dry-run payload to a new local file")
-    parser.add_argument("--publish", action="store_true", help="Replace this source snapshot using SCREENING_IMPORT_TOKEN")
+    parser.add_argument("--snapshot-file", type=Path, help="Write the source snapshot to a new local file")
     args = parser.parse_args()
     if (args.ftc_csv and args.source != "ftc") or (args.as_of and not args.ftc_csv):
         parser.error("--ftc-csv is FTC-only and --as-of requires local FTC files")
-    if args.publish and (args.ftc_csv or args.snapshot_file):
-        parser.error("Local replay and snapshot file output are available only in dry runs")
     if len({file.resolve() for file in args.ftc_csv}) != len(args.ftc_csv):
         parser.error("FTC replay files must be unique")
-    token = os.environ.get("SCREENING_IMPORT_TOKEN")
-    if args.publish and not token:
-        parser.error("SCREENING_IMPORT_TOKEN is required with --publish")
     end = datetime.now(timezone.utc)
     if args.as_of:
         cutoff = timestamp(args.as_of)
         if cutoff is None:
             parser.error("--as-of must be an ISO timestamp")
         end = datetime.fromtimestamp(cutoff, timezone.utc)
-    start = end - timedelta(days=30)
-
-    if args.source == "fcc":
-        candidates = collect(fcc_rows(start, end), start, end, "fcc")
-    elif args.ftc_csv:
-        candidates = collect((row for file in args.ftc_csv for row in ftc_rows(file)), start, end, "ftc")
-    else:
-        with tempfile.TemporaryDirectory(prefix="block-the-junk-ftc-") as directory:
-            files = download_ftc_files(Path(directory), start, end)
-            candidates = collect((row for file in files for row in ftc_rows(file)), start, end, "ftc")
-    if not candidates:
-        raise ValueError("Source returned no usable numbers, existing snapshot was retained")
-
-    snapshot = {"source": args.source, "collected_at": int(end.timestamp()), "candidates": candidates}
-    if not args.publish:
-        if args.snapshot_file:
-            fd = os.open(args.snapshot_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            with os.fdopen(fd, "w", encoding="utf-8") as output:
-                json.dump(snapshot, output, separators=(",", ":"))
-        print(json.dumps({"source": args.source, "candidates": len(candidates)}))
-        return
-
-    endpoint = IMPORT_URL + ("/ftc" if args.source == "ftc" else "")
-    payload = json.dumps(snapshot, separators=(",", ":")).encode()
-    result = json.loads(download(endpoint, data=payload, headers={
-        "Authorization": "Bearer " + token, "Content-Type": "application/json",
-    }))
-    if result.get("accepted") != len(candidates):
-        raise ValueError("Worker did not accept the complete snapshot")
-    print(json.dumps({"source": args.source, "accepted": result["accepted"]}))
+    snapshot = build_snapshot(args.source, end, args.ftc_csv)
+    if args.snapshot_file:
+        fd = os.open(args.snapshot_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as output:
+            json.dump(snapshot, output, separators=(",", ":"))
+    print(json.dumps({"source": args.source, "candidates": len(snapshot["candidates"])}))
 
 
 if __name__ == "__main__":

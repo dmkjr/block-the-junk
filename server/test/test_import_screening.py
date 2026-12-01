@@ -6,7 +6,7 @@ import unittest
 from urllib.error import HTTPError
 from unittest.mock import patch
 
-from server.tools import import_screening
+from server.tools import import_screening, run_screening_imports
 
 
 class ScreeningRequestTests(unittest.TestCase):
@@ -16,9 +16,9 @@ class ScreeningRequestTests(unittest.TestCase):
             opener = build_opener.return_value
             opener.open.return_value = io.BytesIO(b'{"accepted":0}')
             result = import_screening.download(
-                import_screening.IMPORT_URL,
+                "https://example.test/_screening/index.php",
                 data=payload,
-                headers={"Authorization": "Bearer test-token", "Content-Type": "application/json"},
+                headers={"X-Screening-Key": "test-token", "Content-Type": "application/json"},
             )
 
         request = opener.open.call_args.args[0]
@@ -27,7 +27,7 @@ class ScreeningRequestTests(unittest.TestCase):
         self.assertEqual(request.get_method(), "POST")
         self.assertEqual(request.data, payload)
         self.assertEqual(headers.get("user-agent"), "BlockTheJunk-Importer/1.0")
-        self.assertEqual(headers.get("authorization"), "Bearer test-token")
+        self.assertEqual(headers.get("x-screening-key"), "test-token")
         self.assertEqual(headers.get("content-type"), "application/json")
 
 
@@ -67,3 +67,56 @@ class RetryTests(unittest.TestCase):
                 list(import_screening.ftc_rows(file))
             file.write_text("Company_Phone_Number,Violation_Date,Created_Date\n8435550100,,2026-11-27\n")
             self.assertEqual(list(import_screening.ftc_rows(file)), [("8435550100", 1, "2026-11-27")])
+
+
+class CompiledFeedTests(unittest.TestCase):
+    def test_agencies_join_and_expire_independently(self):
+        now = 1_800_000_000
+        shared = "+18435550180"
+        fcc_only = "+18435550181"
+        ftc_only = "+18435550182"
+        single = "+18435550183"
+        snapshots = {
+            "fcc": {"collected_at": now, "candidates": [
+                {"number": shared, "reports": 1, "last_seen": now},
+                {"number": fcc_only, "reports": 2, "last_seen": now},
+            ]},
+            "ftc": {"collected_at": now - 1, "candidates": [
+                (shared, 1, now - run_screening_imports.WINDOW + 7),
+                (ftc_only, 2, now - 1),
+                (single, 1, now - 1),
+            ]},
+        }
+        feed = run_screening_imports.build_feed(snapshots, now)
+        self.assertEqual(feed["rows"][0], [shared, 1, 1, now + 172800, now + 7])
+        self.assertEqual([row[0] for row in feed["rows"]], [shared, fcc_only, ftc_only])
+        self.assertEqual([row[0] for row in run_screening_imports.build_feed(snapshots, now + 7)["rows"]],
+                         [fcc_only, ftc_only])
+
+    def test_scheduler_keeps_last_good_source_and_requires_both_at_bootstrap(self):
+        def good(source, end):
+            collected = int(end.timestamp())
+            if source == "fcc":
+                candidates = [{"number": "+18435550180", "reports": 2, "last_seen": collected}]
+            else:
+                candidates = [("+18435550181", 2, collected)]
+            return {"source": source, "collected_at": collected, "candidates": candidates}
+
+        def failing(source, end):
+            if source == "ftc":
+                raise OSError("unavailable")
+            return good(source, end)
+
+        with TemporaryDirectory() as folder:
+            state = Path(folder)
+            published = []
+            def publish(feed):
+                published.append(feed)
+                return {"accepted": len(feed["rows"])}
+
+            with self.assertRaisesRegex(ValueError, "requires both"):
+                run_screening_imports.run_sources(state, publish, failing)
+            self.assertEqual(published, [])
+            self.assertFalse(run_screening_imports.run_sources(state, publish, good))
+            self.assertTrue(run_screening_imports.run_sources(state, publish, failing))
+            self.assertEqual([len(result["rows"]) for result in published], [2, 2])

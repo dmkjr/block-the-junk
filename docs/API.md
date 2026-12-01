@@ -91,16 +91,14 @@ Aggregates are recomputed so deleted reports stop counting toward the blocklist.
 
 ## GET /v1/screening/labels
 
-Returns `numbers` as a sorted, unique array of E.164 strings and `expires_at` as
-Unix seconds. A number with two recent FTC or FCC complaints combined qualifies
-for a spam label. A single complaint from each agency also qualifies. The server
-excludes protected, suppressed, and reassigned numbers and omits expired
-snapshots. Community labels follow the existing community-report threshold.
-Community blocking still requires human approval and corroboration.
+Returns sorted, unique E.164 strings in `numbers` and an `expires_at` Unix
+timestamp. Two recent agency complaints qualify a number for a spam label.
+A single complaint from each agency also qualifies. The server applies the
+current protected, suppressed and reassigned numbers and the existing community
+threshold. Community blocking requires human approval and corroboration.
 
-`GET /v1/public/screening.csv` includes agency complaint counts in separate
-`fcc_report_count` and `ftc_report_count` columns. The community-only CSV stays
-at `GET /v1/public/blocklist.csv`.
+`GET /v1/public/screening.csv` carries separate FCC and FTC report counts. The
+community-only CSV remains at `GET /v1/public/blocklist.csv`.
 
 ### Screening sources
 

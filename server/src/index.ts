@@ -9,6 +9,8 @@ export interface Env {
   DASHBOARD_TOKEN?: string;
   PHONE_REVIEW_TOKEN?: string;
   SCREENING_IMPORT_TOKEN?: string;
+  SCREENING_ORIGIN?: string;
+  SCREENING_ORIGIN_TOKEN?: string;
   /** Stable, random server-side key for the anonymous device counter only. */
   DEVICE_COUNT_HMAC_KEY?: string;
   /** Workers Rate Limiting binding keyed by client IP. In-memory at the edge; the IP is never stored. */
@@ -313,72 +315,19 @@ async function requireServiceToken(req: Request, token: string | undefined): Pro
 
 }
 
-const LEGACY_SCREENING_IMPORT_MAX = 10_000;
-const COMMUNITY_SCREENING_MAX = 10_000;
-const FTC_IMPORT_MAX = 300_000;
-const FTC_IMPORT_CHUNK = 5_000;
-const FTC_IMPORT_MAX_BODY_BYTES = 14 * 1024 * 1024;
+const SCREENING_IMPORT_MAX = 10_000;
 /** 10,000 candidates are about 650 KB, above the limit for public requests. */
 const SCREENING_MAX_BODY_BYTES = 1536 * 1024;
 const SCREENING_MAX_AGE = 2 * 86400;
 const COMPLAINT_MAX_AGE = 30 * 86400;
 type ScreeningCandidate = { number: string; reports: number; last_seen: number };
 type ExternalReportCounts = { fcc: number; ftc: number };
-type LegacyScreeningSnapshot = {
-  source: keyof ExternalReportCounts; collected_at: number; candidates_json: string;
-};
 
-async function importFullFtc(env: Env, candidates: unknown[], collected: number): Promise<Response> {
-  const seen = new Set<string>();
-  for (const row of candidates) {
-    if (!Array.isArray(row) || row.length !== 3 || !validScreeningCandidate(row[0], row[1], row[2], collected, seen)) {
-      throw new HttpError(400, "Invalid screening candidate.", PRIVATE_HEADERS);
-    }
-  }
-
-  // The snapshot timestamp and all rows change together. An older request
-  // cannot delete or insert candidates if a newer upload finishes first.
-  const writable = "NOT EXISTS (SELECT 1 FROM ftc_screening_snapshot WHERE collected_at >= ?)";
-  const statements = [env.DB.prepare(`DELETE FROM ftc_screening_candidates WHERE ${writable}`).bind(collected)];
-  for (let start = 0; start < candidates.length; start += FTC_IMPORT_CHUNK) {
-    const chunk = JSON.stringify(candidates.slice(start, start + FTC_IMPORT_CHUNK));
-    statements.push(env.DB.prepare(`
-      INSERT INTO ftc_screening_candidates (number, reports, last_seen)
-      SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]')
-      FROM json_each(?) WHERE ${writable}`
-    ).bind(chunk, collected));
-  }
-  statements.push(env.DB.prepare(`
-    INSERT INTO ftc_screening_snapshot (id, collected_at) VALUES (1, ?)
-    ON CONFLICT (id) DO UPDATE SET collected_at = excluded.collected_at
-    WHERE excluded.collected_at > ftc_screening_snapshot.collected_at`
-  ).bind(collected));
-
-  const results = await env.DB.batch(statements);
-  if (!results.at(-1)?.meta.changes) {
-    throw new HttpError(409, "A snapshot with this timestamp or newer is already active.", PRIVATE_HEADERS);
-  }
-  return json({ accepted: candidates.length }, 200, PRIVATE_HEADERS);
-}
-
-function validScreeningCandidate(
-  number: unknown, reports: unknown, lastSeen: unknown, collected: number, seen: Set<string>,
-): boolean {
-  if (typeof number !== "string" || !/^\+1[2-9]\d{2}[2-9]\d{6}$/.test(number) || seen.has(number) ||
-      typeof reports !== "number" || !Number.isSafeInteger(reports) || reports < 1 ||
-      typeof lastSeen !== "number" || !Number.isSafeInteger(lastSeen) ||
-      lastSeen > collected + 60 || lastSeen <= collected - COMPLAINT_MAX_AGE) return false;
-  seen.add(number);
-  return true;
-}
-
-async function importScreening(req: Request, env: Env, isFullFtc: boolean): Promise<Response> {
+async function importScreening(req: Request, env: Env): Promise<Response> {
   await requireServiceToken(req, env.SCREENING_IMPORT_TOKEN);
-  const body = await readJson(req, isFullFtc ? FTC_IMPORT_MAX_BODY_BYTES : SCREENING_MAX_BODY_BYTES);
-  if ((isFullFtc && body.source !== "ftc") || (body.source !== "fcc" && body.source !== "ftc") ||
-      !Array.isArray(body.candidates) ||
-      (isFullFtc ? body.candidates.length === 0 || body.candidates.length > FTC_IMPORT_MAX :
-        body.candidates.length > LEGACY_SCREENING_IMPORT_MAX) ||
+  const body = await readJson(req, SCREENING_MAX_BODY_BYTES);
+  if ((body.source !== "fcc" && body.source !== "ftc") ||
+      !Array.isArray(body.candidates) || body.candidates.length > SCREENING_IMPORT_MAX ||
       typeof body.collected_at !== "number" || !Number.isSafeInteger(body.collected_at)) {
     throw new HttpError(400, "Invalid screening snapshot.", PRIVATE_HEADERS);
   }
@@ -387,15 +336,18 @@ async function importScreening(req: Request, env: Env, isFullFtc: boolean): Prom
   if (collected > timestamp + 60 || collected <= timestamp - SCREENING_MAX_AGE) {
     throw new HttpError(400, "Screening snapshot timestamp is out of range.", PRIVATE_HEADERS);
   }
-  if (isFullFtc) return importFullFtc(env, body.candidates, collected);
   const seen = new Set<string>();
   const rows: ScreeningCandidate[] = [];
   for (const candidate of body.candidates) {
-    if (!isObj(candidate) || !validScreeningCandidate(candidate.number, candidate.reports, candidate.last_seen, collected, seen)) {
+    if (!isObj(candidate) || typeof candidate.number !== "string" ||
+        !/^\+1[2-9]\d{2}[2-9]\d{6}$/.test(candidate.number) || seen.has(candidate.number) ||
+        typeof candidate.reports !== "number" || !Number.isSafeInteger(candidate.reports) || candidate.reports < 1 ||
+        typeof candidate.last_seen !== "number" || !Number.isSafeInteger(candidate.last_seen) ||
+        candidate.last_seen > collected + 60 || candidate.last_seen <= collected - COMPLAINT_MAX_AGE) {
       throw new HttpError(400, "Invalid screening candidate.", PRIVATE_HEADERS);
     }
-    const { number, reports, last_seen } = candidate as ScreeningCandidate;
-    rows.push({ number, reports, last_seen });
+    seen.add(candidate.number);
+    rows.push({ number: candidate.number, reports: candidate.reports, last_seen: candidate.last_seen });
   }
   await env.DB.prepare(
     "INSERT INTO screening_sources (source, collected_at, candidates_json) VALUES (?, ?, ?) " +
@@ -407,72 +359,79 @@ async function importScreening(req: Request, env: Env, isFullFtc: boolean): Prom
 
 async function externalScreeningNumbers(env: Env) {
   const timestamp = now();
-  const snapshotCutoff = timestamp - SCREENING_MAX_AGE;
-  const complaintCutoff = timestamp - COMPLAINT_MAX_AGE;
-  const [legacyResult, protectedResult, ftcSnapshotResult, ftcCandidateResult] = await env.DB.batch([
-    env.DB.prepare(`
-      SELECT source, collected_at, candidates_json FROM screening_sources
-      WHERE collected_at > ? AND (source = 'fcc' OR NOT EXISTS (SELECT 1 FROM ftc_screening_snapshot))`
-    ).bind(snapshotCutoff),
-    env.DB.prepare(`SELECT number FROM protected_numbers UNION ${SUPPRESSED_SQL}`),
-    env.DB.prepare("SELECT collected_at FROM ftc_screening_snapshot WHERE collected_at > ?").bind(snapshotCutoff),
-    // Use the partial index for repeat reports and point reads for FTC
-    // singletons that can meet the threshold with a current FCC report.
-    env.DB.prepare(`
-      SELECT candidate.number, candidate.reports, candidate.last_seen
-      FROM ftc_screening_candidates AS candidate
-      WHERE candidate.reports >= 2 AND candidate.last_seen > ?
-        AND EXISTS (SELECT 1 FROM ftc_screening_snapshot WHERE collected_at > ?)
-      UNION ALL
-      SELECT candidate.number, candidate.reports, candidate.last_seen
-      FROM screening_sources AS snapshot
-      JOIN json_each(snapshot.candidates_json) AS fcc
-      JOIN ftc_screening_candidates AS candidate ON candidate.number = json_extract(fcc.value, '$.number')
-      WHERE snapshot.source = 'fcc' AND snapshot.collected_at > ?
-        AND json_extract(fcc.value, '$.last_seen') > ?
-        AND candidate.reports = 1 AND candidate.last_seen > ?
-        AND EXISTS (SELECT 1 FROM ftc_screening_snapshot WHERE collected_at > ?)`
-    ).bind(complaintCutoff, snapshotCutoff, snapshotCutoff, complaintCutoff, complaintCutoff, snapshotCutoff),
-  ]) as [D1Result<LegacyScreeningSnapshot>, D1Result<{ number: string }>,
-    D1Result<{ collected_at: number }>, D1Result<ScreeningCandidate>];
-  const protectedNumbers = new Set(protectedResult.results.map(row => normalizeAny(row.number) ?? row.number));
+  const snapshots = await env.DB.prepare(
+    "SELECT source, collected_at, candidates_json FROM screening_sources WHERE collected_at > ? AND source IN ('fcc', 'ftc')",
+  ).bind(timestamp - SCREENING_MAX_AGE).all<{
+    source: keyof ExternalReportCounts; collected_at: number; candidates_json: string;
+  }>();
+  const protectedRows = await env.DB.prepare(`SELECT number FROM protected_numbers UNION ${SUPPRESSED_SQL}`).all<{ number: string }>();
+  const protectedNumbers = new Set(protectedRows.results.map(row => normalizeAny(row.number) ?? row.number));
   const counts = new Map<string, ExternalReportCounts>();
   let expiresAt = timestamp + 6 * 3600;
-
-  function addSnapshot(source: keyof ExternalReportCounts, collectedAt: number, rows: ScreeningCandidate[]) {
-    expiresAt = Math.min(expiresAt, collectedAt + SCREENING_MAX_AGE);
-    for (const row of rows) {
-      if (row.last_seen <= complaintCutoff || protectedNumbers.has(row.number)) continue;
+  for (const snapshot of snapshots.results) {
+    expiresAt = Math.min(expiresAt, snapshot.collected_at + SCREENING_MAX_AGE);
+    for (const row of JSON.parse(snapshot.candidates_json) as ScreeningCandidate[]) {
+      if (row.last_seen <= timestamp - COMPLAINT_MAX_AGE || protectedNumbers.has(row.number)) continue;
       const reports = counts.get(row.number) ?? { fcc: 0, ftc: 0 };
-      reports[source] += row.reports;
+      reports[snapshot.source] += row.reports;
       counts.set(row.number, reports);
       expiresAt = Math.min(expiresAt, row.last_seen + COMPLAINT_MAX_AGE);
     }
   }
-
-  for (const snapshot of legacyResult.results) {
-    addSnapshot(snapshot.source, snapshot.collected_at, JSON.parse(snapshot.candidates_json));
-  }
-  const ftcSnapshot = ftcSnapshotResult.results[0];
-  if (ftcSnapshot) addSnapshot("ftc", ftcSnapshot.collected_at, ftcCandidateResult.results);
   for (const [number, reports] of counts) {
     if (reports.fcc + reports.ftc < 2) counts.delete(number);
   }
   return { counts, expiresAt };
 }
 
+async function hostedScreening(
+  env: Env, mode: "labels" | "csv", community: [string, number, number?][],
+): Promise<Response> {
+  const origin = env.SCREENING_ORIGIN ? URL.parse(env.SCREENING_ORIGIN) : null;
+  if (!origin || origin.protocol !== "https:" || origin.username || origin.password ||
+      origin.search || origin.hash || !env.SCREENING_ORIGIN_TOKEN) {
+    throw new HttpError(503, "Screening origin is unavailable.", PRIVATE_HEADERS);
+  }
+  const rows = await env.DB.prepare(`SELECT number FROM protected_numbers UNION ${SUPPRESSED_SQL}`).all<{ number: string }>();
+  const excluded = rows.results.map(row => normalizeAny(row.number) ?? row.number);
+  const type = mode === "labels" ? "application/json" : "text/csv; charset=utf-8";
+  let remote: Response;
+  try {
+    remote = await fetch(origin, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Screening-Key": env.SCREENING_ORIGIN_TOKEN },
+      body: JSON.stringify({ mode, community, excluded }),
+      redirect: "error",
+      signal: AbortSignal.timeout(8000),
+    });
+  } catch {
+    throw new HttpError(503, "Screening origin is unavailable.", PRIVATE_HEADERS);
+  }
+  const maxAge = remote.headers.get("X-Screening-Max-Age");
+  const mediaType = remote.headers.get("Content-Type")?.split(";", 1)[0].trim().toLowerCase();
+  if (!remote.ok || !remote.body || mediaType !== type.split(";", 1)[0] ||
+      maxAge === null || !/^\d{1,3}$/.test(maxAge) || Number(maxAge) > 300) {
+    await remote.body?.cancel();
+    throw new HttpError(503, "Screening origin is unavailable.", PRIVATE_HEADERS);
+  }
+  return new Response(remote.body, {
+    headers: { ...PUBLIC_HEADERS, "Content-Type": type, "Cache-Control": `public, max-age=${maxAge}` },
+  });
+}
+
 async function screeningLabels(env: Env): Promise<Response> {
   const timestamp = now();
-  const [external, community] = await Promise.all([
-    externalScreeningNumbers(env),
-    env.DB.prepare(`
+  const community = await env.DB.prepare(`
       SELECT address, last_reported_at FROM address_stats
       WHERE distinct_reporters >= ? AND last_reported_at > ? AND ${BLOCKABLE_SQL}
       ORDER BY distinct_reporters DESC, last_reported_at DESC, address
       LIMIT ?`
-    ).bind(Math.max(3, threshold(env)), timestamp - COMPLAINT_MAX_AGE, COMMUNITY_SCREENING_MAX)
-      .all<{ address: string; last_reported_at: number }>(),
-  ]);
+    ).bind(Math.max(3, threshold(env)), timestamp - COMPLAINT_MAX_AGE, SCREENING_IMPORT_MAX)
+    .all<{ address: string; last_reported_at: number }>();
+  if (env.SCREENING_ORIGIN || env.SCREENING_ORIGIN_TOKEN) {
+    return hostedScreening(env, "labels", community.results.map(row => [row.address, row.last_reported_at]));
+  }
+  const external = await externalScreeningNumbers(env);
   const numbers = new Set(external.counts.keys());
   let expiresAt = external.expiresAt;
   for (const row of community.results) {
@@ -484,10 +443,11 @@ async function screeningLabels(env: Env): Promise<Response> {
 }
 
 async function combinedScreeningFeed(env: Env): Promise<Response> {
-  const [communityRows, external] = await Promise.all([
-    publishedNumbers(env),
-    externalScreeningNumbers(env),
-  ]);
+  const communityRows = await publishedNumbers(env);
+  if (env.SCREENING_ORIGIN || env.SCREENING_ORIGIN_TOKEN) {
+    return hostedScreening(env, "csv", communityRows.map(row => [row.address, row.reports, row.distinct_reporters]));
+  }
+  const external = await externalScreeningNumbers(env);
   const community = new Map(communityRows.map(row => [row.address, row]));
   const numbers = [...new Set([...community.keys(), ...external.counts.keys()])].sort();
   const rows = numbers.map(number => {
@@ -703,10 +663,7 @@ async function route(req: Request, env: Env): Promise<Response> {
   if (path === "/health") { allow(req, "GET"); return health(env); }
   if (path === "/v1/reports") { allow(req, "POST"); return submitReport(req, env); }
   if (path === "/v1/screening/labels") { allow(req, "GET"); return screeningLabels(env); }
-  if (path === "/v1/admin/screening/snapshot" || path === "/v1/admin/screening/snapshot/ftc") {
-    allow(req, "POST");
-    return importScreening(req, env, path.endsWith("/ftc"));
-  }
+  if (path === "/v1/admin/screening/snapshot") { allow(req, "POST"); return importScreening(req, env); }
   if (path === "/v1/blocklist") { allow(req, "GET"); return blocklist(req, env); }
   if (path === "/v1/public/blocklist.csv") { allow(req, "GET"); return publicFeed(env, true); }
   if (path === "/v1/public/screening.csv") { allow(req, "GET"); return combinedScreeningFeed(env); }

@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import worker, { runRetention } from "../src/index";
 import { normalizeAddress, normalizeAny } from "../src/normalize";
 
@@ -449,6 +449,65 @@ describe("public and mobile phone directory", () => {
   });
 });
 
+describe("DelfinIQ screening origin", () => {
+  const origin = "https://blockthejunk.test/_screening/index.php";
+  const config = { DB: env.DB, SCREENING_ORIGIN: origin, SCREENING_ORIGIN_TOKEN: "origin-test-token" };
+  const labelPath = "https://junk.test/v1/screening/labels";
+  const csvPath = "https://junk.test/v1/public/screening.csv";
+
+  it("preserves both public URLs and forwards current exclusions and community data", async () => {
+    const timestamp = Math.floor(Date.now() / 1000);
+    const communityNumber = "+18435550180";
+    const suppressed = "+18435550181";
+    for (let reporter = 1; reporter <= 3; reporter++) await report(reporter, communityNumber);
+    await confirm(communityNumber, timestamp);
+    await env.DB.prepare("INSERT INTO phone_reviews VALUES (?, 'suppressed', ?)").bind(suppressed, timestamp).run();
+    const fetchOrigin = vi.fn(async (_url: URL, request: RequestInit) => {
+      const body = JSON.parse(String(request.body));
+      expect(request.headers).toMatchObject({ "X-Screening-Key": "origin-test-token" });
+      expect(request.redirect).toBe("error");
+      expect(body.excluded).toContain(suppressed);
+      if (body.mode === "csv") {
+        expect(body.community).toEqual([[communityNumber, 3, 3]]);
+        return new Response("csv body\n", {
+          headers: { "Content-Type": "text/csv; charset=utf-8", "X-Screening-Max-Age": "4" },
+        });
+      }
+      expect(body.community[0][0]).toBe(communityNumber);
+      expect(typeof body.community[0][1]).toBe("number");
+      return new Response(JSON.stringify({ numbers: [communityNumber], expires_at: timestamp + 4 }), {
+        headers: { "Content-Type": "application/json", "X-Screening-Max-Age": "4" },
+      });
+    });
+    vi.stubGlobal("fetch", fetchOrigin);
+    try {
+      const labels = await worker.fetch(new Request(labelPath), config);
+      expect(labels.headers.get("Cache-Control")).toBe("public, max-age=4");
+      expect(await labels.json()).toEqual({ numbers: [communityNumber], expires_at: timestamp + 4 });
+      const csv = await worker.fetch(new Request(csvPath), config);
+      expect(await csv.text()).toBe("csv body\n");
+      expect(fetchOrigin).toHaveBeenCalledTimes(2);
+      expect(String(fetchOrigin.mock.calls[0][0])).toBe(origin);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("returns unavailable when the configured origin cannot supply a valid feed", async () => {
+    const fetchOrigin = vi.fn(async () => new Response("upstream error", { status: 502 }));
+    vi.stubGlobal("fetch", fetchOrigin);
+    try {
+      const labels = await worker.fetch(new Request(labelPath), config);
+      expect(labels.status).toBe(503);
+      expect(labels.headers.get("Cache-Control")).toBe("no-store");
+      expect((await worker.fetch(new Request(csvPath), { ...config, SCREENING_ORIGIN: "http://origin.test" })).status).toBe(503);
+      expect(fetchOrigin).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 describe("external screening snapshots", () => {
   const config = { DB: env.DB, SCREENING_IMPORT_TOKEN: "screening-test-token" };
   const timestamp = () => Math.floor(Date.now() / 1000);
@@ -482,49 +541,6 @@ describe("external screening snapshots", () => {
     const labels = await worker.fetch(new Request("https://junk.test/v1/screening/labels"), config);
     expect(((await labels.json()) as any).numbers).toHaveLength(10_000);
     expect((await importSnapshot("ftc", now, many(10_001))).status).toBe(400);
-  });
-
-  it("keeps a full FTC snapshot atomic and counts cross-agency singletons", async () => {
-    const now = timestamp();
-    const shared = "+18435550180";
-    const legacyOnly = "+18435550181";
-    const suppressed = "+18435550182";
-    const ftcOnly = "+18435550183";
-    const fullImport = (collected: number, candidates: unknown[], auth = true) =>
-      worker.fetch(new Request("https://junk.test/v1/admin/screening/snapshot/ftc", {
-        method: "POST",
-        body: JSON.stringify({ source: "ftc", collected_at: collected, candidates }),
-        headers: auth ? { Authorization: "Bearer screening-test-token" } : undefined,
-      }), config);
-    const readLabels = async () => (await (await worker.fetch(
-      new Request("https://junk.test/v1/screening/labels"), config,
-    )).json()) as { numbers: string[] };
-
-    expect((await fullImport(now, [[shared, 1, now]], false)).status).toBe(401);
-    expect((await importSnapshot("ftc", now - 1, [candidate(legacyOnly, 2, now - 1)])).status).toBe(200);
-    expect((await readLabels()).numbers).toEqual([legacyOnly]);
-    expect((await importSnapshot("fcc", now, [candidate(shared, 1, now)])).status).toBe(200);
-    await env.DB.prepare("INSERT INTO phone_reviews(number, decision, reviewed_at) VALUES (?, 'suppressed', ?)")
-      .bind(suppressed, now).run();
-
-    const singletons = Array.from({ length: 11_000 }, (_, i) =>
-      ["+1843" + String(2_000_000 + i), 1, now]);
-    const full = [...singletons, [shared, 1, now], [suppressed, 3, now], [ftcOnly, 2, now]];
-    expect((await fullImport(now, full)).status).toBe(200);
-    expect((await readLabels()).numbers).toEqual([shared, ftcOnly]);
-    expect((await fullImport(now - 1, [[legacyOnly, 2, now - 1]])).status).toBe(409);
-    expect((await fullImport(now + 1, [])).status).toBe(400);
-    expect((await fullImport(now + 1, [[shared, 2, now], ...full])).status).toBe(400);
-    expect((await readLabels()).numbers).toEqual([shared, ftcOnly]);
-
-    const csv = await (await worker.fetch(new Request("https://junk.test/v1/public/screening.csv"), config)).text();
-    expect(csv.trim().split("\n").slice(1)).toEqual([`${shared},0,0,1,1`, `${ftcOnly},0,0,0,2`]);
-    expect((await blocklist()).numbers).not.toContain(ftcOnly);
-
-    expect((await fullImport(now + 1, [[ftcOnly, 2, now]])).status).toBe(200);
-    expect((await readLabels()).numbers).toEqual([ftcOnly]);
-    await env.DB.prepare("UPDATE ftc_screening_snapshot SET collected_at = ?").bind(now - 3 * 86400).run();
-    expect((await readLabels()).numbers).toEqual([]);
   });
 
   it("combines approved community numbers and fresh public agency matches, keeping counts separate", async () => {
