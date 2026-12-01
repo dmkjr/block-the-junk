@@ -62,6 +62,24 @@ final class AppStoreScreenshotTests: XCTestCase {
         XCTAssertTrue(app.buttons["protection.refresh"].waitForExistence(timeout: 3))
         settle()
         snap("06-call-protection")
+
+        // 07 Text message filter
+        let filter = app.buttons["messageFilter.open"]
+        app.scrollTo(filter)
+        filter.tap()
+        XCTAssertTrue(app.staticTexts["messageFilter.settingsPath"].waitForExistence(timeout: 3))
+        settle()
+        snap("07-text-filter")
+        app.navigationBars.buttons.firstMatch.tap()
+        app.navigationBars.buttons.firstMatch.tap()
+
+        // 08 Why we built this
+        let about = app.buttons["settings.about"]
+        app.scrollTo(about)
+        about.tap()
+        XCTAssertTrue(app.staticTexts["about.goal"].waitForExistence(timeout: 3))
+        settle()
+        snap("08-why-we-built-this")
     }
 
     private func settle() {

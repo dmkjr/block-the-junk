@@ -2,6 +2,12 @@
 
 ## Changelog
 
+- Added a text message filter that runs on your iPhone, with scam patterns, blocked phrases, political fundraising and email-sender options.
+- Block a whole number range, check a number on this iPhone, export your evidence and back up your lists.
+- Added Why we built this: open source, privacy first, and our goal to help eliminate cold calling, robocalling and spam.
+- Lists refresh in the background. Your log and profile are no longer copied into device backups.
+- The number directory contacts our server only when you open it, and screens state plainly when sharing is off.
+
 - Community sharing and usage statistics start off and can be enabled separately.
 - Reports and Call Protection show how many unique numbers iPhone has loaded to block or label, with a total across enabled sources.
 - Community blocking uses review-confirmed spam. Recent corroborated community and agency reports can appear as suspected-spam labels.

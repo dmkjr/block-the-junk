@@ -36,7 +36,7 @@ call("PATCH", f"/v1/appStoreVersionLocalizations/{loc['id']}", {"data": {"type":
 info = [i for i in call("GET", f"/v1/apps/{APP_ID}/appInfos")["data"] if i["attributes"].get("appStoreState") != "READY_FOR_SALE"][0]
 iloc = [l for l in call("GET", f"/v1/appInfos/{info['id']}/appInfoLocalizations")["data"] if l["attributes"]["locale"] == "en-US"][0]
 call("PATCH", f"/v1/appInfoLocalizations/{iloc['id']}", {"data": {"type": "appInfoLocalizations", "id": iloc["id"],
-     "attributes": {"subtitle": subtitle, "privacyPolicyUrl": field("Privacy Policy URL")}}})
+     "attributes": {"name": field("Name"), "subtitle": subtitle, "privacyPolicyUrl": field("Privacy Policy URL")}}})
 
 # Review contact: copy from another SiteKings app; never printed.
 src = None

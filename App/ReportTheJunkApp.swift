@@ -442,8 +442,7 @@ struct LogView: View {
                                 title: protection.isCurrent ? "Call Protection" : "Set up call protection",
                                 detail: protection.isCurrent ? "Protection on" : "Call screening and spam labels on iPhone",
                                 icon: "shield.lefthalf.filled",
-                                color: JunkTheme.mint,
-                                showsChevron: false
+                                color: JunkTheme.mint
                             )
                             ProtectionCoverageSummary()
                         }
@@ -682,7 +681,11 @@ private extension View {
         listRowInsets(EdgeInsets(top: 6, leading: 18, bottom: 6, trailing: 18))
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
+            .hidesRowChevron()
     }
+
+    /// The cards draw their own chevron; the list's extra one also makes the cards narrower than their neighbors.
+    private func hidesRowChevron() -> some View { navigationLinkIndicatorVisibility(.hidden) }
 }
 
 private struct LogHero: View {
@@ -952,8 +955,10 @@ struct AddView: View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: "lock.shield.fill").font(.title3).foregroundStyle(JunkTheme.mint)
             VStack(alignment: .leading, spacing: 3) {
-                Text("Only the junk is shared").font(.subheadline.weight(.semibold)).foregroundStyle(JunkTheme.text)
-                Text("The sender, message, and time go to the community database. Your name and contact details never leave this iPhone.")
+                Text(model.settings.communityEnabled ? "Only the junk is shared" : "Saved on this iPhone").font(.subheadline.weight(.semibold)).foregroundStyle(JunkTheme.text)
+                Text(model.settings.communityEnabled
+                     ? "The sender, message, and time go to the community database. Your name and contact details go only into complaints you send."
+                     : "Community sharing is off, so this report is not uploaded. You choose where to send it after saving.")
                     .font(.caption).foregroundStyle(JunkTheme.secondaryText)
             }
         }

@@ -15,48 +15,70 @@ Metadata for the first public release. Keep the verified SiteKings product URL w
 
 ## Promotional text (170)
 
-Block known spam calls on iPhone and save evidence when junk gets through. Prepare complaints in the app when you’re ready.
+Free, open source and private. Block known spam calls, filter scam texts on your iPhone, and report junk to the FCC, FTC and your carrier. No ads. No account.
 
 ## Keywords (100)
 
-spam,robocall,junk call,call blocker,scam,FCC,FTC,spam text,phishing,unwanted call,telemarketer
+spam,robocall,call blocker,scam,spam text,sms filter,junk call,telemarketer,phishing,FCC,FTC,privacy
 
 ## Description
 
-Block The Junk turns the junk calls, texts, and emails you get into reports that count.
+Block The Junk helps you stop robocalls, cold calls and spam texts, and report the ones that get through. It is free, open source and private.
 
-LOG IT FAST
-Share a number or message into the app from Messages or Phone, run the Log junk call shortcut, or paste it in. The app works out the sender and the type for you.
+BLOCK CALLS BEFORE THEY RING
+Block numbers you choose, numbers you report, and whole number ranges that robocallers copy to look local. Optional community blocking uses numbers reported by at least three installations and reviewed by a person. Always Allow keeps the people you trust out of every list.
 
-SET UP CALL PROTECTION
-Open Reports and follow the steps to enable Junk Call Protection in iPhone Settings. iPhone can block numbers you personally report. Optional community blocking uses numbers reviewed by SiteKings and reported by at least three separate installations. Recent community, FCC, and FTC reports can identify suspected spam. Always Allow overrides Block The Junk’s lists, and Reports shows the number of entries loaded for each purpose.
+SEE WHO IS SUSPECTED SPAM
+Numbers with recent FCC and FTC complaints are labeled when they call. Complaints are unverified, so these calls are labeled, not blocked.
 
-SEND IT WHERE IT MATTERS
-After you save a report, Block The Junk lines up the places it can go:
+FILTER SCAM TEXTS
+Send fake toll, delivery, bank and job texts to Junk. Add your own blocked phrases, and filter political fundraising if you want. Filtering happens on your iPhone. The filter never uploads your texts, and verification codes are left alone by scam detection.
+
+CHECK A NUMBER
+Look up any number against the lists on your iPhone without sending it anywhere.
+
+REPORT IT WHERE IT COUNTS
+Save a call, text or email from the Share sheet, Siri and Shortcuts, or the app. Block The Junk prepares your report for:
 • FCC consumer complaint
 • FTC fraud and Do Not Call report
 • Your carrier's 7726 spam reporting, for texts
 • APWG, for phishing emails and texts
 • Your state attorney general
-Your complaint text is ready with your details filled in. You pick which places you use, and you can turn any of them off.
+You review and send each one.
 
-PRIVATE BY DESIGN
-No account, ads, or tracking. Your profile stays on your phone and can fill complaints you choose to submit. If you enable community sharing, SiteKings receives the reported sender, message, report time, and a resettable installation ID. Manage community sharing in You > Where reports go and optional usage statistics in You > Privacy.
+PRIVACY FIRST
+No account, ads, trackers or third-party SDKs. The app cannot see your call history or contacts. Your profile stays on your iPhone and goes only into complaints you send. Community sharing and usage statistics are off until you turn them on, and you can delete what you shared.
 
-Block The Junk is not affiliated with the FCC, the FTC, or any carrier. It is free, with no ads and no in-app purchases. Made by SiteKings in Charleston, South Carolina.
+OPEN SOURCE
+Our goal is to help eliminate cold calling, robocalling and spam. The app and server code is public under the Mozilla Public License 2.0, so anyone can check how it works: github.com/dmkjr/block-the-junk
+
+YOUR DATA IS YOURS
+Export your evidence as a spreadsheet and back up your lists at any time.
+
+Block The Junk is not affiliated with the FCC, the FTC or any carrier. No ads and no in-app purchases. Made by SiteKings in Charleston, South Carolina.
 
 ## Changelog
 
-- Call Protection can block personally reported numbers and optional confirmed community spam. Suspected-spam labeling uses community, FCC, and FTC reports.
-- Reports shows separate block and label counts and a combined total.
-- Share evidence from supported apps and prepare complaints for agencies, carriers, and APWG.
-- Community sharing and anonymous usage statistics require opt-in.
+- First public release.
+- Call blocking, suspected-spam labels, number ranges and Always Allow.
+- On-device text message filter with blocked phrases.
+- On-device number check, evidence export and backup.
+- Reports for the FCC, FTC, 7726, APWG and state attorneys general.
+- Open source under MPL-2.0.
 
 ## App Review notes
 
-No account or sign-in is needed. Leave community sharing off to create a local test report. Tap Report > Call, enter the fictional number 843-555-0142, and save it. The evidence detail shows available filing destinations. Review the forms using fictional data without submitting to a real agency.
+No account or sign-in is needed, and every feature is free.
 
-Tap Reports > Set up call protection > Open Call Blocking & Identification. Enable Junk Call Protection in iPhone Settings and return to the app to check its loaded lists. The optional community blocklist contains reviewed numbers with corroboration and can be empty. The suspected-spam list is separate. The app receives report contents only when users type or share them. iPhone matches incoming numbers using Call Directory, and the app cannot read calls or message history.
+Call Protection (Call Directory): Reports > Call Protection > Open Call Blocking & Identification, then enable Junk Call Protection. The app never sees calls. The community blocklist contains only reviewed numbers and can be empty.
+
+Text filter (Message Filter extension): Settings > Apps > Messages > Text Message Filter > Block The Junk. Classification is entirely on device. The extension has no network report URL and no texts leave the device. Reports > Call Protection > Text message filter > Try it shows the decision for pasted text, for example: USPS package on hold https://usps-fix.top/a
+
+Report & Block (Classification UI): Settings > Apps > Phone > SMS/Call Reporting > Block The Junk.
+
+To create a local report, keep community sharing off, tap Report > Call, enter the fictional number 843-555-0142 and save. Agency forms are the agencies' own websites. Please do not submit test data to a real agency.
+
+Background App Refresh downloads the public number lists every few hours. Source code: https://github.com/dmkjr/block-the-junk
 
 ## App Privacy answers (enter in App Store Connect > App Privacy)
 
