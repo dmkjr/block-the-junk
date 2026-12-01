@@ -7,6 +7,7 @@ export interface Env {
   PUBLIC_FEED_NUMBERS?: string;
   /** Server-to-server token for HyperController. */
   DASHBOARD_TOKEN?: string;
+  PHONE_REVIEW_TOKEN?: string;
   SCREENING_IMPORT_TOKEN?: string;
   /** Stable, random server-side key for the anonymous device counter only. */
   DEVICE_COUNT_HMAC_KEY?: string;
@@ -61,10 +62,15 @@ function allow(req: Request, ...methods: string[]) {
   if (!methods.includes(req.method)) throw new HttpError(405, "Method not allowed.", { Allow: methods.join(", ") });
 }
 
-/** SQL fragment: address is a +1 E.164 number that is not protected. */
-const BLOCKABLE_SQL = `length(address) = 12 AND substr(address, 1, 2) = '+1' AND substr(address, 3) NOT GLOB '*[^0-9]*'
+const PHONE_SQL = `length(address) = 12 AND substr(address, 1, 2) = '+1'
+  AND substr(address, 3) NOT GLOB '*[^0-9]*'`;
+const SUPPRESSED_SQL = "SELECT number FROM phone_reviews WHERE decision IN ('suppressed', 'reassigned')";
+/** A public candidate must be a US number and pass all protection rules. */
+const BLOCKABLE_SQL = `${PHONE_SQL}
   AND address NOT IN (SELECT number FROM protected_numbers)
-  AND substr(address, 3) NOT IN (SELECT number FROM protected_numbers)`;
+  AND substr(address, 3) NOT IN (SELECT number FROM protected_numbers)
+  AND address NOT IN (${SUPPRESSED_SQL})`;
+const CONFIRMED_BLOCK_SQL = `${BLOCKABLE_SQL} AND review.decision = 'approved'`;
 
 function recomputeStatements(db: D1Database, address: string, t: number): D1PreparedStatement[] {
   return [
@@ -142,7 +148,7 @@ async function submitReport(req: Request, env: Env): Promise<Response> {
 
 async function blocklist(req: Request, env: Env): Promise<Response> {
   const url = new URL(req.url);
-  const th = threshold(env);
+  const th = Math.max(3, threshold(env));
   const sinceRaw = url.searchParams.get("since");
   let since = 0;
   if (sinceRaw !== null && sinceRaw !== "") {
@@ -150,32 +156,34 @@ async function blocklist(req: Request, env: Env): Promise<Response> {
     if (!Number.isFinite(since) || since < 0) throw new HttpError(400, "since must be unix seconds.");
   }
   const rows = await env.DB.prepare(
-    `SELECT address FROM address_stats WHERE distinct_reporters >= ? AND updated_at >= ? AND ${BLOCKABLE_SQL} ORDER BY address ASC`,
+    `SELECT address FROM address_stats JOIN phone_reviews review ON review.number = address
+     WHERE distinct_reporters >= ? AND MAX(updated_at, review.reviewed_at) >= ? AND ${CONFIRMED_BLOCK_SQL}
+     ORDER BY address ASC`,
   ).bind(th, since).all<{ address: string }>();
   const numbers = rows.results.map((r) => r.address);
-  return json({ generated_at: now(), threshold: th, count: numbers.length, numbers }, 200, { "Cache-Control": "public, max-age=900" });
+  return json({ generated_at: now(), threshold: th, policy: "confirmed", count: numbers.length, numbers },
+    200, { "Cache-Control": "public, max-age=900" });
 }
 
 const PUBLIC_HEADERS = { "Cache-Control": "public, max-age=900", "X-Content-Type-Options": "nosniff" };
 
 type PublishedNumber = { address: string; reports: number; distinct_reporters: number };
 
-function approvedNumbers(env: Env): string[] {
+function legacyApprovals(env: Env): string[] {
   return [...new Set((env.PUBLIC_FEED_NUMBERS ?? "").split(/[\s,]+/)
     .filter(number => /^\+1[2-9]\d{2}[2-9]\d{6}$/.test(number)))].sort();
 }
 
-async function publishedNumbers(env: Env, approved: string[], limit = Infinity): Promise<PublishedNumber[]> {
-  const rows: PublishedNumber[] = [];
-  for (let offset = 0; offset < approved.length && rows.length < limit; offset += 90) {
-    const chunk = approved.slice(offset, offset + 90);
-    const result = await env.DB.prepare(
-      'SELECT address, reports, distinct_reporters FROM address_stats WHERE distinct_reporters >= ? ' +
-      'AND address IN (' + chunk.map(() => "?").join(",") + ') AND ' + BLOCKABLE_SQL + ' ORDER BY address ASC LIMIT ?',
-    ).bind(Math.max(3, threshold(env)), ...chunk, Math.min(limit - rows.length, chunk.length)).all<PublishedNumber>();
-    rows.push(...result.results);
-  }
-  return rows;
+async function publishedNumbers(env: Env, prefix = "", limit = -1): Promise<PublishedNumber[]> {
+  const result = await env.DB.prepare(`
+    SELECT address, reports, distinct_reporters FROM address_stats
+    WHERE distinct_reporters >= ? AND ${BLOCKABLE_SQL}
+      AND address LIKE ?
+      AND (address IN (SELECT number FROM phone_reviews WHERE decision = 'approved')
+        OR (address IN (SELECT value FROM json_each(?)) AND address NOT IN (SELECT number FROM phone_reviews)))
+    ORDER BY address LIMIT ?`
+  ).bind(Math.max(3, threshold(env)), prefix + "%", JSON.stringify(legacyApprovals(env)), limit).all<PublishedNumber>();
+  return result.results;
 }
 
 function phoneQuery(raw: unknown, exact: boolean): string {
@@ -192,15 +200,14 @@ function phoneQuery(raw: unknown, exact: boolean): string {
 }
 
 async function directoryResults(env: Env, query: string) {
-  const matches = approvedNumbers(env).filter(number => number.startsWith(query));
-  const rows = await publishedNumbers(env, matches, 26);
+  const rows = await publishedNumbers(env, query, 26);
   return { results: rows.slice(0, 25), truncated: rows.length > 25 };
 }
 
 async function publicDirectory(req: Request, env: Env): Promise<Response> {
   const origin = req.headers.get("Origin") ?? "";
   const headers: Record<string, string> = { ...PUBLIC_HEADERS, Vary: "Origin" };
-  if (["https://blockthejunk.com", "https://www.blockthejunk.com"].includes(origin)) {
+  if (["https://blockthejunk.com", "https://www.blockthejunk.com", "https://block-the-junk.site-kings.com"].includes(origin)) {
     headers["Access-Control-Allow-Origin"] = origin;
   }
   try {
@@ -252,7 +259,7 @@ async function mobileDirectory(req: Request, env: Env): Promise<Response> {
 
 async function publicFeed(env: Env, csv: boolean): Promise<Response> {
   const minimum = Math.max(3, threshold(env));
-  const rows = await publishedNumbers(env, approvedNumbers(env));
+  const rows = await publishedNumbers(env);
 
   if (!csv) return json({ count: rows.length, minimum_reporters: minimum }, 200, PUBLIC_HEADERS);
   const body = ["phone_number,report_count,distinct_installations",
@@ -353,7 +360,7 @@ async function externalScreeningNumbers(env: Env) {
   ).bind(timestamp - SCREENING_MAX_AGE).all<{
     source: keyof ExternalReportCounts; collected_at: number; candidates_json: string;
   }>();
-  const protectedRows = await env.DB.prepare("SELECT number FROM protected_numbers").all<{ number: string }>();
+  const protectedRows = await env.DB.prepare(`SELECT number FROM protected_numbers UNION ${SUPPRESSED_SQL}`).all<{ number: string }>();
   const protectedNumbers = new Set(protectedRows.results.map(row => normalizeAny(row.number) ?? row.number));
   const counts = new Map<string, ExternalReportCounts>();
   let expiresAt = timestamp + 6 * 3600;
@@ -374,14 +381,30 @@ async function externalScreeningNumbers(env: Env) {
 }
 
 async function screeningLabels(env: Env): Promise<Response> {
-  const { counts, expiresAt } = await externalScreeningNumbers(env);
-  const numbers = [...counts.keys()].sort();
-  return json({ numbers, expires_at: expiresAt }, 200, { ...PUBLIC_HEADERS, "Cache-Control": "public, max-age=300" });
+  const timestamp = now();
+  const [external, community] = await Promise.all([
+    externalScreeningNumbers(env),
+    env.DB.prepare(`
+      SELECT address, last_reported_at FROM address_stats
+      WHERE distinct_reporters >= ? AND last_reported_at > ? AND ${BLOCKABLE_SQL}
+      ORDER BY distinct_reporters DESC, last_reported_at DESC, address
+      LIMIT ?`
+    ).bind(Math.max(3, threshold(env)), timestamp - COMPLAINT_MAX_AGE, SCREENING_IMPORT_MAX)
+      .all<{ address: string; last_reported_at: number }>(),
+  ]);
+  const numbers = new Set(external.counts.keys());
+  let expiresAt = external.expiresAt;
+  for (const row of community.results) {
+    numbers.add(row.address);
+    expiresAt = Math.min(expiresAt, row.last_reported_at + COMPLAINT_MAX_AGE);
+  }
+  return json({ numbers: [...numbers].sort(), expires_at: expiresAt }, 200,
+    { ...PUBLIC_HEADERS, "Cache-Control": `public, max-age=${Math.max(0, Math.min(300, expiresAt - timestamp))}` });
 }
 
 async function combinedScreeningFeed(env: Env): Promise<Response> {
   const [communityRows, external] = await Promise.all([
-    publishedNumbers(env, approvedNumbers(env)),
+    publishedNumbers(env),
     externalScreeningNumbers(env),
   ]);
   const community = new Map(communityRows.map(row => [row.address, row]));
@@ -398,6 +421,85 @@ async function combinedScreeningFeed(env: Env): Promise<Response> {
   });
 }
 
+const REVIEW_DECISIONS = ["approved", "suppressed", "reassigned", "pending"] as const;
+type PhoneReviewDecision = typeof REVIEW_DECISIONS[number];
+type PhoneReviewRow = {
+  number: string; reports: number; distinct_reporters: number; last_reported_at: number | null;
+  decision: PhoneReviewDecision; reviewed_at: number | null; protected: number;
+};
+
+async function phoneReviews(req: Request, env: Env): Promise<Response> {
+  await requireServiceToken(req, env.PHONE_REVIEW_TOKEN);
+  if (req.method === "POST") {
+    const body = await readJson(req);
+    const number = normalizeAddress("call", body.number);
+    const restore = body.decision === "restore";
+    const decision = restore ? "pending" : REVIEW_DECISIONS.find(value => value === body.decision);
+    if (!number || !/^\+1[2-9]\d{2}[2-9]\d{6}$/.test(number) || !decision) {
+      throw new HttpError(400, "A valid US number and review decision are required.", PRIVATE_HEADERS);
+    }
+    const row = await env.DB.prepare(`
+      INSERT INTO phone_reviews (number, decision, reviewed_at)
+      SELECT ?, ?, ?
+      WHERE (? NOT IN ('approved', 'pending') OR ? = EXISTS (
+        SELECT 1 FROM phone_reviews WHERE number = ? AND decision IN ('suppressed', 'reassigned')))
+        AND (? <> 'approved' OR EXISTS (
+        SELECT 1 FROM address_stats
+        WHERE address = ? AND distinct_reporters >= ? AND ${PHONE_SQL}
+          AND address NOT IN (SELECT number FROM protected_numbers)
+          AND substr(address, 3) NOT IN (SELECT number FROM protected_numbers)))
+      ON CONFLICT (number) DO UPDATE SET
+        decision = excluded.decision,
+        reviewed_at = CASE WHEN phone_reviews.decision <> excluded.decision
+          THEN excluded.reviewed_at ELSE phone_reviews.reviewed_at END
+      RETURNING number, decision, reviewed_at`
+    ).bind(number, decision, now(), decision, Number(restore), number, decision, number, Math.max(3, threshold(env))).first();
+    if (!row) throw new HttpError(409, "The current review state or community corroboration does not allow that action.", PRIVATE_HEADERS);
+    return json(row, 200, PRIVATE_HEADERS);
+  }
+
+  const input = new URL(req.url).searchParams.get("number");
+  const minimum = Math.max(3, threshold(env));
+  const legacy = JSON.stringify(legacyApprovals(env));
+  const fields = `COALESCE(s.reports, 0) AS reports,
+    COALESCE(s.distinct_reporters, 0) AS distinct_reporters, s.last_reported_at,
+    COALESCE(v.decision, CASE WHEN n.number IN (SELECT value FROM json_each(?))
+      THEN 'approved' ELSE 'pending' END) AS decision, v.reviewed_at,
+    EXISTS (SELECT 1 FROM protected_numbers WHERE number = n.number OR number = substr(n.number, 3)) AS protected`;
+  const joins = "LEFT JOIN address_stats s ON s.address = n.number LEFT JOIN phone_reviews v ON v.number = n.number";
+  if (input !== null) {
+    const number = phoneQuery(input, true);
+    if (!/^\+1[2-9]\d{2}[2-9]\d{6}$/.test(number)) {
+      throw new HttpError(400, "A valid US number is required.", PRIVATE_HEADERS);
+    }
+    const match = await env.DB.prepare(`
+      SELECT n.number, ${fields} FROM (SELECT ? AS number) n ${joins}`
+    ).bind(legacy, number).first<PhoneReviewRow>();
+    return json({ minimum_reporters: minimum, match }, 200, PRIVATE_HEADERS);
+  }
+
+  const pending = env.DB.prepare(`
+    SELECT n.number, ${fields} FROM (
+      SELECT address AS number FROM address_stats
+      WHERE distinct_reporters >= ? AND ${BLOCKABLE_SQL}
+        AND substr(address, 3, 1) BETWEEN '2' AND '9' AND substr(address, 6, 1) BETWEEN '2' AND '9'
+        AND address NOT IN (SELECT number FROM phone_reviews WHERE decision = 'approved')
+        AND (address IN (SELECT number FROM phone_reviews WHERE decision = 'pending')
+          OR address NOT IN (SELECT value FROM json_each(?)))
+      ORDER BY distinct_reporters DESC, last_reported_at DESC, address LIMIT 40
+    ) n ${joins}
+    ORDER BY s.distinct_reporters DESC, s.last_reported_at DESC, n.number`
+  ).bind(legacy, minimum, legacy);
+  const reviewed = env.DB.prepare(`
+    SELECT n.number, ${fields} FROM (
+      SELECT number FROM phone_reviews ORDER BY reviewed_at DESC, number LIMIT 20
+    ) n ${joins}
+    ORDER BY v.reviewed_at DESC, n.number`
+  ).bind(legacy);
+  const [pendingRows, reviewedRows] = await env.DB.batch<PhoneReviewRow>([pending, reviewed]);
+  return json({ minimum_reporters: minimum, pending: pendingRows.results, reviewed: reviewedRows.results }, 200, PRIVATE_HEADERS);
+}
+
 async function dashboard(req: Request, env: Env): Promise<Response> {
   await requireServiceToken(req, env.DASHBOARD_TOKEN);
   const noStore = PRIVATE_HEADERS;
@@ -407,7 +509,8 @@ async function dashboard(req: Request, env: Env): Promise<Response> {
     db.prepare("SELECT kind, COUNT(*) AS count FROM reports GROUP BY kind"),
     db.prepare("SELECT COUNT(*) AS count FROM device_presence WHERE last_seen_day >= ?").bind(presenceCutoff(timestamp)),
     db.prepare("SELECT COUNT(*) AS count FROM address_stats"),
-    db.prepare('SELECT COUNT(*) AS count FROM address_stats WHERE distinct_reporters >= ? AND ' + BLOCKABLE_SQL).bind(threshold(env)),
+    db.prepare(`SELECT COUNT(*) AS count FROM address_stats JOIN phone_reviews review ON review.number = address
+      WHERE distinct_reporters >= ? AND ${CONFIRMED_BLOCK_SQL}`).bind(Math.max(3, threshold(env))),
     db.prepare(`SELECT json_extract(props, '$.destination') AS destination,
                        json_extract(props, '$.receipt') AS receipt, COUNT(*) AS count
                 FROM telemetry_events WHERE name = 'agency_filing_recorded' GROUP BY destination, receipt`),
@@ -431,8 +534,9 @@ async function lookup(req: Request, env: Env): Promise<Response> {
     reports: number; distinct_reporters: number; first_reported_at: number; last_reported_at: number;
   }>();
   if (!s) return json({ address, reports: 0, distinct_reporters: 0, first_reported_at: null, last_reported_at: null, blocked: false });
-  const ok = await env.DB.prepare(`SELECT 1 AS ok FROM address_stats WHERE address = ? AND distinct_reporters >= ? AND ${BLOCKABLE_SQL}`)
-    .bind(address, threshold(env)).first();
+  const ok = await env.DB.prepare(`SELECT 1 AS ok FROM address_stats JOIN phone_reviews review ON review.number = address
+    WHERE address = ? AND distinct_reporters >= ? AND ${CONFIRMED_BLOCK_SQL}`)
+    .bind(address, Math.max(3, threshold(env))).first();
   return json({
     address, reports: s.reports, distinct_reporters: s.distinct_reporters,
     first_reported_at: iso(s.first_reported_at), last_reported_at: iso(s.last_reported_at), blocked: !!ok,
@@ -505,6 +609,16 @@ async function health(env: Env): Promise<Response> {
 
 async function route(req: Request, env: Env): Promise<Response> {
   const path = new URL(req.url).pathname.replace(/\/+$/, "") || "/";
+  if (path === "/.well-known/apple-app-site-association") {
+    allow(req, "GET");
+    return json({ classificationreport: { apps: ["37Y7346V62.net.sitekings.reportthejunk.native-report"] } });
+  }
+  if (path === "/v1/apple/classification-ack") {
+    allow(req, "POST");
+    // iOS needs an acknowledgement before offering to block the sender. Evidence stays
+    // in the app's on-device vault. Do not read, log, forward, or persist the request body.
+    return json({ ok: true });
+  }
   if (path === "/health") { allow(req, "GET"); return health(env); }
   if (path === "/v1/reports") { allow(req, "POST"); return submitReport(req, env); }
   if (path === "/v1/screening/labels") { allow(req, "GET"); return screeningLabels(env); }
@@ -516,6 +630,7 @@ async function route(req: Request, env: Env): Promise<Response> {
   if (path === "/v1/mobile/phone-directory") { allow(req, "POST"); return mobileDirectory(req, env); }
   if (path === "/v1/public/feed-status") { allow(req, "GET"); return publicFeed(env, false); }
   if (path === "/v1/admin/overview") { allow(req, "GET"); return dashboard(req, env); }
+  if (path === "/v1/admin/phone-reviews") { allow(req, "GET", "POST"); return phoneReviews(req, env); }
   if (path === "/v1/lookup") { allow(req, "GET"); return lookup(req, env); }
   if (path === "/v1/telemetry") { allow(req, "POST"); return telemetry(req, env); }
   if (path === "/v1/device-presence") { allow(req, "POST", "DELETE"); return devicePresence(req, env); }
