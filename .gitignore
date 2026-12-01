@@ -3,6 +3,8 @@ xcuserdata/
 *.xcuserstate
 .DS_Store
 server/node_modules
+server/tools/node_modules/
+/.rmm-wt.json
 .wrangler
 
 android/.gradle/

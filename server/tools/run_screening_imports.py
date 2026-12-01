@@ -16,12 +16,10 @@ def credentials(path):
         if not stat.S_ISREG(metadata.st_mode) or metadata.st_uid != os.getuid() or metadata.st_mode & 0o077:
             raise ValueError("Screening credential file must be private and owned by the scheduler user")
         values = json.load(config)
-    keys = ("SCREENING_IMPORT_TOKEN", "FTC_API_KEY")
-    if not isinstance(values, dict) or any(
-        not isinstance(values.get(key), str) or not values[key].strip() for key in keys
-    ):
-        raise ValueError("Screening import and FTC API credentials are required")
-    return {key: values[key] for key in keys}
+    token = values.get("SCREENING_IMPORT_TOKEN") if isinstance(values, dict) else None
+    if not isinstance(token, str) or not token.strip():
+        raise ValueError("Screening import token is required")
+    return {"SCREENING_IMPORT_TOKEN": token}
 
 
 def run_sources(values, *, run=subprocess.run):

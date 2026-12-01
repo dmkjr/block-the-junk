@@ -484,6 +484,49 @@ describe("external screening snapshots", () => {
     expect((await importSnapshot("ftc", now, many(10_001))).status).toBe(400);
   });
 
+  it("keeps a full FTC snapshot atomic and counts cross-agency singletons", async () => {
+    const now = timestamp();
+    const shared = "+18435550180";
+    const legacyOnly = "+18435550181";
+    const suppressed = "+18435550182";
+    const ftcOnly = "+18435550183";
+    const fullImport = (collected: number, candidates: unknown[], auth = true) =>
+      worker.fetch(new Request("https://junk.test/v1/admin/screening/snapshot/ftc", {
+        method: "POST",
+        body: JSON.stringify({ source: "ftc", collected_at: collected, candidates }),
+        headers: auth ? { Authorization: "Bearer screening-test-token" } : undefined,
+      }), config);
+    const readLabels = async () => (await (await worker.fetch(
+      new Request("https://junk.test/v1/screening/labels"), config,
+    )).json()) as { numbers: string[] };
+
+    expect((await fullImport(now, [[shared, 1, now]], false)).status).toBe(401);
+    expect((await importSnapshot("ftc", now - 1, [candidate(legacyOnly, 2, now - 1)])).status).toBe(200);
+    expect((await readLabels()).numbers).toEqual([legacyOnly]);
+    expect((await importSnapshot("fcc", now, [candidate(shared, 1, now)])).status).toBe(200);
+    await env.DB.prepare("INSERT INTO phone_reviews(number, decision, reviewed_at) VALUES (?, 'suppressed', ?)")
+      .bind(suppressed, now).run();
+
+    const singletons = Array.from({ length: 11_000 }, (_, i) =>
+      ["+1843" + String(2_000_000 + i), 1, now]);
+    const full = [...singletons, [shared, 1, now], [suppressed, 3, now], [ftcOnly, 2, now]];
+    expect((await fullImport(now, full)).status).toBe(200);
+    expect((await readLabels()).numbers).toEqual([shared, ftcOnly]);
+    expect((await fullImport(now - 1, [[legacyOnly, 2, now - 1]])).status).toBe(409);
+    expect((await fullImport(now + 1, [])).status).toBe(400);
+    expect((await fullImport(now + 1, [[shared, 2, now], ...full])).status).toBe(400);
+    expect((await readLabels()).numbers).toEqual([shared, ftcOnly]);
+
+    const csv = await (await worker.fetch(new Request("https://junk.test/v1/public/screening.csv"), config)).text();
+    expect(csv.trim().split("\n").slice(1)).toEqual([`${shared},0,0,1,1`, `${ftcOnly},0,0,0,2`]);
+    expect((await blocklist()).numbers).not.toContain(ftcOnly);
+
+    expect((await fullImport(now + 1, [[ftcOnly, 2, now]])).status).toBe(200);
+    expect((await readLabels()).numbers).toEqual([ftcOnly]);
+    await env.DB.prepare("UPDATE ftc_screening_snapshot SET collected_at = ?").bind(now - 3 * 86400).run();
+    expect((await readLabels()).numbers).toEqual([]);
+  });
+
   it("combines approved community numbers and fresh public agency matches, keeping counts separate", async () => {
     const now = timestamp();
     const communityOnly = "+18435550180";
