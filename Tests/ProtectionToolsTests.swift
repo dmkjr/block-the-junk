@@ -127,4 +127,85 @@ final class BackupTests: XCTestCase {
         XCTAssertEqual(EvidenceCSV.field("a,b\nc"), "\"a,b\nc\"")
         XCTAssertEqual(EvidenceCSV.field("+18435550100"), "\"'+18435550100\"")
     }
+
+    func testReadsABackupWrittenByTheAndroidApp() throws {
+        let json = #"""
+{
+  "format": 1,
+  "reports": [
+    {
+      "id": "EE7B1ED4-B736-4798-A2D1-B1B23E3D1948",
+      "createdAt": "2026-12-01T02:50:44Z",
+      "kind": "email",
+      "address": "billing@secure-alerts.example",
+      "body": "billing@secure-alerts.example your account is suspended https:\/\/bit.ly\/x",
+      "note": "",
+      "status": "new",
+      "confirmation": "",
+      "source": "app",
+      "community": "notShared",
+      "destinationsSent": [],
+      "destinationsAwaitingReceipt": [
+        "apwg"
+      ],
+      "destinationsReportedFiled": [],
+      "hiddenFromLog": false
+    },
+    {
+      "id": "F54334EF-D0A1-45D1-9BC5-DA70E098F31A",
+      "createdAt": "2026-12-01T02:49:43Z",
+      "kind": "text",
+      "address": "+18435550122",
+      "body": "From 8435550122 unpaid toll https:\/\/ezpass-pay.top\/i",
+      "note": "",
+      "status": "new",
+      "confirmation": "",
+      "source": "app",
+      "community": "notShared",
+      "destinationsSent": [],
+      "destinationsAwaitingReceipt": [
+        "carrier7726",
+        "apwg"
+      ],
+      "destinationsReportedFiled": [],
+      "hiddenFromLog": false
+    },
+    {
+      "id": "09CA55D7-5463-4E76-BE45-6CECFCE7A133",
+      "createdAt": "2026-12-01T02:48:35Z",
+      "kind": "call",
+      "address": "+18435550111",
+      "body": "8435550111 recorded warranty call",
+      "note": "",
+      "status": "new",
+      "confirmation": "",
+      "source": "app",
+      "community": "notShared",
+      "destinationsSent": [],
+      "destinationsAwaitingReceipt": [
+        "fcc",
+        "stateAG"
+      ],
+      "destinationsReportedFiled": [],
+      "hiddenFromLog": false
+    }
+  ],
+  "blockedNumbers": [
+    12125550133
+  ],
+  "allowedNumbers": [
+    18435550142
+  ],
+  "blockedPrefixes": [
+    1843555
+  ],
+  "keywords": []
+}
+"""#
+        let backup = try ListBackup.decode(Data(json.utf8))
+        XCTAssertEqual(backup.reports.map(\.kind), ["email", "text", "call"])
+        XCTAssertEqual(backup.blockedNumbers, [12125550133])
+        XCTAssertEqual(backup.allowedNumbers, [18435550142])
+        XCTAssertEqual(backup.blockedPrefixes, [1843555])
+    }
 }
