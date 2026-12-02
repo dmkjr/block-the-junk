@@ -26,28 +26,26 @@ Status: Same, Differs (both have it, built differently), iOS only, Android only.
 | Block hidden numbers | no | yes | Android only (platform: CallKit never sees them) |
 | Screened-calls log and notifications | no | yes | Android only (platform: iOS doesn't report blocked calls) |
 | Screen unknown callers | how-to for the iOS system setting | no | iOS only, guidance (gap: Android could explain its own setting) |
-| Automatic text filtering | Message Filter extension | manual "Check a text" only | iOS only (platform: Android needs the default SMS role) |
+| Automatic text filtering | Message Filter extension | manual "Check a text" only, and the app says so | iOS only (platform: Android needs the default SMS role) |
 | Report from Phone/Messages | Native report extension | no | iOS only (platform) |
-| Share into the app | screenshots, contacts, text | text only | Differs (gap) |
+| Share into the app | screenshots (read on device), contacts, text | text, contact cards (vCard), screenshots (kept out; asks for the number) | Differs (platform: reading a screenshot needs OCR from Apple or Google services, which the open-source Android app avoids) |
 | Report destinations (community, FTC, FCC, 7726, APWG, state AG) | yes | yes | Same |
-| FCC filing helper | yes | to confirm | Gap to confirm |
-| Corroboration on report rows | yes | no | Gap |
-| Onboarding asks for complaint details | yes | no, under You | Gap |
+| FCC filing helper | in-app form, fields filled in, receipt detected | copies the complaint (with community counts) and opens the FCC form in the browser | Differs (gap: Android doesn't prefill the web form or detect the receipt) |
+| Corroboration on report rows | yes | yes (from the answer to the shared report, no extra request) | Same |
+| Onboarding asks for complaint details | yes | yes, one optional step | Same |
 | Backup, restore, CSV export | yes | yes | Same (backups restore across platforms) |
-| Shortcuts / quick actions | App Intents | none | Gap |
-| Accessibility labels | extensive | thin | Gap |
+| Shortcuts / quick actions | App Intents | launcher shortcuts (log junk, log a call, check a text) | Same |
+| Accessibility labels | extensive | content descriptions, merged rows, headings, switch semantics | Same (TalkBack pass on a device still to do) |
 | Privacy, reset ID, delete everything | yes | yes | Same |
 | About, open source, privacy links | yes | yes | Same |
 | Localization | English | English | Same |
 
 ## Open gaps, in priority order
 
-1. Android accessibility: add content descriptions and semantics, then test with TalkBack.
-2. Android onboarding: ask for the complaint details iOS asks for.
-3. Android quick reporting: a share target for screenshots and contacts, launcher shortcuts or a Quick Settings tile.
-4. Android report rows: show community corroboration; confirm the FCC filing helper matches iOS.
-5. Android text filtering: say plainly in the app that Android doesn't filter texts automatically. Taking the default SMS role is a separate product decision.
-6. iOS: nothing open. Android-only rows are platform limits.
+1. Android FCC filing: iOS shows the FCC form in the app, fills the fields and detects the receipt. Android copies the complaint and opens the browser. Matching it needs a WebView with injected scripts; a separate piece of work.
+2. Android screenshots: iOS reads the caller from a shared screenshot with on-device OCR. Android keeps the image out and asks for the number, because OCR needs Google services or a proprietary library.
+3. Android: run a TalkBack pass on a device and fix what it finds. Taking the default SMS role for automatic text filtering is a separate product decision.
+4. iOS: nothing open. Android-only rows are platform limits.
 
 ## Current releases
 

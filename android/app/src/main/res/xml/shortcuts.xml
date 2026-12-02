@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press the launcher icon. Mirrors the iPhone shortcuts (Log junk, Log a junk call). Routed in MainActivity. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="log_junk"
+        android:enabled="true"
+        android:icon="@drawable/ic_mark"
+        android:shortcutShortLabel="@string/shortcut_log_junk_short"
+        android:shortcutLongLabel="@string/shortcut_log_junk_long">
+        <intent
+            android:action="net.sitekings.blockthejunk.action.LOG_JUNK"
+            android:targetPackage="net.sitekings.blockthejunk"
+            android:targetClass="net.sitekings.blockthejunk.ui.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="log_call"
+        android:enabled="true"
+        android:icon="@drawable/ic_mark"
+        android:shortcutShortLabel="@string/shortcut_log_call_short"
+        android:shortcutLongLabel="@string/shortcut_log_call_long">
+        <intent
+            android:action="net.sitekings.blockthejunk.action.LOG_CALL"
+            android:targetPackage="net.sitekings.blockthejunk"
+            android:targetClass="net.sitekings.blockthejunk.ui.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="check_text"
+        android:enabled="true"
+        android:icon="@drawable/ic_mark"
+        android:shortcutShortLabel="@string/shortcut_check_text_short"
+        android:shortcutLongLabel="@string/shortcut_check_text_long">
+        <intent
+            android:action="net.sitekings.blockthejunk.action.CHECK_TEXT"
+            android:targetPackage="net.sitekings.blockthejunk"
+            android:targetClass="net.sitekings.blockthejunk.ui.MainActivity" />
+    </shortcut>
+</shortcuts>

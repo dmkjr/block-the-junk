@@ -22,6 +22,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.runtime.rememberUpdatedState
+import net.sitekings.blockthejunk.R
+import net.sitekings.blockthejunk.core.QuickReport
+import net.sitekings.blockthejunk.core.VCard
 import net.sitekings.blockthejunk.screening.Notifier
 
 class MainActivity : ComponentActivity() {
@@ -67,16 +70,49 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handle(intent: Intent?) {
+        val action = intent?.action
+        val type = intent?.type
         when {
-            intent?.action == Intent.ACTION_SEND && intent.type?.startsWith("text/") == true -> {
-                val text = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty().take(8000)
-                if (text.isNotBlank()) model.openShared(text)
+            intent == null -> Unit
+            QuickReport.shortcut(action) != null -> model.open(QuickReport.shortcut(action)!!)
+            (action == Intent.ACTION_SEND || action == Intent.ACTION_SEND_MULTIPLE) && QuickReport.isVCard(type) -> {
+                val cards = sharedCards(intent)
+                model.open(QuickReport.sharedContact(cards, getString(R.string.share_no_number)))
             }
+            (action == Intent.ACTION_SEND || action == Intent.ACTION_SEND_MULTIPLE) && QuickReport.isImage(type) ->
+                model.open(QuickReport.sharedImage(getString(R.string.share_image_note)))
+            action == Intent.ACTION_SEND && type?.startsWith("text/") == true ->
+                QuickReport.sharedText(intent.getStringExtra(Intent.EXTRA_TEXT))?.let { model.open(it) }
             intent?.getStringExtra(Notifier.EXTRA_OPEN) == Notifier.OPEN_CALLS -> {
                 model.stack.clear()
                 model.stack.add(Screen.Calls)
             }
         }
+    }
+
+    /** vCard text from the share: inline text, or the file(s) the sender attached, read with a size cap. */
+    @Suppress("DEPRECATION")
+    private fun sharedCards(intent: Intent): List<String> {
+        val cards = mutableListOf<String>()
+        intent.getStringExtra(Intent.EXTRA_TEXT)?.let { cards += it }
+        val uris = buildList<android.net.Uri> {
+            if (Build.VERSION.SDK_INT >= 33) {
+                intent.getParcelableExtra(Intent.EXTRA_STREAM, android.net.Uri::class.java)?.let { add(it) }
+                intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, android.net.Uri::class.java)?.let { addAll(it) }
+            } else {
+                (intent.getParcelableExtra<android.os.Parcelable>(Intent.EXTRA_STREAM) as? android.net.Uri)?.let { add(it) }
+                intent.getParcelableArrayListExtra<android.os.Parcelable>(Intent.EXTRA_STREAM)?.filterIsInstance<android.net.Uri>()?.let { addAll(it) }
+            }
+        }
+        uris.take(10).forEach { uri ->
+            runCatching {
+                contentResolver.openInputStream(uri)?.use { stream ->
+                    val bytes = stream.readBounded(VCard.MAX_CHARS)
+                    cards += bytes.toString(Charsets.UTF_8)
+                }
+            }
+        }
+        return cards
     }
 
     companion object {

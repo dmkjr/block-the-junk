@@ -102,6 +102,7 @@ private fun ScreenHost(screen: Screen, model: AppViewModel, roleTick: Int, onRol
 private fun ScreenContent(screen: Screen, model: AppViewModel, roleTick: Int, onRoleChanged: () -> Unit) {
     when (screen) {
         is Screen.Report -> Page("Report junk", model) { ReportScreen(model, screen) }
+        is Screen.PickNumber -> Page("Which number?", model) { PickNumberScreen(model, screen) }
         is Screen.Detail -> Page("Evidence", model) { DetailScreen(model, screen.id) }
         Screen.Calls -> Page("Screened calls", model) { CallsScreen(model) }
         is Screen.TextCheck -> Page("Check a text", model) { TextCheckScreen(model, screen.prefill) }

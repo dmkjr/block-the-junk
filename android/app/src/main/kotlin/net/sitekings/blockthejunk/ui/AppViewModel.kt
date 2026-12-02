@@ -19,6 +19,7 @@ import net.sitekings.blockthejunk.core.Corroboration
 import net.sitekings.blockthejunk.core.Destination
 import net.sitekings.blockthejunk.core.JunkReport
 import net.sitekings.blockthejunk.core.ListBackup
+import net.sitekings.blockthejunk.core.QuickRoute
 import net.sitekings.blockthejunk.core.MessageFilterSettings
 import net.sitekings.blockthejunk.core.Profile
 import net.sitekings.blockthejunk.core.ScreenedCall
@@ -32,7 +33,8 @@ import net.sitekings.blockthejunk.screening.RefreshWorker
 
 sealed interface Screen {
     data object Setup : Screen
-    data class Report(val prefill: String = "", val kind: String = "auto", val source: String = "app") : Screen
+    data class Report(val prefill: String = "", val kind: String = "auto", val source: String = "app", val hint: String? = null) : Screen
+    data class PickNumber(val numbers: List<String>) : Screen
     data class Detail(val id: String) : Screen
     data object Calls : Screen
     data class TextCheck(val prefill: String = "") : Screen
@@ -100,9 +102,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         return true
     }
 
-    fun openShared(text: String) {
+    fun openShared(text: String) = open(QuickRoute.CheckText(text))
+
+    /** A launcher shortcut or a share lands here. Replaces whatever was open so the user sees the new request. */
+    fun open(route: QuickRoute) {
         stack.clear()
-        stack.add(Screen.TextCheck(text))
+        stack.add(
+            when (route) {
+                is QuickRoute.Report -> Screen.Report(route.prefill, route.kind, route.source, route.hint)
+                is QuickRoute.PickNumber -> Screen.PickNumber(route.numbers)
+                is QuickRoute.CheckText -> Screen.TextCheck(route.text)
+            },
+        )
     }
 
     // endregion

@@ -61,6 +61,12 @@
 - First-run setup now has a Where reports go step in place of the account step. Name and address steps can be skipped.
 - Added an App Store privacy manifest and removed the insecure-network exception.
 
+- (Android) Screen-reader support: buttons, switches, list rows and headings now have labels and states TalkBack reads as one item each.
+- (Android) Setup has an optional, skippable step for the name and address used in complaints. They stay on the phone.
+- (Android) Long-press the app icon for Log junk, Log a junk call and Check a text. Share a contact card to report the number that called, or share a screenshot to open the call report (type the number; Android can't read it from the image).
+- (Android) The log, evidence screen and complaint text show how many reports the community database holds for a sender you shared.
+- (Android) Check a text now says plainly that Android can't filter texts automatically, so it checks a message you paste or share.
+
 ## What to Test
 
 - After iPhone loads Call Protection, check that Reports shows block, spam label, and combined counts. Toggle suspected-spam labels and confirm the counts update after the next successful load.
@@ -109,3 +115,6 @@
 - On an iPhone, enable Junk Call Protection from setup and return to check for Protection on and a Last loaded by iPhone timestamp. Disable the extension in Settings and verify the status changes when you return.
 - On a test iPhone with community blocking off, use a second phone you control to test a personally reported number. Turn off community report sharing before creating the test entry. Add that caller through Entry actions › Always allow this caller, wait for protection to reload, and confirm the next test call rings.
 - Under Privacy, tap Reset anonymous ID and confirm the confirmation and result message.
+- (Android) Turn on TalkBack and swipe through Protect, Log, a report and You: each row reads once with a clear label, switches say On or Off, and headings are reachable by heading navigation.
+- (Android) Long-press the launcher icon, run each shortcut, and confirm it opens the report form (or Check a text). Share a contact with two numbers from Contacts and confirm you are asked which one.
+- (Android) Share a screenshot from Photos and confirm the call report opens with the note that the number must be typed.

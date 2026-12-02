@@ -317,7 +317,7 @@ private fun AboutSection(title: String, color: androidx.compose.ui.graphics.Colo
     }
 }
 
-private fun java.io.InputStream.readBounded(limit: Int): ByteArray {
+internal fun java.io.InputStream.readBounded(limit: Int): ByteArray {
     val out = java.io.ByteArrayOutputStream()
     val buffer = ByteArray(8192)
     while (out.size() < limit) {

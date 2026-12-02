@@ -110,10 +110,10 @@ fun Modifier.mergedRow(label: String? = null): Modifier =
     if (label == null) semantics(mergeDescendants = true) {} else clearAndSetSemantics { contentDescription = label }
 
 @Composable
-fun Eyebrow(text: String, color: Color = Junk.mint, modifier: Modifier = Modifier) {
+fun Eyebrow(text: String, color: Color = Junk.mint) {
     // The label is uppercased for looks only; TalkBack reads the original so it doesn't spell out abbreviations.
     Text(
-        text.uppercase(), modifier.semantics { heading(); contentDescription = text }, color = color, fontSize = 11.sp,
+        text.uppercase(), Modifier.semantics { heading(); contentDescription = text }, color = color, fontSize = 11.sp,
         fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp,
     )
 }

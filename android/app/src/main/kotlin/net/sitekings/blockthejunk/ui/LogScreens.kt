@@ -25,7 +25,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.role
 import net.sitekings.blockthejunk.R
@@ -98,6 +100,9 @@ fun ReportScreen(model: AppViewModel, screen: Screen.Report) {
     var kind by remember { mutableStateOf(screen.kind) }
     val context = LocalContext.current
 
+    screen.hint?.let { hint ->
+        JunkCard { Secondary(hint, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+    }
     JunkCard {
         Eyebrow("What did you get?")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -122,6 +127,21 @@ fun ReportScreen(model: AppViewModel, screen: Screen.Report) {
             model.saveReport(text, kind, note, if (screen.source == "app") "app" else screen.source) { report ->
                 model.pop()
                 model.push(Screen.Detail(report.id))
+            }
+        }
+    }
+}
+
+/** A shared contact card held more than one number. Only the one the user taps goes into the report. */
+@Composable
+fun PickNumberScreen(model: AppViewModel, screen: Screen.PickNumber) {
+    JunkCard {
+        Eyebrow("Shared contact")
+        Secondary(stringResource(R.string.share_pick_number))
+        screen.numbers.forEach { number ->
+            val pretty = Numbers.phoneNumber(number)?.let { Numbers.pretty(it) } ?: number
+            SoftButton("Report $pretty", Modifier.fillMaxWidth()) {
+                model.open(net.sitekings.blockthejunk.core.QuickRoute.Report(prefill = number, kind = "call", source = "share"))
             }
         }
     }
