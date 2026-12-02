@@ -80,17 +80,23 @@ fun ProfileScreen(model: AppViewModel) {
     JunkCard {
         Eyebrow("Optional")
         Secondary("Your name and address fill the complaint text you copy. They stay on this phone, encrypted, and are never sent by the app.")
-        ProfileField("First name", p.first) { p = p.copy(first = it) }
-        ProfileField("Last name", p.last) { p = p.copy(last = it) }
-        ProfileField("Street address", p.street) { p = p.copy(street = it) }
-        ProfileField("City", p.city) { p = p.copy(city = it) }
-        ProfileField("State (for example SC)", p.state) { p = p.copy(state = it) }
-        ProfileField("ZIP code", p.zip, KeyboardType.Number) { p = p.copy(zip = it) }
-        ProfileField("Phone", p.phone, KeyboardType.Phone) { p = p.copy(phone = it) }
-        ProfileField("Email", p.email, KeyboardType.Email) { p = p.copy(email = it) }
+        ProfileFields(p) { p = it }
         if (!p.readyForFcc) Secondary("The FCC form needs every field above.")
         PrimaryButton("Save", enabled = p != model.vault.profile) { model.saveProfile(p.copy(state = p.state.trim())); model.pop() }
     }
+}
+
+/** The complaint-detail fields, shared by You > Complaint details and the setup wizard. */
+@Composable
+fun ProfileFields(p: net.sitekings.blockthejunk.core.Profile, onChange: (net.sitekings.blockthejunk.core.Profile) -> Unit) {
+    ProfileField("First name", p.first) { onChange(p.copy(first = it)) }
+    ProfileField("Last name", p.last) { onChange(p.copy(last = it)) }
+    ProfileField("Street address", p.street) { onChange(p.copy(street = it)) }
+    ProfileField("City", p.city) { onChange(p.copy(city = it)) }
+    ProfileField("State (for example SC)", p.state) { onChange(p.copy(state = it)) }
+    ProfileField("ZIP code", p.zip, KeyboardType.Number) { onChange(p.copy(zip = it)) }
+    ProfileField("Phone", p.phone, KeyboardType.Phone) { onChange(p.copy(phone = it)) }
+    ProfileField("Email", p.email, KeyboardType.Email) { onChange(p.copy(email = it)) }
 }
 
 @Composable
