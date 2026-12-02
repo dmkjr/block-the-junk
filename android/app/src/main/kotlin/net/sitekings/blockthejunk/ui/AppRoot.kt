@@ -38,7 +38,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import net.sitekings.blockthejunk.R
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -117,8 +119,8 @@ private fun ScreenContent(screen: Screen, model: AppViewModel, roleTick: Int, on
 fun Page(title: String, model: AppViewModel, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton({ model.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Junk.text) }
-            Text(title, style = MaterialTheme.typography.titleLarge)
+            IconButton({ model.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back), tint = Junk.text) }
+            Text(title, Modifier.heading(), style = MaterialTheme.typography.titleLarge)
         }
         Body(content)
     }
@@ -144,7 +146,7 @@ fun Body(content: @Composable () -> Unit) {
 fun TabHeader(eyebrow: String, title: String) {
     Column(Modifier.statusBarsPadding().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Eyebrow(eyebrow)
-        Text(title, style = MaterialTheme.typography.headlineSmall)
+        Text(title, Modifier.heading(), style = MaterialTheme.typography.headlineSmall)
     }
 }
 

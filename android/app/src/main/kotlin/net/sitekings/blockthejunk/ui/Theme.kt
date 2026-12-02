@@ -13,7 +13,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.LocalContentColor
@@ -35,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -93,9 +102,20 @@ fun JunkCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() 
     }
 }
 
+/** Marks a title as a heading so TalkBack users can jump between sections. */
+fun Modifier.heading(): Modifier = semantics { heading() }
+
+/** Reads a group of texts (a list row, a card of facts) as one TalkBack item. */
+fun Modifier.mergedRow(label: String? = null): Modifier =
+    if (label == null) semantics(mergeDescendants = true) {} else clearAndSetSemantics { contentDescription = label }
+
 @Composable
-fun Eyebrow(text: String, color: Color = Junk.mint) {
-    Text(text.uppercase(), color = color, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
+fun Eyebrow(text: String, color: Color = Junk.mint, modifier: Modifier = Modifier) {
+    // The label is uppercased for looks only; TalkBack reads the original so it doesn't spell out abbreviations.
+    Text(
+        text.uppercase(), modifier.semantics { heading(); contentDescription = text }, color = color, fontSize = 11.sp,
+        fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp,
+    )
 }
 
 @Composable
@@ -125,19 +145,27 @@ fun SoftButton(text: String, modifier: Modifier = Modifier, color: Color = Junk.
 fun LinkRow(text: String, onClick: () -> Unit) {
     TextButton(onClick, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 6.dp)) {
         Text(text, color = Junk.sky, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-        Text("›", color = Junk.sky, fontSize = 20.sp)
+        Text("›", Modifier.clearAndSetSemantics {}, color = Junk.sky, fontSize = 20.sp)
     }
 }
 
 @Composable
 fun ToggleRow(title: String, detail: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    val on = stringResource(R.string.state_on)
+    val off = stringResource(R.string.state_off)
+    // The whole row is the switch: one TalkBack item that reads the title, the detail and On/Off, with a 48 dp target.
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp)
+            .toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
+            .semantics { stateDescription = if (checked) on else off },
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(detail, color = Junk.secondary, fontSize = 13.sp, lineHeight = 18.sp)
+            if (detail.isNotBlank()) Text(detail, color = Junk.secondary, fontSize = 13.sp, lineHeight = 18.sp)
         }
         Switch(
-            checked, onChange, enabled = enabled,
+            checked, null, enabled = enabled,
             colors = SwitchDefaults.colors(checkedTrackColor = Junk.mint, checkedThumbColor = Junk.ink, uncheckedTrackColor = Junk.raised, uncheckedThumbColor = Junk.secondary, uncheckedBorderColor = Junk.line),
         )
     }

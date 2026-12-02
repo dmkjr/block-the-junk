@@ -1,6 +1,7 @@
 package net.sitekings.blockthejunk.net
 
 import net.sitekings.blockthejunk.core.CommunityStatus
+import net.sitekings.blockthejunk.core.Corroboration
 import net.sitekings.blockthejunk.core.JunkReport
 import net.sitekings.blockthejunk.data.Repository
 
@@ -42,6 +43,7 @@ class Submitter(private val repo: Repository, private val client: CommunityClien
                 val result = client.submit(item, installId)
                 repo.dequeue(item.reportId)
                 repo.modifyReport(item.reportId) { it.copy(community = CommunityStatus.SHARED, remoteId = result.id) }
+                repo.saveCorroboration(item.address, Corroboration(result.reports, result.distinctReporters))
                 telemetry?.record("community_submit", mapOf("result" to "shared", "kind" to item.kind))
             } catch (failure: CommunityFailure) {
                 if (!failure.isRetryable) {

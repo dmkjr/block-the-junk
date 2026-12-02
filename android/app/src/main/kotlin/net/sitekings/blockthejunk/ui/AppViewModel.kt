@@ -15,6 +15,7 @@ import net.sitekings.blockthejunk.core.BackupException
 import net.sitekings.blockthejunk.core.BlockedPrefixes
 import net.sitekings.blockthejunk.core.CommunitySettings
 import net.sitekings.blockthejunk.core.CommunityStatus
+import net.sitekings.blockthejunk.core.Corroboration
 import net.sitekings.blockthejunk.core.Destination
 import net.sitekings.blockthejunk.core.JunkReport
 import net.sitekings.blockthejunk.core.ListBackup
@@ -63,6 +64,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         private set
     var labelCount by mutableStateOf(0)
         private set
+    var corroboration by mutableStateOf<Map<String, Corroboration>>(emptyMap())
+        private set
     var pendingCount by mutableStateOf(0)
         private set
     var installIdPreview by mutableStateOf<String?>(null)
@@ -110,7 +113,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 try {
                     Snapshot(
                         repo.settings(), repo.vault(), repo.callHistory(), repo.filterSettings(), repo.screeningLists(),
-                        repo.activeLabels().size, repo.queue().size, repo.existingInstallId(), repo.setupDone,
+                        repo.activeLabels().size, repo.queue().size, repo.existingInstallId(), repo.setupDone, repo.corroboration(),
                     )
                 } catch (_: Throwable) {
                     null
@@ -125,6 +128,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             pendingCount = snapshot.pending
             installIdPreview = snapshot.installId?.take(8)
             setupDone = snapshot.setupDone
+            corroboration = snapshot.corroboration
             loaded = true
         }
     }
@@ -132,6 +136,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private class Snapshot(
         val settings: CommunitySettings, val vault: Vault, val history: List<ScreenedCall>, val filter: MessageFilterSettings,
         val lists: ScreeningLists, val labels: Int, val pending: Int, val installId: String?, val setupDone: Boolean,
+        val corroboration: Map<String, Corroboration>,
     )
 
     private fun io(after: () -> Unit = {}, work: () -> Unit) {
@@ -258,6 +263,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun sameSenderCount(report: JunkReport) =
         vault.reports.count { it.address.equals(report.address, ignoreCase = true) }
 
+    /** What the community database recorded about this sender, when the user shares and more than one installation reported it. */
+    fun corroboration(report: JunkReport): Corroboration? =
+        if (settings.communityEnabled) corroboration[report.address]?.takeIf { it.isCorroborated } else null
+
     fun saveProfile(profile: Profile) = io { repo.saveProfile(profile) }
 
     // endregion
@@ -300,6 +309,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     stopUsageSharing()
                     repo.clearInstallId()
                     repo.clearQueue()
+                    repo.clearCorroboration()
                     val ids = repo.vault().reports.map { it.id }
                     ids.forEach { id -> repo.modifyReport(id) { it.copy(community = CommunityStatus.NOT_SHARED, remoteId = null) } }
                     "Deleted what this phone shared and forgot its anonymous ID. Your log on this phone stays."

@@ -4,6 +4,7 @@ import net.sitekings.blockthejunk.core.BlockedPrefixes
 import net.sitekings.blockthejunk.core.CommunityBlocklistCache
 import net.sitekings.blockthejunk.core.CommunitySettings
 import net.sitekings.blockthejunk.core.CommunityStatus
+import net.sitekings.blockthejunk.core.Corroboration
 import net.sitekings.blockthejunk.core.InstallIds
 import net.sitekings.blockthejunk.core.Intake
 import net.sitekings.blockthejunk.core.JunkReport
@@ -30,6 +31,23 @@ import java.time.Instant
  */
 class Repository(private val secure: KeyValueStore, private val plain: KeyValueStore, private val clock: () -> Instant = { Instant.now() }) {
     private val lock = Any()
+
+    // region Corroboration
+
+    /** What the community database said about each address this phone shared, kept to show on log rows. */
+    fun corroboration(): Map<String, Corroboration> = synchronized(lock) {
+        Corroboration.mapFromJson(secure.get(CORROBORATION)?.let { String(it) })
+    }
+
+    fun saveCorroboration(address: String, value: Corroboration) = synchronized(lock) {
+        // Bounded so it can't grow without limit; the newest answers are kept.
+        val next = (corroboration() - address + (address to value)).entries.toList().takeLast(MAX_CORROBORATION).associate { it.toPair() }
+        secure.put(CORROBORATION, Corroboration.mapToJson(next).toByteArray())
+    }
+
+    fun clearCorroboration() = synchronized(lock) { secure.put(CORROBORATION, null) }
+
+    // endregion
 
     // region Settings and profile
 
@@ -272,7 +290,7 @@ class Repository(private val secure: KeyValueStore, private val plain: KeyValueS
 
     /** Deletes everything this app keeps on the device. */
     fun eraseAll() = synchronized(lock) {
-        listOf(SETTINGS, FILTER, VAULT, INSTALL_ID, PRESENCE_ID, QUEUE, HISTORY).forEach { secure.put(it, null) }
+        listOf(SETTINGS, FILTER, VAULT, INSTALL_ID, PRESENCE_ID, QUEUE, HISTORY, CORROBORATION).forEach { secure.put(it, null) }
         listOf(COMMUNITY, LABELS, SETUP_DONE).forEach { plain.put(it, null) }
     }
 
@@ -284,6 +302,8 @@ class Repository(private val secure: KeyValueStore, private val plain: KeyValueS
         const val PRESENCE_ID = "device_presence_id"
         const val QUEUE = "submission_queue"
         const val HISTORY = "screened-calls"
+        const val CORROBORATION = "community-corroboration.v1"
+        const val MAX_CORROBORATION = 500
         const val COMMUNITY = "community-blocklist.v2"
         const val LABELS = "screening-labels.v1"
         const val SETUP_DONE = "setup-done"

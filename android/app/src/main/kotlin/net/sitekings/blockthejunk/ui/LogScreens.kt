@@ -23,6 +23,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.role
+import net.sitekings.blockthejunk.R
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,7 +49,7 @@ fun LogScreen(model: AppViewModel) {
         PrimaryButton("Report junk") { model.push(Screen.Report()) }
         if (reports.isEmpty()) {
             JunkCard {
-                Text("Nothing logged yet", style = MaterialTheme.typography.titleLarge)
+                Text("Nothing logged yet", Modifier.heading(), style = MaterialTheme.typography.titleLarge)
                 Secondary("Report a call, text or email to keep evidence on this phone. Calls you report are blocked right away. You can also share a text or number from another app to Block The Junk.")
             }
         }
@@ -54,7 +60,23 @@ fun LogScreen(model: AppViewModel) {
 
 @Composable
 private fun ReportRow(model: AppViewModel, report: JunkReport) {
-    JunkCard(Modifier.clickable { model.push(Screen.Detail(report.id)) }) {
+    val corroboration = model.corroboration(report)
+    val kindLabel = report.kind.replaceFirstChar { it.uppercase() }
+    val communityLabel = when (report.community) {
+        CommunityStatus.SHARED -> "Shared with the community."
+        CommunityStatus.WAITING -> "Waiting to share."
+        else -> ""
+    }
+    val corroborationText = corroboration?.let { stringResource(R.string.corroboration_row, it.reports, it.distinctReporters) }
+    val spoken = listOfNotNull(
+        stringResource(R.string.cd_report_row, kindLabel, report.headline, formatTime(report.createdAt)),
+        communityLabel.ifEmpty { null },
+        corroborationText,
+        report.body.takeIf { it.isNotBlank() && it != report.address },
+    ).joinToString(" ")
+    val openLabel = stringResource(R.string.cd_report_row_open)
+    // One TalkBack item for the whole row, with a short description and a clear action instead of five separate texts.
+    JunkCard(Modifier.clickable(onClickLabel = openLabel, role = Role.Button) { model.push(Screen.Detail(report.id)) }.mergedRow(spoken)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatusPill(report.kind.replaceFirstChar { it.uppercase() }, when (report.kind) { "call" -> Junk.coral; "email" -> Junk.amber; else -> Junk.sky })
             if (report.community == CommunityStatus.SHARED) StatusPill("Shared", Junk.mint)
@@ -64,6 +86,7 @@ private fun ReportRow(model: AppViewModel, report: JunkReport) {
         if (report.body.isNotBlank() && report.body != report.address) {
             Text(report.body, color = Junk.secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
+        corroborationText?.let { Text(it, color = Junk.mint, style = MaterialTheme.typography.bodySmall) }
         Text(formatTime(report.createdAt), color = Junk.secondary, style = MaterialTheme.typography.bodySmall)
     }
 }
@@ -80,7 +103,7 @@ fun ReportScreen(model: AppViewModel, screen: Screen.Report) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("auto" to "Detect", "call" to "Call", "text" to "Text", "email" to "Email").forEach { (value, label) ->
                 FilterChip(
-                    kind == value, { kind = value }, label = { Text(label) },
+                    kind == value, { kind = value }, label = { Text(label) }, modifier = Modifier.semantics { role = Role.RadioButton },
                     colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Junk.mint, selectedLabelColor = Junk.ink, labelColor = Junk.secondary),
                 )
             }
@@ -121,8 +144,9 @@ fun DetailScreen(model: AppViewModel, id: String) {
             StatusPill(report.kind.replaceFirstChar { it.uppercase() }, Junk.coral)
             StatusPill(report.community.label, if (report.community == CommunityStatus.SHARED) Junk.mint else Junk.secondary)
         }
-        Text(report.headline, style = MaterialTheme.typography.headlineSmall)
+        Text(report.headline, Modifier.heading(), style = MaterialTheme.typography.headlineSmall)
         Text(formatTime(report.createdAt), color = Junk.secondary)
+        model.corroboration(report)?.let { Text(stringResource(R.string.corroboration_row, it.reports, it.distinctReporters), color = Junk.mint) }
         if (report.body.isNotBlank() && report.body != report.address) Text(report.body)
         if (report.kind == "call" && number != null && number >= Numbers.MINIMUM_BLOCKABLE && report.source != Numbers.NATIVE_SOURCE) {
             if (number in model.settings.allowedCallNumbers) {
@@ -176,7 +200,7 @@ private fun FilingCard(model: AppViewModel, report: JunkReport, destination: Des
     val opened = destination.raw in report.destinationsAwaitingReceipt
     val same = model.sameSenderCount(report)
 
-    fun packet(footer: List<String>) = ComplaintText.packet(report, profile, same, footer = footer)
+    fun packet(footer: List<String>) = ComplaintText.packet(report, profile, same, model.corroboration(report)?.summary, footer = footer)
 
     fun copyThenOpen(url: String, text: String) {
         Device.copy(context, "Complaint", text)
@@ -190,7 +214,7 @@ private fun FilingCard(model: AppViewModel, report: JunkReport, destination: Des
 
     JunkCard {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(destination.shortTitle, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            Text(destination.shortTitle, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).heading())
             StatusPill(destination.stepLabel, Junk.sky)
         }
         Secondary(destination.detail)
@@ -243,11 +267,11 @@ private fun FilingCard(model: AppViewModel, report: JunkReport, destination: Des
         when {
             filed -> {
                 StatusPill("You marked this as filed", Junk.mint)
-                TextButton({ model.markFiled(report.id, destination, false) }) { Text("Undo", color = Junk.secondary) }
+                TextButton({ model.markFiled(report.id, destination, false) }, Modifier.semantics { contentDescription = "Undo: ${destination.shortTitle} filed" }) { Text("Undo", color = Junk.secondary) }
             }
             opened -> {
                 StatusPill("Opened. Not confirmed.", Junk.amber)
-                SoftButton("I filed it") { model.markFiled(report.id, destination, true); if (destination == Destination.CARRIER_7726) model.markCarrierSent(report.id) }
+                SoftButton("I filed it", Modifier.semantics { contentDescription = "I filed it with ${destination.shortTitle}" }) { model.markFiled(report.id, destination, true); if (destination == Destination.CARRIER_7726) model.markCarrierSent(report.id) }
             }
         }
     }
@@ -266,7 +290,7 @@ fun CallsScreen(model: AppViewModel) {
     }
     if (model.history.isEmpty()) {
         JunkCard {
-            Text("No screened calls yet", style = MaterialTheme.typography.titleLarge)
+            Text("No screened calls yet", Modifier.heading(), style = MaterialTheme.typography.titleLarge)
             Secondary("When a call is blocked, silenced or flagged, it shows up here.")
         }
     }
@@ -277,17 +301,21 @@ fun CallsScreen(model: AppViewModel) {
             else -> Junk.mint
         }
         val number = call.number.takeIf { it.isNotEmpty() }?.let { Numbers.phoneNumber(it) }
+        val who = number?.let { Numbers.pretty(it) } ?: "Hidden number"
         JunkCard {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatusPill(call.outcome, color)
-                Text(formatTime(call.at), color = Junk.secondary, style = MaterialTheme.typography.bodySmall)
+            // The facts read as one item; the buttons below stay separate so each can be activated.
+            Column(Modifier.mergedRow("${call.outcome}. $who. ${formatTime(call.at)}. ${call.reason}"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StatusPill(call.outcome, color)
+                    Text(formatTime(call.at), color = Junk.secondary, style = MaterialTheme.typography.bodySmall)
+                }
+                Text(who, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Secondary(call.reason)
             }
-            Text(number?.let { Numbers.pretty(it) } ?: "Hidden number", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Secondary(call.reason)
             if (number != null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SoftButton("Report") { model.push(Screen.Report(prefill = "+$number", kind = "call")) }
-                    SoftButton("Always allow", enabled = number !in model.settings.allowedCallNumbers) { model.setAllowed(number, true) }
+                    SoftButton("Report", Modifier.semantics { contentDescription = "Report $who" }) { model.push(Screen.Report(prefill = "+$number", kind = "call")) }
+                    SoftButton("Always allow", Modifier.semantics { contentDescription = "Always allow $who" }, enabled = number !in model.settings.allowedCallNumbers) { model.setAllowed(number, true) }
                 }
             }
         }

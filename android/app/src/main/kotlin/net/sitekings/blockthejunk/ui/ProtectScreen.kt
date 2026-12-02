@@ -28,8 +28,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.stringResource
+import net.sitekings.blockthejunk.R
 import net.sitekings.blockthejunk.core.BlockedPrefixes
 import net.sitekings.blockthejunk.core.Numbers
 import net.sitekings.blockthejunk.core.ScreeningEngine.Standing
@@ -44,6 +50,11 @@ fun ProtectScreen(model: AppViewModel, roleTick: Int, onRoleChanged: () -> Unit)
         BlockOptionsCard(model)
         RangesCard(model)
         MyListsCard(model)
+        JunkCard {
+            Eyebrow("Texts")
+            Secondary(stringResource(R.string.text_filter_android_short))
+            LinkRow("Check a text") { model.push(Screen.TextCheck()) }
+        }
         JunkCard {
             Eyebrow("Screened calls")
             Secondary("Calls this app screened, kept only on this phone. ${model.history.size} saved.")
@@ -69,6 +80,7 @@ fun ProtectionStatusCard(model: AppViewModel, roleTick: Int, onRoleChanged: () -
         }
         Text(
             if (held) "Block The Junk is screening your calls." else "Choose Block The Junk as your call screening app.",
+            modifier = Modifier.heading(),
             style = MaterialTheme.typography.titleLarge,
         )
         Secondary(
@@ -106,7 +118,7 @@ fun ProtectionStatusCard(model: AppViewModel, roleTick: Int, onRoleChanged: () -
 
 @Composable
 private fun Stat(label: String, value: String, color: Color, modifier: Modifier) {
-    Column(modifier.background(Junk.raised, RoundedCornerShape(16.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(modifier.background(Junk.raised, RoundedCornerShape(16.dp)).padding(12.dp).mergedRow("$label: $value"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(value, color = color, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Text(label, color = Junk.secondary, fontSize = 12.sp)
     }
@@ -122,7 +134,7 @@ fun NumberCheckCard(model: AppViewModel) {
     val number = Numbers.phoneNumber(entry)?.takeIf { it >= Numbers.MINIMUM_BLOCKABLE }
 
     JunkCard {
-        Text("Check a number", style = MaterialTheme.typography.titleLarge)
+        Text("Check a number", Modifier.heading(), style = MaterialTheme.typography.titleLarge)
         Secondary("Checked against the lists on this phone. The number is not sent anywhere.")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
@@ -144,7 +156,7 @@ fun NumberCheckCard(model: AppViewModel) {
                 Standing.SUSPECTED -> "Suspected spam: people recently complained about it" to Junk.amber
                 Standing.NOT_LISTED -> "Not on any list on this phone" to Junk.secondary
             }
-            Text(title, color = color, fontWeight = FontWeight.SemiBold)
+            Text(title, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = color, fontWeight = FontWeight.SemiBold)
             if (standing == Standing.NOT_LISTED) Secondary("A number that isn't listed can still be spam, and caller ID can be faked.")
             if (standing == Standing.NOT_LISTED || standing == Standing.SUSPECTED || standing == Standing.COMMUNITY_OFF) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -153,7 +165,7 @@ fun NumberCheckCard(model: AppViewModel) {
                 }
             }
             SoftButton("Look up in community directory", color = Junk.sky, enabled = !working) { asking = true }
-            directory?.let { Secondary(it) }
+            directory?.let { Secondary(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
         } else if (entry.isNotBlank()) {
             Secondary("Enter a 10-digit US number or a full international number.")
         }
@@ -231,7 +243,7 @@ fun RangesCard(model: AppViewModel) {
     val prefix = BlockedPrefixes.parse(entry)
     val full = model.settings.blockedPrefixes.size >= BlockedPrefixes.MAX_COUNT
     JunkCard {
-        Text("Block a number range", style = MaterialTheme.typography.titleLarge)
+        Text("Block a number range", Modifier.heading(), style = MaterialTheme.typography.titleLarge)
         Secondary(
             "Robocallers often copy the first six digits of your own number. Block all 10,000 numbers in a range like (843) 555. " +
                 "Add people you trust in that range to Always Allow first.",
@@ -251,7 +263,8 @@ fun RangesCard(model: AppViewModel) {
         model.settings.blockedPrefixes.sorted().forEach { item ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(BlockedPrefixes.display(item), Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                TextButton({ model.setPrefix(item, false) }) { Text("Remove", color = Junk.coral) }
+                val removeLabel = stringResource(R.string.cd_remove_item, BlockedPrefixes.display(item))
+                TextButton({ model.setPrefix(item, false) }, Modifier.semantics { contentDescription = removeLabel }) { Text("Remove", color = Junk.coral) }
             }
         }
     }
@@ -262,7 +275,7 @@ fun MyListsCard(model: AppViewModel) {
     var entry by remember { mutableStateOf("") }
     val number = Numbers.phoneNumber(entry)?.takeIf { it >= Numbers.MINIMUM_BLOCKABLE }
     JunkCard {
-        Text("Your lists", style = MaterialTheme.typography.titleLarge)
+        Text("Your lists", Modifier.heading(), style = MaterialTheme.typography.titleLarge)
         Secondary("Always Allow numbers always ring. Blocked numbers are rejected before they ring.")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
@@ -287,7 +300,8 @@ private fun NumberList(title: String, numbers: List<Long>, color: Color, onRemov
     numbers.forEach { n ->
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(Numbers.pretty(n), Modifier.weight(1f))
-            TextButton({ onRemove(n) }) { Text("Remove", color = Junk.secondary) }
+            val removeLabel = stringResource(R.string.cd_remove_item, Numbers.pretty(n))
+            TextButton({ onRemove(n) }, Modifier.semantics { contentDescription = removeLabel }) { Text("Remove", color = Junk.secondary) }
         }
     }
 }

@@ -30,6 +30,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import net.sitekings.blockthejunk.R
 import net.sitekings.blockthejunk.core.Destination
@@ -49,7 +51,8 @@ fun SetupWizard(model: AppViewModel, roleTick: Int, onRoleChanged: () -> Unit) {
     val notificationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { onRoleChanged() }
 
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        val progress = stringResource(R.string.cd_step_progress, step + 1, STEPS)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp).mergedRow(progress), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             repeat(STEPS) { i ->
                 Spacer(
                     Modifier.weight(1f).height(4.dp).then(
@@ -64,7 +67,7 @@ fun SetupWizard(model: AppViewModel, roleTick: Int, onRoleChanged: () -> Unit) {
                     0 -> {
                         Image(painterResource(R.drawable.ic_mark), contentDescription = null, modifier = Modifier.size(72.dp))
                         Eyebrow("Block The Junk")
-                        Text("Let's make every junk call count.", style = MaterialTheme.typography.headlineSmall)
+                        Text("Let's make every junk call count.", Modifier.heading(), style = MaterialTheme.typography.headlineSmall)
                         Secondary("Block spam calls on this phone, keep evidence, and file complaints where they matter. Free, open source and private.")
                         JunkCard {
                             Feature("01", "Turn on call screening", "Android checks each call against your lists before it rings.")
@@ -78,7 +81,7 @@ fun SetupWizard(model: AppViewModel, roleTick: Int, onRoleChanged: () -> Unit) {
                     }
                     1 -> {
                         Eyebrow("Protection")
-                        Text("Stop reported junk before it rings.", style = MaterialTheme.typography.headlineSmall)
+                        Text("Stop reported junk before it rings.", Modifier.heading(), style = MaterialTheme.typography.headlineSmall)
                         Secondary("Android asks you to pick one call screening app. Block The Junk checks each incoming call on this phone, with no network. If anything goes wrong the call rings normally. Emergency calls are never touched.")
                         JunkCard {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -98,10 +101,11 @@ fun SetupWizard(model: AppViewModel, roleTick: Int, onRoleChanged: () -> Unit) {
                             Secondary("Get a note when a call is blocked or looks like spam.")
                             if (!canNotify && Build.VERSION.SDK_INT >= 33) SoftButton("Allow notifications") { notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
                         }
+                        Secondary(stringResource(R.string.text_filter_android_short))
                     }
                     2 -> {
                         Eyebrow("Where reports go")
-                        Text("One report. Every place that can act on it.", style = MaterialTheme.typography.headlineSmall)
+                        Text("One report. Every place that can act on it.", Modifier.heading(), style = MaterialTheme.typography.headlineSmall)
                         Secondary("You file on the official sites yourself. Pick the places you want to see after you save a report.")
                         JunkCard {
                             Destination.visible(Device.canSendText(context)).forEach { d ->
@@ -112,7 +116,7 @@ fun SetupWizard(model: AppViewModel, roleTick: Int, onRoleChanged: () -> Unit) {
                     }
                     else -> {
                         Eyebrow("Review")
-                        Text("You're ready to report junk.", style = MaterialTheme.typography.headlineSmall)
+                        Text("You're ready to report junk.", Modifier.heading(), style = MaterialTheme.typography.headlineSmall)
                         JunkCard {
                             Summary("Call screening", if (held) "On" else "Off")
                             Summary("Notifications", if (canNotify) "On" else "Off")
@@ -142,8 +146,8 @@ fun SetupWizard(model: AppViewModel, roleTick: Int, onRoleChanged: () -> Unit) {
 
 @Composable
 private fun Feature(number: String, title: String, detail: String) {
-    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text(number, color = Junk.mint, style = MaterialTheme.typography.titleLarge)
+    Row(Modifier.mergedRow(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text(number, Modifier.clearAndSetSemantics {}, color = Junk.mint, style = MaterialTheme.typography.titleLarge)
         Column {
             Text(title, style = MaterialTheme.typography.titleMedium)
             Secondary(detail)
@@ -153,7 +157,7 @@ private fun Feature(number: String, title: String, detail: String) {
 
 @Composable
 private fun Summary(label: String, value: String) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(Modifier.fillMaxWidth().mergedRow("$label: $value"), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(label, Modifier.weight(1f), color = Junk.secondary)
         Text(value, Modifier.weight(1f))
     }
