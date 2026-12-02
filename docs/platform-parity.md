@@ -52,3 +52,4 @@ Status: Same, Differs (both have it, built differently), iOS only, Android only.
 | Version | iOS | Android |
 |---|---|---|
 | 1.0.0 | build 20, App Store review (submitted 2026-12-01) | versionCode 1, Play internal testing (2026-12-01) |
+| 1.0.1 | build 21, in development (no iOS changes yet) | versionCode 2, in development (parity fixes) |
