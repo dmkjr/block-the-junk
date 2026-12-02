@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -69,7 +70,7 @@ private fun ReportRow(model: AppViewModel, report: JunkReport) {
         CommunityStatus.WAITING -> "Waiting to share."
         else -> ""
     }
-    val corroborationText = corroboration?.let { stringResource(R.string.corroboration_row, it.reports, it.distinctReporters) }
+    val corroborationText = corroboration?.let { pluralStringResource(R.plurals.corroboration_row, it.reports, it.reports, it.distinctReporters) }
     val spoken = listOfNotNull(
         stringResource(R.string.cd_report_row, kindLabel, report.headline, formatTime(report.createdAt)),
         communityLabel.ifEmpty { null },
@@ -166,7 +167,7 @@ fun DetailScreen(model: AppViewModel, id: String) {
         }
         Text(report.headline, Modifier.heading(), style = MaterialTheme.typography.headlineSmall)
         Text(formatTime(report.createdAt), color = Junk.secondary)
-        model.corroboration(report)?.let { Text(stringResource(R.string.corroboration_row, it.reports, it.distinctReporters), color = Junk.mint) }
+        model.corroboration(report)?.let { Text(pluralStringResource(R.plurals.corroboration_row, it.reports, it.reports, it.distinctReporters), color = Junk.mint) }
         if (report.body.isNotBlank() && report.body != report.address) Text(report.body)
         if (report.kind == "call" && number != null && number >= Numbers.MINIMUM_BLOCKABLE && report.source != Numbers.NATIVE_SOURCE) {
             if (number in model.settings.allowedCallNumbers) {

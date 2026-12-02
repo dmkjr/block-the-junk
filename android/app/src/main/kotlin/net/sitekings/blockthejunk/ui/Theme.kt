@@ -151,8 +151,8 @@ fun LinkRow(text: String, onClick: () -> Unit) {
 
 @Composable
 fun ToggleRow(title: String, detail: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
-    val on = stringResource(R.string.state_on)
-    val off = stringResource(R.string.state_off)
+    val on = stringResource(R.string.toggle_on)
+    val off = stringResource(R.string.toggle_off)
     // The whole row is the switch: one TalkBack item that reads the title, the detail and On/Off, with a 48 dp target.
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp)

@@ -5,19 +5,19 @@
     <string name="channel_screened_description">Tells you when Block The Junk blocked a call or saw one that looks like spam.</string>
 
     <!-- Accessibility -->
-    <string name="state_on">On</string>
-    <string name="state_off">Off</string>
+    <string name="toggle_on">On</string>
+    <string name="toggle_off">Off</string>
     <string name="cd_back">Back</string>
     <string name="cd_step_progress">Step %1$d of %2$d</string>
-    <string name="cd_stat">%1$s: %2$s</string>
     <string name="cd_remove_item">Remove %1$s</string>
     <string name="cd_report_row">%1$s from %2$s. %3$s</string>
     <string name="cd_report_row_open">Opens the evidence for this report</string>
-    <string name="cd_selected">Selected</string>
-    <string name="cd_not_selected">Not selected</string>
 
     <!-- Community corroboration on report rows -->
-    <string name="corroboration_row">Community: %1$d reports from %2$d installations</string>
+    <plurals name="corroboration_row">
+        <item quantity="one">Community: %1$d report from %2$d installations</item>
+        <item quantity="other">Community: %1$d reports from %2$d installations</item>
+    </plurals>
 
     <!-- Text filtering honesty -->
     <string name="text_filter_android_note">Android only lets your default messaging app filter texts automatically, and Block The Junk does not take that role. So this tool checks a message you paste or share. It does not scan your texts.</string>
