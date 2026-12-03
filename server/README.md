@@ -41,9 +41,15 @@ The m5-studio scheduler aggregates the official [FTC daily files](https://www.ft
 for a rolling 30-day window and refreshes the [FCC unwanted-calls feed](https://opendata.fcc.gov/Consumer/Consumer-Complaints-Data-Unwanted-Calls/vakf-fz8e).
 It retains the running FCC candidate limit of 2,500 and allows up to 300,000
 FTC candidates. The compiler retains one-complaint candidates until after
-combining agencies, then keeps numbers with at least two complaints. It records
-an expiry for each source contribution so a mixed-source match can drop as soon
-as one required complaint ages out.
+combining agencies, then keeps numbers with at least two complaints.
+
+Both the Worker fallback and the hosted origin compute the label list's
+`expires_at` the same way: the earlier of the 6-hour cap and the 48-hour
+snapshot window, never sooner than 1 hour, never past the snapshot window. A
+number whose complaint ages out, or a reviewer suppresses/reassigns/protects it
+after a device has the list, keeps its spam label on that device for up to 6
+hours until its next refresh. The 30-second edge cache keeps review changes
+visible promptly.
 
 The scheduler keeps the last successful snapshot for each agency in a private
 state directory. The first publication requires both sources. On later runs
@@ -132,6 +138,10 @@ stored on m5-studio, and the compiled feed on DelfinIQ.
 ```sh
 npm test
 ```
+
+`npm test` runs the vitest suite plus a hosted-path agreement check against the
+real PHP origin. The check requires a PHP 8.1+ CLI on PATH; without one it fails
+with a clear message. It is not part of the Cloudflare pool.
 
 ## Smoke test
 

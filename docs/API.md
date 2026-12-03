@@ -97,6 +97,11 @@ A single complaint from each agency also qualifies. The server applies the
 current protected, suppressed and reassigned numbers and the existing community
 threshold. Community blocking requires human approval and corroboration.
 
+`expires_at` is the earlier of the 6-hour cap and the 48-hour snapshot window,
+never sooner than 1 hour and never past the snapshot window. A device should
+refetch when `expires_at` passes; a change to a number's review state may take
+up to 6 hours to reach a device that already holds the old list.
+
 `GET /v1/public/screening.csv` carries separate FCC and FTC report counts. The
 community-only CSV remains at `GET /v1/public/blocklist.csv`.
 

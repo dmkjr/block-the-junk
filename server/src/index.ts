@@ -367,12 +367,13 @@ async function externalScreeningNumbers(env: Env) {
   const protectedRows = await env.DB.prepare(`SELECT number FROM protected_numbers UNION ${SUPPRESSED_SQL}`).all<{ number: string }>();
   const protectedNumbers = new Set(protectedRows.results.map(row => normalizeAny(row.number) ?? row.number));
   const counts = new Map<string, ExternalReportCounts>();
-  // Snapshot freshness with a 6 h cap and a 1 h floor: never refetch every few
-  // minutes, never outlast the 48-hour snapshot window. Rows are already filtered
-  // to their own 30-day window, so per-row expiry is not a second cap.
-  let expiresAt = timestamp + 6 * 3600;
+  // Labels stay fresh for the earlier of the 6 h cap and the 48 h snapshot window,
+  // never sooner than 1 h, and never past the snapshot window. Rows are already
+  // filtered to their own 30-day window, so per-row expiry is not a second cap.
+  let snapshotExpiry: number | null = null;
   for (const snapshot of snapshots.results) {
-    expiresAt = Math.min(expiresAt, snapshot.collected_at + SCREENING_MAX_AGE);
+    const sourceExpiry = snapshot.collected_at + SCREENING_MAX_AGE;
+    snapshotExpiry = snapshotExpiry === null ? sourceExpiry : Math.min(snapshotExpiry, sourceExpiry);
     for (const row of JSON.parse(snapshot.candidates_json) as ScreeningCandidate[]) {
       if (row.last_seen <= timestamp - COMPLAINT_MAX_AGE || protectedNumbers.has(row.number)) continue;
       const reports = counts.get(row.number) ?? { fcc: 0, ftc: 0 };
@@ -380,7 +381,9 @@ async function externalScreeningNumbers(env: Env) {
       counts.set(row.number, reports);
     }
   }
+  let expiresAt = Math.min(timestamp + 6 * 3600, snapshotExpiry ?? Infinity);
   expiresAt = Math.max(expiresAt, timestamp + 3600);
+  expiresAt = Math.min(expiresAt, snapshotExpiry ?? Infinity);
   for (const [number, reports] of counts) {
     if (reports.fcc + reports.ftc < 2) counts.delete(number);
   }

@@ -632,15 +632,20 @@ describe("external screening snapshots", () => {
     const now = timestamp();
     const cutoffRow = "+18435550190";
     const freshRow = "+18435550191";
+    const communityRow = "+18435550192";
     // Oldest row is just inside the 30-day cutoff, so a per-row expiry would leave this list stale immediately.
     expect((await importSnapshot("fcc", now, [
-      candidate(cutoffRow, 2, now - 29 * 86400), candidate(freshRow, 2, now - 100),
+      candidate(cutoffRow, 2, now - 30 * 86400 + 600), candidate(freshRow, 2, now - 100),
     ])).status).toBe(200);
+    await env.DB.prepare(
+      "INSERT INTO address_stats (address, reports, distinct_reporters, first_reported_at, last_reported_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+    ).bind(communityRow, 3, 3, now - 30 * 86400 + 600, now - 30 * 86400 + 600, now).run();
     const response = await worker.fetch(new Request("https://junk.test/v1/screening/labels"), config);
     const body = await response.json() as { numbers: string[]; expires_at: number };
-    expect(body.numbers).toEqual([cutoffRow, freshRow].sort());
+    expect(body.numbers).toEqual([cutoffRow, freshRow, communityRow].sort());
+    // Allow slack for clock drift between the test's read and the server's.
     expect(body.expires_at - now).toBeGreaterThan(3600);
-    expect(body.expires_at - now).toBeLessThanOrEqual(6 * 3600);
+    expect(body.expires_at - now).toBeLessThanOrEqual(6 * 3600 + 5);
   });
 });
 
