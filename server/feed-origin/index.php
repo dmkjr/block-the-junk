@@ -113,6 +113,9 @@ function render(string $path, array $request, int $now): void
 
     $excluded = array_fill_keys($excluded, true);
     $rows = [];
+    // Snapshot freshness with a 6 h cap and a 1 h floor: never refetch every few
+    // minutes, never outlast the 48-hour snapshot window. Rows are already filtered
+    // to their own 30-day window, so per-row expiry is not a second cap.
     $expires = min($now + 21600, $feed['generated_at'] + MAX_AGE);
     foreach ($feed['rows'] as [$number, $fcc, $ftc, $fccUntil, $ftcUntil]) {
         if (isset($excluded[$number])) {
@@ -124,7 +127,6 @@ function render(string $path, array $request, int $now): void
             continue;
         }
         $rows[$number] = [0, 0, $fcc, $ftc];
-        $expires = min($expires, $fcc > 0 ? $fccUntil : $expires, $ftc > 0 ? $ftcUntil : $expires);
     }
     foreach ($community as $row) {
         $number = $row[0];
@@ -134,7 +136,6 @@ function render(string $path, array $request, int $now): void
         if ($mode === 'labels') {
             if ($row[1] + WINDOW > $now) {
                 $rows[$number] ??= [0, 0, 0, 0];
-                $expires = min($expires, $row[1] + WINDOW);
             }
         } else {
             $rows[$number] ??= [0, 0, 0, 0];
@@ -142,6 +143,7 @@ function render(string $path, array $request, int $now): void
             $rows[$number][1] = $row[2];
         }
     }
+    $expires = max($expires, $now + 3600);
     ksort($rows, SORT_STRING);
     header('X-Screening-Max-Age: ' . min(300, max(0, $expires - $now)));
     if ($mode === 'labels') {

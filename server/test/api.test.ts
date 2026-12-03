@@ -1,5 +1,5 @@
-import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
+import { env } from "cloudflare:workers";
 import worker, { runRetention } from "../src/index";
 import { normalizeAddress, normalizeAny } from "../src/normalize";
 
@@ -639,8 +639,8 @@ describe("external screening snapshots", () => {
     const response = await worker.fetch(new Request("https://junk.test/v1/screening/labels"), config);
     const body = await response.json() as { numbers: string[]; expires_at: number };
     expect(body.numbers).toEqual([cutoffRow, freshRow].sort());
-    expect(body.expires_at - now).toBeGreaterThan(24 * 3600);
-    expect(body.expires_at).toBeLessThanOrEqual(now + 2 * 86400);
+    expect(body.expires_at - now).toBeGreaterThan(3600);
+    expect(body.expires_at - now).toBeLessThanOrEqual(6 * 3600);
   });
 });
 
