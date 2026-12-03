@@ -367,21 +367,21 @@ async function externalScreeningNumbers(env: Env) {
   const protectedRows = await env.DB.prepare(`SELECT number FROM protected_numbers UNION ${SUPPRESSED_SQL}`).all<{ number: string }>();
   const protectedNumbers = new Set(protectedRows.results.map(row => normalizeAny(row.number) ?? row.number));
   const counts = new Map<string, ExternalReportCounts>();
-  let expiresAt = timestamp + 6 * 3600;
+  let expiresAt: number | null = null;
   for (const snapshot of snapshots.results) {
-    expiresAt = Math.min(expiresAt, snapshot.collected_at + SCREENING_MAX_AGE);
+    const snapshotExpiry = snapshot.collected_at + SCREENING_MAX_AGE;
+    expiresAt = expiresAt === null ? snapshotExpiry : Math.min(expiresAt, snapshotExpiry);
     for (const row of JSON.parse(snapshot.candidates_json) as ScreeningCandidate[]) {
       if (row.last_seen <= timestamp - COMPLAINT_MAX_AGE || protectedNumbers.has(row.number)) continue;
       const reports = counts.get(row.number) ?? { fcc: 0, ftc: 0 };
       reports[snapshot.source] += row.reports;
       counts.set(row.number, reports);
-      expiresAt = Math.min(expiresAt, row.last_seen + COMPLAINT_MAX_AGE);
     }
   }
   for (const [number, reports] of counts) {
     if (reports.fcc + reports.ftc < 2) counts.delete(number);
   }
-  return { counts, expiresAt };
+  return { counts, expiresAt: expiresAt ?? timestamp + 6 * 3600 };
 }
 
 async function hostedScreening(
@@ -470,7 +470,6 @@ async function screeningLabels(env: Env): Promise<Response> {
   let expiresAt = external.expiresAt;
   for (const row of community.results) {
     numbers.add(row.address);
-    expiresAt = Math.min(expiresAt, row.last_reported_at + COMPLAINT_MAX_AGE);
   }
   return json({ numbers: [...numbers].sort(), expires_at: expiresAt }, 200,
     { ...PUBLIC_HEADERS, "Cache-Control": `public, max-age=${Math.max(0, Math.min(300, expiresAt - timestamp))}` });

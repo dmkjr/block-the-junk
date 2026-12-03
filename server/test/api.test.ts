@@ -627,6 +627,21 @@ describe("external screening snapshots", () => {
       await env.DB.prepare("DELETE FROM protected_numbers WHERE number = ?").bind(protectedNumber).run();
     }
   });
+
+  it("keeps snapshot expiry fresh even when a row's last_seen is near the 30-day cutoff", async () => {
+    const now = timestamp();
+    const cutoffRow = "+18435550190";
+    const freshRow = "+18435550191";
+    // Oldest row is just inside the 30-day cutoff, so a per-row expiry would leave this list stale immediately.
+    expect((await importSnapshot("fcc", now, [
+      candidate(cutoffRow, 2, now - 29 * 86400), candidate(freshRow, 2, now - 100),
+    ])).status).toBe(200);
+    const response = await worker.fetch(new Request("https://junk.test/v1/screening/labels"), config);
+    const body = await response.json() as { numbers: string[]; expires_at: number };
+    expect(body.numbers).toEqual([cutoffRow, freshRow].sort());
+    expect(body.expires_at - now).toBeGreaterThan(24 * 3600);
+    expect(body.expires_at).toBeLessThanOrEqual(now + 2 * 86400);
+  });
 });
 
 describe("phone review queue", () => {
