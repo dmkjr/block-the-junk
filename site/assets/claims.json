@@ -1,7 +1,7 @@
 {
-  "generated_at": "2026-11-30",
+  "generated_at": "2026-12-02",
   "policy": "Baked at build time. Regenerate at most once every 48 hours. Pages do not fetch the FCC, the FTC, or the feed when someone opens them. If a later regeneration fails, keep the last good values and their retrieval date.",
-  "next_refresh_after": "2026-12-02",
+  "next_refresh_after": "2026-12-04",
   "claims": [
     {
       "id": "fcc-unwanted-calls-total",
@@ -23,12 +23,12 @@
     },
     {
       "id": "screening-feed-rows",
-      "value": 431,
+      "value": 17142,
       "label": "Phone numbers in the live screening CSV, excluding the header",
       "source": "Block The Junk screening feed",
       "url": "https://junk.sitekings.net/v1/public/screening.csv",
-      "retrieved_at": "2026-11-30",
-      "note": "HTTP 200, text/csv. Header plus 431 data rows."
+      "retrieved_at": "2026-12-02",
+      "note": "HTTP 200, text/csv. Header plus 17142 data rows."
     },
     {
       "id": "community-feed-rows",
@@ -36,7 +36,7 @@
       "label": "Phone numbers in the live community CSV, excluding the header",
       "source": "Block The Junk community feed",
       "url": "https://junk.sitekings.net/v1/public/blocklist.csv",
-      "retrieved_at": "2026-11-30",
+      "retrieved_at": "2026-12-02",
       "note": "HTTP 200. Header only: phone_number,report_count,distinct_installations. Not shown as a hero counter."
     }
   ]

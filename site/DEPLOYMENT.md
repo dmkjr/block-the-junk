@@ -8,6 +8,6 @@ The site already exists. Update record `9a0c1686-8fda-4e9f-832c-b2c05511d64b` on
 
 Publish the static files in this `site/` directory. The public pages are Home, How the data works, The app, Data, and Privacy. `DEPLOYMENT.md` stays out of the web root. Those pages are meant to be indexed: no `noindex` tag, `robots.txt` allows crawling, and it names `sitemap.xml`. `404.html` is the only page with `noindex`. It is not wired in server configuration.
 
-Verify HTTP 200 for `/`, `/how-the-data-works/`, `/app/`, `/data/`, `/privacy/`, `/sitemap.xml`, `/robots.txt`, the mark, the stylesheet, and the script. Confirm HTTPS on the hosted name. The counts in the pages are the November 30, 2026 figures already written into the HTML.
+Verify HTTP 200 for `/`, `/how-the-data-works/`, `/app/`, `/data/`, `/privacy/`, `/sitemap.xml`, `/robots.txt`, the mark, the stylesheet, and the script. Confirm HTTPS on the hosted name. The counts in the pages are the December 2, 2026 figures already written into the HTML: screening.csv 17,142 numbers and the community file is a header only. The FCC and FTC figures remain the November 30, 2026 figures, with their own dates.
 
 The iOS community API remains at junk.sitekings.net. This website is its own deployment. Never copy the API database, source environment, secrets, or private branding files into the web root.

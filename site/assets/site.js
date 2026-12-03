@@ -23,14 +23,14 @@
       word.className = "chalk-word";
       Array.from(part).forEach(function (ch) {
         var glyph = document.createElement("span");
-        var gap = step * (0.62 + Math.random() * 0.7);
+        var gap = step * (0.55 + Math.random() * 0.85);
         i += gap;
         glyph.className = "chalk-ch";
         glyph.dataset.t = String(Math.round(extra + i));
         glyph.style.animationDelay = glyph.dataset.t + "ms";
-        glyph.style.animationDuration = Math.round(260 + Math.random() * 170) + "ms";
-        glyph.style.setProperty("--press", (0.8 + Math.random() * 0.2).toFixed(2));
-        glyph.style.setProperty("--tilt", ((Math.random() * 4.2) - 2.1).toFixed(2) + "deg");
+        glyph.style.animationDuration = Math.round(190 + Math.random() * 160) + "ms";
+        glyph.style.setProperty("--press", (0.7 + Math.random() * 0.3).toFixed(2));
+        glyph.style.setProperty("--tilt", ((Math.random() * 5.4) - 2.7).toFixed(2) + "deg");
         glyph.textContent = ch;
         word.appendChild(glyph);
       });
@@ -90,16 +90,16 @@
 
   function arm(section) {
     var heads = section.querySelectorAll("h2");
-    heads.forEach(function (el, idx) { write(el, 105, idx * 360); });
-    var after = heads.length ? 640 : 0;
+    heads.forEach(function (el, idx) { write(el, 66, idx * 300); });
+    var after = heads.length ? 500 : 0;
     section.querySelectorAll("h3").forEach(function (el, idx) {
-      write(el, 78, after + idx * 320);
+      write(el, 52, after + idx * 260);
     });
     replayDraw(section);
   }
 
-  document.querySelectorAll("main h1").forEach(function (el) { write(el, 145, 180); });
-  document.querySelectorAll(".num.phrase").forEach(function (el) { write(el, 115, 240); });
+  document.querySelectorAll("main h1").forEach(function (el) { write(el, 96, 150); });
+  document.querySelectorAll(".num.phrase").forEach(function (el) { write(el, 82, 200); });
 
   var nodes = document.querySelectorAll(".reveal");
   if ("IntersectionObserver" in window) {
@@ -133,7 +133,7 @@
     el.appendChild(shown);
     el.appendChild(nib);
     var start = performance.now();
-    var duration = 3400;
+    var duration = 2400;
     function tick(now) {
       var t = Math.min(1, (now - start) / duration);
       var eased = t * t * (3 - 2 * t);
