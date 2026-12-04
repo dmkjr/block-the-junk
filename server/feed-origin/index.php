@@ -48,6 +48,18 @@ function publish(string $path, string $data, int $now): void
         !is_array($rows) || !array_is_list($rows) || count($rows) > 100000) {
         fail(400, 'Invalid feed revision.');
     }
+    // Each source's snapshot end lets clients cap their cache at the earliest source's
+    // freshness window. Stale sources are omitted by the compiler; a present field is
+    // never beyond the compile-time 48-hour snapshot window.
+    foreach (['fcc_until', 'ftc_until'] as $field) {
+        $value = $feed[$field] ?? null;
+        if ($value === null) {
+            continue;
+        }
+        if (!is_int($value) || $value <= 0 || $value > $generated + MAX_AGE) {
+            fail(400, 'Invalid feed revision.');
+        }
+    }
 
     $previousNumber = '';
     foreach ($rows as $row) {
@@ -113,10 +125,21 @@ function render(string $path, array $request, int $now): void
 
     $excluded = array_fill_keys($excluded, true);
     $rows = [];
-    // Labels stay fresh for the earlier of the 6 h cap and the 48 h snapshot window,
-    // never sooner than 1 h, and never past the snapshot window. Rows are already
-    // filtered to their own 30-day window, so per-row expiry is not a second cap.
-    $cap = $feed['generated_at'] + MAX_AGE;
+    // Labels stay fresh for the earlier of the 6 h cap and the 48 h snapshot
+    // window (each source's own snapshot end), which may be less than 1 h away.
+    // Legacy feeds without per-source ends cap at the compile time + 48 h. Rows
+    // are already filtered to their own 30-day window, so per-row expiry is not
+    // a second cap.
+    $cap = null;
+    foreach (['fcc_until', 'ftc_until'] as $field) {
+        $value = $feed[$field] ?? null;
+        if (is_int($value) && $value > 0) {
+            $cap = $cap === null ? $value : min($cap, $value);
+        }
+    }
+    if ($cap === null) {
+        $cap = $feed['generated_at'] + MAX_AGE;
+    }
     $expires = min($now + 21600, $cap);
     foreach ($feed['rows'] as [$number, $fcc, $ftc, $fccUntil, $ftcUntil]) {
         if (isset($excluded[$number])) {
@@ -144,8 +167,6 @@ function render(string $path, array $request, int $now): void
             $rows[$number][1] = $row[2];
         }
     }
-    $expires = max($expires, $now + 3600);
-    $expires = min($expires, $cap);
     ksort($rows, SORT_STRING);
     header('X-Screening-Max-Age: ' . min(300, max(0, $expires - $now)));
     if ($mode === 'labels') {

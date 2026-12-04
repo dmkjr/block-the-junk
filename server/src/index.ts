@@ -367,9 +367,10 @@ async function externalScreeningNumbers(env: Env) {
   const protectedRows = await env.DB.prepare(`SELECT number FROM protected_numbers UNION ${SUPPRESSED_SQL}`).all<{ number: string }>();
   const protectedNumbers = new Set(protectedRows.results.map(row => normalizeAny(row.number) ?? row.number));
   const counts = new Map<string, ExternalReportCounts>();
-  // Labels stay fresh for the earlier of the 6 h cap and the 48 h snapshot window,
-  // never sooner than 1 h, and never past the snapshot window. Rows are already
-  // filtered to their own 30-day window, so per-row expiry is not a second cap.
+  // Labels stay fresh for the earlier of the 6 h cap and the 48 h snapshot
+  // window (each source's own snapshot end), which may be less than 1 h away.
+  // Rows are already filtered to their own 30-day window, so per-row expiry is
+  // not a second cap.
   let snapshotExpiry: number | null = null;
   for (const snapshot of snapshots.results) {
     const sourceExpiry = snapshot.collected_at + SCREENING_MAX_AGE;
@@ -381,9 +382,7 @@ async function externalScreeningNumbers(env: Env) {
       counts.set(row.number, reports);
     }
   }
-  let expiresAt = Math.min(timestamp + 6 * 3600, snapshotExpiry ?? Infinity);
-  expiresAt = Math.max(expiresAt, timestamp + 3600);
-  expiresAt = Math.min(expiresAt, snapshotExpiry ?? Infinity);
+  const expiresAt = Math.min(timestamp + 6 * 3600, snapshotExpiry ?? Infinity);
   for (const [number, reports] of counts) {
     if (reports.fcc + reports.ftc < 2) counts.delete(number);
   }

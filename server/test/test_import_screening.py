@@ -90,8 +90,27 @@ class CompiledFeedTests(unittest.TestCase):
         feed = run_screening_imports.build_feed(snapshots, now)
         self.assertEqual(feed["rows"][0], [shared, 1, 1, now + 172800, now + 7])
         self.assertEqual([row[0] for row in feed["rows"]], [shared, fcc_only, ftc_only])
+        # Each source's snapshot end is published so the origin can cap its feed at
+        # the earliest source's freshness window, matching the Worker fallback.
+        self.assertEqual(feed["fcc_until"], now + 172800)
+        self.assertEqual(feed["ftc_until"], now - 1 + 172800)
         self.assertEqual([row[0] for row in run_screening_imports.build_feed(snapshots, now + 7)["rows"]],
                          [fcc_only, ftc_only])
+
+    def test_stale_source_is_omitted_from_the_feed_end_fields(self):
+        now = 1_800_000_000
+        snapshots = {
+            "fcc": {"collected_at": now, "candidates": [
+                {"number": "+18435550180", "reports": 2, "last_seen": now},
+            ]},
+            "ftc": {"collected_at": now - run_screening_imports.MAX_SNAPSHOT_AGE - 10, "candidates": [
+                ("+18435550181", 2, now - 10),
+            ]},
+        }
+        feed = run_screening_imports.build_feed(snapshots, now)
+        self.assertEqual(feed.get("ftc_until"), None)
+        self.assertEqual(feed.get("fcc_until"), now + 172800)
+        self.assertEqual([row[0] for row in feed["rows"]], ["+18435550180"])
 
     def test_scheduler_keeps_last_good_source_and_requires_both_at_bootstrap(self):
         def good(source, end):

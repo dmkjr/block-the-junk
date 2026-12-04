@@ -83,7 +83,19 @@ def build_feed(snapshots, generated):
             rows.append([number, fcc_reports, ftc_reports, fcc_until, ftc_until])
     if len(rows) > MAX_FEED_ROWS:
         raise ValueError(f"Compiled feed exceeds {MAX_FEED_ROWS:,} rows")
-    return {"generated_at": generated, "rows": rows}
+    feed = {"generated_at": generated, "rows": rows}
+    # Publish each source's snapshot end so the origin can cap the served feed at
+    # the earliest source's freshness window, exactly as the Worker fallback does.
+    # A source whose snapshot is stale at compile time is omitted, the same way the
+    # Worker drops it from its query; its rows are already gone from the feed.
+    for source in ("fcc", "ftc"):
+        snapshot = snapshots.get(source)
+        if not snapshot:
+            continue
+        source_end = snapshot["collected_at"] + MAX_SNAPSHOT_AGE
+        if source_end > generated:
+            feed[f"{source}_until"] = source_end
+    return feed
 
 
 def run_sources(state, publish, collect=import_screening.build_snapshot):

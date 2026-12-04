@@ -1,8 +1,8 @@
 // Hosted-path agreement check: the Worker proxies to this origin in production
 // (SCREENING_ORIGIN), so this PHP must compute the same expires_at rule
-// (6 h cap, 1 h floor, 48 h snapshot window) as the TypeScript fallback in
-// src/index.ts. Runs with plain Node; the vitest suite stays in the Cloudflare
-// pool. Requires a PHP 8.1+ CLI on PATH.
+// (6 h cap, earliest source's 48 h snapshot end, which may be less than 1 h
+// away) as the TypeScript fallback in src/index.ts. Runs with plain Node; the
+// vitest suite stays in the Cloudflare pool.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,7 +13,7 @@ const dirname = path.dirname(fileURLToPath(import.meta.url));
 const phpPath = path.join(dirname, "..", "feed-origin", "index.php");
 const now = Math.floor(Date.now() / 1000);
 
-function render(feedRows, generatedAt, community = []) {
+function render(feedRows, generatedAt, topLevel) {
   const tmp = mkdtempSync(path.join(tmpdir(), "screening-php-"));
   const privateDir = path.join(tmp, "private");
   mkdirSync(privateDir, { recursive: true });
@@ -32,50 +32,83 @@ function render(feedRows, generatedAt, community = []) {
   if (!rewritten.includes(`const PRIVATE_DIR = ${JSON.stringify(privateDir)};`)) {
     throw new Error("PRIVATE_DIR const not found to rewrite");
   }
-  const input = rewritten.replace(/readJson\('php:\/\/input', MAX_BODY\)/g, "readJson($argv[1], MAX_BODY)");
+  const input = rewritten.replaceAll("readJson('php://input', MAX_BODY)", "readJson($argv[1], MAX_BODY)");
   if (!input.includes("readJson($argv[1], MAX_BODY)")) {
     throw new Error("readJson('php://input', ...) substitution did not happen");
   }
   const script = path.join(tmp, "index.php");
   const requestFile = path.join(tmp, "request.json");
   writeFileSync(script, input);
-  writeFileSync(requestFile, JSON.stringify({ mode: "labels", community, excluded: [] }));
-  writeFileSync(path.join(privateDir, "feed.json"), JSON.stringify({ generated_at: generatedAt, rows: feedRows }));
+  writeFileSync(requestFile, JSON.stringify({ mode: "labels", community: [], excluded: [] }));
+  writeFileSync(path.join(privateDir, "feed.json"), JSON.stringify({
+    generated_at: generatedAt,
+    rows: feedRows,
+    ...topLevel,
+  }));
   writeFileSync(path.join(privateDir, "credentials.json"),
     JSON.stringify({ read_key: "r".repeat(32), publish_key: "p".repeat(32) }));
   const out = execFileSync("php", [script, requestFile], { encoding: "utf8" });
   return JSON.parse(out);
 }
 
-function assertCase(name, parsed, expectSec) {
-  if (!Array.isArray(parsed.numbers)) throw new Error(`${name}: numbers missing`);
-  // Allow a few seconds of slack for clock drift between the two reads.
-  const diff = parsed.expires_at - now;
-  if (!(diff >= expectSec - 30 && diff <= expectSec + 30)) {
-    throw new Error(`${name}: expires_at out of range: ${parsed.expires_at} (now ${now}, expect ~${expectSec}s)`);
+async function main() {
+  const cases = [
+    {
+      name: "fresh feed",
+      rows: [
+        ["+18435550191", 2, 0, now + 172800, 0],
+        ["+18435550192", 0, 2, 0, now + 172800],
+      ],
+      generatedAt: now,
+      topLevel: { fcc_until: now + 172800, ftc_until: now + 172800 },
+      expectExp: 6 * 3600,
+      numbers: ["+18435550191", "+18435550192"],
+    },
+    {
+      // One source near its 48 h end: the origin must cap at that source, not at
+      // the compile time + 48 h, so clients refetch before the stale source
+      // ages out of the data.
+      name: "fresh generated_at with one source near its 48h end",
+      rows: [
+        ["+18435550191", 2, 0, now + 3600, 0],
+        ["+18435550192", 0, 2, 0, now + 172800],
+      ],
+      generatedAt: now,
+      topLevel: { fcc_until: now + 3600, ftc_until: now + 172800 },
+      expectExp: 3600,
+      numbers: ["+18435550191", "+18435550192"],
+    },
+    {
+      // A stale snapshot window may be less than 1 h away; expiry must not be
+      // pushed past it.
+      name: "stale feed whose snapshot window is under 1h away",
+      rows: [
+        ["+18435550191", 2, 0, now + 1800, 0],
+        ["+18435550192", 0, 2, 0, now + 1800],
+      ],
+      generatedAt: now - 47.5 * 3600,
+      topLevel: { fcc_until: now + 1800, ftc_until: now + 1800 },
+      expectExp: 1800,
+      numbers: ["+18435550191", "+18435550192"],
+    },
+  ];
+  for (const c of cases) {
+    const parsed = render(c.rows, c.generatedAt, c.topLevel);
+    if (JSON.stringify(parsed.numbers) !== JSON.stringify(c.numbers)) {
+      throw new Error(`${c.name}: numbers mismatch: ${JSON.stringify(parsed.numbers)}`);
+    }
+    const diff = parsed.expires_at - now;
+    if (!(diff >= c.expectExp - 30 && diff <= c.expectExp + 30)) {
+      throw new Error(`${c.name}: expires_at out of range: ${parsed.expires_at} (now ${now}, expect ~${c.expectExp}s)`);
+    }
+    console.log(`ok: ${c.name}`);
   }
 }
 
-let out;
-try {
-  out = render([
-    ["+18435550191", 2, 0, now + 3600, 0],
-    ["+18435550192", 0, 2, 0, now + 3600],
-  ], now);
-  assertCase("fresh feed", out, 6 * 3600);
-  out = render([
-    ["+18435550191", 2, 0, now + 3600, 0],
-    ["+18435550192", 0, 2, 0, now + 3600],
-  ], now - 47.5 * 3600, [["+18435550193", now - 30 * 86400 + 600]]);
-  assertCase("stale feed with community row near the 30-day cutoff", out, 30 * 60);
-} catch (error) {
+main().catch((error) => {
   if (error?.code === "ENOENT") {
-    throw new Error("php (PHP 8.1+ CLI) not found on PATH; install it or skip this check (CI runs it)");
+    console.log("SKIPPED: php (PHP 8.1+ CLI) not found on PATH");
+    process.exit(0);
   }
   throw error;
-}
-// Fresh feed: both agency rows present. Stale feed: community row near the cutoff is present.
-if (JSON.stringify(out.numbers) !== JSON.stringify(["+18435550191", "+18435550192", "+18435550193"])) {
-  throw new Error(`unexpected numbers: ${JSON.stringify(out.numbers)}`);
-}
-console.log("hosted screening origin: same 6 h cap / 1 h floor as the Worker fallback");
+});

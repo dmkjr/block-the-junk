@@ -44,12 +44,14 @@ FTC candidates. The compiler retains one-complaint candidates until after
 combining agencies, then keeps numbers with at least two complaints.
 
 Both the Worker fallback and the hosted origin compute the label list's
-`expires_at` the same way: the earlier of the 6-hour cap and the 48-hour
-snapshot window, never sooner than 1 hour, never past the snapshot window. A
-number whose complaint ages out, or a reviewer suppresses/reassigns/protects it
-after a device has the list, keeps its spam label on that device for up to 6
-hours until its next refresh. The 30-second edge cache keeps review changes
-visible promptly.
+`expires_at` the same way: at most 6 hours ahead and never past the 48-hour
+snapshot window, which may be less than 1 hour away. The window is each source's
+own snapshot end (`fcc_until`/`ftc_until` in the compiled feed), not the compile
+time, so a stale source drags the window independently of the other. A number
+whose complaint ages out, or a reviewer suppresses/reassigns/protects it after a
+device has the list, keeps its spam label on that device for up to 6 hours
+until its next refresh. The 30-second edge cache keeps review changes visible
+promptly.
 
 The scheduler keeps the last successful snapshot for each agency in a private
 state directory. The first publication requires both sources. On later runs
@@ -139,9 +141,10 @@ stored on m5-studio, and the compiled feed on DelfinIQ.
 npm test
 ```
 
-`npm test` runs the vitest suite plus a hosted-path agreement check against the
-real PHP origin. The check requires a PHP 8.1+ CLI on PATH; without one it fails
-with a clear message. It is not part of the Cloudflare pool.
+`npm test` runs the vitest suite in the Cloudflare pool. The hosted-path
+agreement check (`npm run test:php`) runs the real PHP origin in plain Node;
+it is kept out of the Cloudflare pool because workerd has no `node:child_process`.
+It skips gracefully with a notice when PHP 8.1+ is not on PATH.
 
 ## Smoke test
 

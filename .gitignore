@@ -10,3 +10,7 @@ server/tools/node_modules/
 android/.gradle/
 android/**/build/
 android/local.properties
+
+# Python bytecode
+__pycache__/
+*.pyc
