@@ -133,7 +133,9 @@ function render(string $path, array $request, int $now): void
     $cap = null;
     foreach (['fcc_until', 'ftc_until'] as $field) {
         $value = $feed[$field] ?? null;
-        if (is_int($value) && $value > 0) {
+        // Ignore a source end that has already passed, the same way the Worker
+        // fallback drops it from its query; only a future end can cap the window.
+        if (is_int($value) && $value > $now) {
             $cap = $cap === null ? $value : min($cap, $value);
         }
     }

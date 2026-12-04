@@ -51,7 +51,23 @@ function render(feedRows, generatedAt, topLevel) {
   return JSON.parse(out);
 }
 
+// Probe the interpreter once so a missing or too-old PHP skips the whole check,
+// while any failure afterwards (a missing source file, a real render error) is
+// a genuine failure of the check.
+function probePhp() {
+  try {
+    const out = execFileSync("php", ["-r", "echo PHP_VERSION_ID;"], { encoding: "utf8" });
+    const version = parseInt(out.trim(), 10);
+    if (Number.isInteger(version) && version >= 80100) return;
+    console.log(`SKIPPED: php (PHP 8.1+ CLI) is too old on PATH (PHP_VERSION_ID=${out.trim()})`);
+  } catch {
+    console.log("SKIPPED: php (PHP 8.1+ CLI) not found on PATH");
+  }
+  process.exit(0);
+}
+
 async function main() {
+  probePhp();
   const cases = [
     {
       name: "fresh feed",
@@ -91,6 +107,21 @@ async function main() {
       expectExp: 1800,
       numbers: ["+18435550191", "+18435550192"],
     },
+    {
+      // A source end that has already passed must be ignored, exactly as the
+      // Worker fallback drops the stale source from its query; the fresh
+      // source's end still caps the window.
+      name: "stale source end is ignored",
+      rows: [
+        ["+18435550191", 2, 0, now + 3600, 0],
+        ["+18435550192", 0, 2, 0, now + 172800],
+      ],
+      generatedAt: now,
+      topLevel: { fcc_until: now - 60, ftc_until: now + 172800 },
+      expectExp: 6 * 3600,
+      expectFuture: true,
+      numbers: ["+18435550191", "+18435550192"],
+    },
   ];
   for (const c of cases) {
     const parsed = render(c.rows, c.generatedAt, c.topLevel);
@@ -101,14 +132,16 @@ async function main() {
     if (!(diff >= c.expectExp - 30 && diff <= c.expectExp + 30)) {
       throw new Error(`${c.name}: expires_at out of range: ${parsed.expires_at} (now ${now}, expect ~${c.expectExp}s)`);
     }
+    if (c.expectFuture && parsed.expires_at <= now) {
+      throw new Error(`${c.name}: expires_at ${parsed.expires_at} is not in the future`);
+    }
     console.log(`ok: ${c.name}`);
   }
 }
 
 main().catch((error) => {
-  if (error?.code === "ENOENT") {
-    console.log("SKIPPED: php (PHP 8.1+ CLI) not found on PATH");
-    process.exit(0);
-  }
-  throw error;
+  // A genuine failure of the check (missing source, render error) must surface,
+  // not be misreported as a PHP skip.
+  console.error(error);
+  process.exit(1);
 });
