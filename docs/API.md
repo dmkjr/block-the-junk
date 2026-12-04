@@ -102,7 +102,8 @@ which may be less than 1 hour away. The snapshot window is each source's own
 48-hour end, not the feed's compile time, so a stale source drags the window
 independently of the other source. A device should refetch when `expires_at`
 passes; a change to a number's review state may take up to 6 hours to reach a
-device that already holds the old list.
+device that already holds the old list, and a number whose last complaint or
+report ages out of the 30-day window may keep its label for up to 6 hours.
 
 `GET /v1/public/screening.csv` carries separate FCC and FTC report counts. The
 community-only CSV remains at `GET /v1/public/blocklist.csv`.

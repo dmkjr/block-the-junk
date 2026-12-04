@@ -141,10 +141,11 @@ stored on m5-studio, and the compiled feed on DelfinIQ.
 npm test
 ```
 
-`npm test` runs the vitest suite in the Cloudflare pool. The hosted-path
-agreement check (`npm run test:php`) runs the real PHP origin in plain Node;
-it is kept out of the Cloudflare pool because workerd has no `node:child_process`.
-It skips gracefully with a notice when PHP 8.1+ is not on PATH.
+`npm test` runs the vitest suite in the Cloudflare pool plus the hosted-path
+agreement check. The latter runs the real PHP origin in plain Node; it is kept
+out of the Cloudflare pool because workerd has no `node:child_process`. It
+skips gracefully with a notice when PHP 8.1+ is not on PATH, except in CI or
+release contexts where a missing PHP fails the gate.
 
 ## Smoke test
 

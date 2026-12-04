@@ -54,15 +54,25 @@ function render(feedRows, generatedAt, topLevel) {
 // Probe the interpreter once so a missing or too-old PHP skips the whole check,
 // while any failure afterwards (a missing source file, a real render error) is
 // a genuine failure of the check.
+// Skipping is acceptable on a developer box; in CI or a release gate it must
+// fail, so a missing PHP can never silently pass a pipeline.
+const RELEASE_CONTEXT = ["CI", "GITHUB_ACTIONS", "CIRCLECI", "SK_RELEASE", "SITEKINGS_RELEASE"]
+  .some((name) => process.env[name]);
+
 function probePhp() {
+  let why = null;
   try {
     const out = execFileSync("php", ["-r", "echo PHP_VERSION_ID;"], { encoding: "utf8" });
     const version = parseInt(out.trim(), 10);
     if (Number.isInteger(version) && version >= 80100) return;
-    console.log(`SKIPPED: php (PHP 8.1+ CLI) is too old on PATH (PHP_VERSION_ID=${out.trim()})`);
+    why = `php (PHP 8.1+ CLI) is too old on PATH (PHP_VERSION_ID=${out.trim()})`;
   } catch {
-    console.log("SKIPPED: php (PHP 8.1+ CLI) not found on PATH");
+    why = "php (PHP 8.1+ CLI) not found on PATH";
   }
+  if (RELEASE_CONTEXT) {
+    throw new Error(`${why} - this is required in CI/release contexts`);
+  }
+  console.log(`SKIPPED: ${why}`);
   process.exit(0);
 }
 
@@ -112,15 +122,17 @@ async function main() {
       // Worker fallback drops the stale source from its query; the fresh
       // source's end still caps the window.
       name: "stale source end is ignored",
+      // The compiler never emits a row for a stale source: its own end is at or
+      // before the compile time, so this row must not appear.
       rows: [
-        ["+18435550191", 2, 0, now + 3600, 0],
+        ["+18435550191", 2, 0, now - 60, 0],
         ["+18435550192", 0, 2, 0, now + 172800],
       ],
       generatedAt: now,
       topLevel: { fcc_until: now - 60, ftc_until: now + 172800 },
       expectExp: 6 * 3600,
       expectFuture: true,
-      numbers: ["+18435550191", "+18435550192"],
+      numbers: ["+18435550192"],
     },
   ];
   for (const c of cases) {
