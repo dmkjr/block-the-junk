@@ -144,12 +144,13 @@ a:hover { color: var(--paper); }
 }
 
 .hero .mark {
-  position: relative;
+  position: absolute;
   z-index: 1;
-  width: 128px;
-  height: 128px;
-  margin: 34px;
-  border-radius: 28px;
+  top: 22%;
+  left: 26%;
+  width: 48%;
+  height: 48%;
+  border-radius: 22%;
 }
 
 .chalk-line {
@@ -636,7 +637,6 @@ td.num, th.num { font-variant-numeric: tabular-nums; text-align: right; white-sp
   .bar { grid-column: 1 / -1; }
   .site-header { align-items: flex-start; flex-direction: column; }
   .mark-wrap { width: 140px; height: 140px; }
-  .hero .mark { width: 92px; height: 92px; margin: 24px; }
   .wrap { width: min(var(--max), calc(100% - 32px)); }
   section { padding: 48px 0; }
 }

@@ -1,4 +1,20 @@
 (function () {
+  var screeningCount = document.querySelector("[data-screening-count]");
+  if (screeningCount) {
+    fetch("https://junk.sitekings.net/v1/public/screening-count")
+      .then(function (response) {
+        if (response.ok) return response.json();
+      })
+      .then(function (data) {
+        if (!data || !Number.isSafeInteger(data.count) || data.count < 0) return;
+        screeningCount.textContent = data.count.toLocaleString("en-US");
+        document.querySelector("[data-screening-date]").hidden = true;
+      })
+      .catch(function () {
+        // Keep the dated count in the page when the live feed is unavailable.
+      });
+  }
+
   var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (reduce) return;
 

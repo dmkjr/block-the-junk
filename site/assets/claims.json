@@ -1,7 +1,6 @@
 {
-  "generated_at": "2026-12-02",
-  "policy": "Baked at build time. Regenerate at most once every 48 hours. Pages do not fetch the FCC, the FTC, or the feed when someone opens them. If a later regeneration fails, keep the last good values and their retrieval date.",
-  "next_refresh_after": "2026-12-04",
+  "generated_at": "2026-12-06",
+  "policy": "Saved figures with source dates. Pages request the current screening count on load and show the dated screening figure below when the live count is unavailable.",
   "claims": [
     {
       "id": "fcc-unwanted-calls-total",
@@ -23,12 +22,13 @@
     },
     {
       "id": "screening-feed-rows",
-      "value": 17142,
+      "value": 17488,
       "label": "Phone numbers in the live screening CSV, excluding the header",
       "source": "Block The Junk screening feed",
       "url": "https://junk.sitekings.net/v1/public/screening.csv",
-      "retrieved_at": "2026-12-02",
-      "note": "HTTP 200, text/csv. Header plus 17142 data rows."
+      "live_count_url": "https://junk.sitekings.net/v1/public/screening-count",
+      "retrieved_at": "2026-12-06",
+      "note": "HTTP 200, text/csv. Header plus 17488 data rows."
     },
     {
       "id": "community-feed-rows",

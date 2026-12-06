@@ -48,23 +48,23 @@
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th>File</th><th>What it is</th><th class="num">Rows on Dec 2, 2026</th></tr>
+            <tr><th>File</th><th>What it is</th><th class="num">Rows</th></tr>
           </thead>
           <tbody>
             <tr>
               <td><a href="https://junk.sitekings.net/v1/public/screening.csv">screening.csv</a></td>
               <td>Approved community numbers plus recent FCC and FTC signals. One row per number, with a count for each source.</td>
-              <td class="num">17,142</td>
+              <td class="num"><span data-screening-count>17,488</span><span class="asof" data-screening-date><br>as of Dec 6, 2026</span></td>
             </tr>
             <tr>
               <td><a href="https://junk.sitekings.net/v1/public/blocklist.csv">blocklist.csv</a></td>
-              <td>Community file only: approved Block The Junk reports. On this date the file was a header and no numbers. That is a count of published rows, not a claim that no junk calls exist.</td>
-              <td class="num">0</td>
+              <td>Community file only: approved Block The Junk reports. On Dec 2, 2026 the file contained only a header.</td>
+              <td class="num">0<br><span class="asof">as of Dec 2, 2026</span></td>
             </tr>
           </tbody>
         </table>
       </div>
-      <p class="cite">Counted from the live files, retrieved Dec 2, 2026. Column names match those files. The column notes follow the stop-the-junk-feed README read Nov 27, 2026.</p>
+      <p class="cite">Column names match the live files. The column notes follow the stop-the-junk-feed README read Nov 27, 2026.</p>
     </section>
 
     <section class="reveal prose">
@@ -76,7 +76,7 @@
 
     <section class="reveal prose">
       <h2>How often this site refreshes</h2>
-      <p>The counters on this site are written into the pages at build time. They refresh at most once every 48 hours. Opening a page does not call your phone, the feed, the FCC, or the FTC. The file behind the numbers is <a href="/assets/claims.json">claims.json</a>. This copy was generated Dec 2, 2026. The next refresh is not before Dec 4, 2026. If a refresh fails, the last good numbers stay, with the old date.</p>
+      <p>The screening count refreshes when you open the page. If it can’t be retrieved, you’ll see the latest count saved with the site and the date it was recorded. Sources and dates for the saved figures are in <a href="/assets/claims.json">claims.json</a>.</p>
     </section>
 
     <section class="reveal prose">
@@ -92,6 +92,6 @@
     <p><a href="/privacy/">Privacy</a> · <a href="https://junk.sitekings.net/v1/public/screening.csv">Screening feed</a> · <a href="https://junk.sitekings.net/v1/public/blocklist.csv">Community feed</a></p>
     <p>Feed rows are reports, not proof about any business or person. Caller ID can be spoofed. Agency records are unverified.</p>
   </footer>
-  <script src="/assets/site.js?v=index1"></script>
+  <script src="/assets/site.js?v=screening1"></script>
 </body>
 </html>
