@@ -37,6 +37,11 @@ Test it locally with `npx wrangler dev --test-scheduled` then `curl "http://loca
 
 ## Hosted FTC and FCC screening feeds
 
+The website reads `GET /v1/public/screening-count`, a public JSON endpoint
+that returns `{"count": number}` for the data rows in `/v1/public/screening.csv`.
+It uses the same cached feed as the CSV download and allows browser reads
+from the website.
+
 The m5-studio scheduler aggregates the official [FTC daily files](https://www.ftc.gov/policy-notices/open-government/data-sets/do-not-call-data)
 for a rolling 30-day window and refreshes the [FCC unwanted-calls feed](https://opendata.fcc.gov/Consumer/Consumer-Complaints-Data-Unwanted-Calls/vakf-fz8e).
 It retains the running FCC candidate limit of 2,500 and allows up to 300,000

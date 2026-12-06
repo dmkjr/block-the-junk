@@ -455,6 +455,30 @@ describe("DelfinIQ screening origin", () => {
   const labelPath = "https://junk.test/v1/screening/labels";
   const csvPath = "https://junk.test/v1/public/screening.csv";
 
+  it("serves the public CSV row count to web pages using the same cached feed", async () => {
+    const csv = "phone_number,community_report_count,community_distinct_installations,fcc_report_count,ftc_report_count\r\n" +
+      "+18435550180,0,0,3,0\r\n+18435550181,0,0,0,4\r\n";
+    const fetchOrigin = vi.fn(async () => new Response(csv, {
+      headers: { "Content-Type": "text/csv", "X-Screening-Max-Age": "30" },
+    }));
+    vi.stubGlobal("fetch", fetchOrigin);
+    try {
+      const exported = await worker.fetch(new Request(csvPath), config);
+      expect(await exported.text()).toBe(csv);
+      const count = await worker.fetch(new Request("https://junk.test/v1/public/screening-count", {
+        headers: { Origin: "https://blockthejunk.com" },
+      }), config);
+      expect(count.status).toBe(200);
+      expect(count.headers.get("Access-Control-Allow-Origin")).toBe("*");
+      expect(count.headers.get("Cache-Control")).toMatch(/^public, max-age=\d+$/);
+      expect(await count.json()).toEqual({ count: 2 });
+      expect(fetchOrigin).toHaveBeenCalledTimes(1);
+    } finally {
+      await (caches as CacheStorage & { default: Cache }).default.delete(csvPath);
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("preserves both public URLs and forwards current exclusions and community data", async () => {
     const timestamp = Math.floor(Date.now() / 1000);
     const communityNumber = "+18435550180";
@@ -623,6 +647,7 @@ describe("external screening snapshots", () => {
       expect(await response.json()).toMatchObject({ numbers: [] });
       const feed = await call("GET", "/v1/public/screening.csv");
       expect((await feed.text()).trim().split("\n")).toHaveLength(1);
+      expect(await (await call("GET", "/v1/public/screening-count")).json()).toEqual({ count: 0 });
     } finally {
       await env.DB.prepare("DELETE FROM protected_numbers WHERE number = ?").bind(protectedNumber).run();
     }

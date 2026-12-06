@@ -426,6 +426,8 @@ async function hostedScreening(
 }
 
 const CACHED_UNTIL = "X-Screening-Cached-Until";
+const SCREENING_CSV_PATH = "/v1/public/screening.csv";
+const SCREENING_CSV_HEADER = "phone_number,community_report_count,community_distinct_installations,fcc_report_count,ftc_report_count";
 
 async function cachedScreening(
   req: Request, env: Env, path: string, load: () => Promise<Response>,
@@ -493,10 +495,26 @@ async function combinedScreeningFeed(env: Env): Promise<Response> {
     const agency = external.counts.get(number);
     return [number, local?.reports ?? 0, local?.distinct_reporters ?? 0, agency?.fcc ?? 0, agency?.ftc ?? 0].join(",");
   });
-  const header = "phone_number,community_report_count,community_distinct_installations,fcc_report_count,ftc_report_count";
   const maxAge = Math.max(0, Math.min(300, external.expiresAt - now()));
-  return new Response([header, ...rows].join("\n") + "\n", {
+  return new Response([SCREENING_CSV_HEADER, ...rows].join("\n") + "\n", {
     headers: { ...PUBLIC_HEADERS, "Content-Type": "text/csv; charset=utf-8", "Cache-Control": `public, max-age=${maxAge}` },
+  });
+}
+
+function screeningCsv(req: Request, env: Env): Promise<Response> {
+  return cachedScreening(req, env, SCREENING_CSV_PATH, () => combinedScreeningFeed(env));
+}
+
+async function screeningCount(req: Request, env: Env): Promise<Response> {
+  const feed = await screeningCsv(req, env);
+  const [header, ...rows] = (await feed.text()).trimEnd().split(/\r?\n/);
+  if (header !== SCREENING_CSV_HEADER) {
+    throw new HttpError(503, "Screening feed is unavailable.", PRIVATE_HEADERS);
+  }
+  return json({ count: rows.length }, 200, {
+    ...PUBLIC_HEADERS,
+    "Cache-Control": feed.headers.get("Cache-Control") ?? "no-store",
+    "Access-Control-Allow-Origin": "*",
   });
 }
 
@@ -704,7 +722,8 @@ async function route(req: Request, env: Env): Promise<Response> {
   if (path === "/v1/admin/screening/snapshot") { allow(req, "POST"); return importScreening(req, env); }
   if (path === "/v1/blocklist") { allow(req, "GET"); return blocklist(req, env); }
   if (path === "/v1/public/blocklist.csv") { allow(req, "GET"); return publicFeed(env, true); }
-  if (path === "/v1/public/screening.csv") { allow(req, "GET"); return cachedScreening(req, env, path, () => combinedScreeningFeed(env)); }
+  if (path === SCREENING_CSV_PATH) { allow(req, "GET"); return screeningCsv(req, env); }
+  if (path === "/v1/public/screening-count") { allow(req, "GET"); return screeningCount(req, env); }
   if (path === "/v1/public/phone-search") { allow(req, "GET"); return publicDirectory(req, env); }
   if (path === "/v1/mobile/phone-directory") { allow(req, "POST"); return mobileDirectory(req, env); }
   if (path === "/v1/public/feed-status") { allow(req, "GET"); return publicFeed(env, false); }
