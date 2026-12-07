@@ -314,6 +314,8 @@ struct SendMorePlacesCard: View {
 
 private struct StateComplaintFilingView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    @State private var copied = false
     @State private var showPortal = false
     @State private var confirmFiled = false
     let route: StateComplaintRoute
@@ -329,11 +331,21 @@ private struct StateComplaintFilingView: View {
                     Text(instructions)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                    Button(route.name == nil ? "Copy complaint and choose state" : "Copy complaint and open portal") {
-                        UIPasteboard.general.string = packet
-                        showPortal = true
+                    if route.requiresSouthCarolinaAccount {
+                        Button(copied ? "Complaint copied" : "Copy complaint") {
+                            UIPasteboard.general.string = packet
+                            copied = true
+                        }
+                        .accessibilityIdentifier("stateComplaint.copy")
+                        Button("Sign in or register in browser") { openURL(route.url) }
+                            .accessibilityIdentifier("stateComplaint.openPortal")
+                    } else {
+                        Button(route.name == nil ? "Copy complaint and choose state" : "Copy complaint and open portal") {
+                            UIPasteboard.general.string = packet
+                            showPortal = true
+                        }
+                        .accessibilityIdentifier("stateComplaint.openPortal")
                     }
-                    .accessibilityIdentifier("stateComplaint.openPortal")
                 }
                 Section {
                     Button("Already filed?") { confirmFiled = true }
@@ -365,7 +377,7 @@ private struct StateComplaintFilingView: View {
 
     private var instructions: String {
         if route.requiresSouthCarolinaAccount {
-            return "Sign in or register with the South Carolina Department of Consumer Affairs. Paste your prepared complaint into its form, then review and submit."
+            return "Copy your complaint, then sign in or register with South Carolina Consumer Affairs in your browser. Paste your complaint into the state’s form."
         }
         if route.name == nil {
             return "Add a state under You for direct routing, or choose your state in the directory. Paste your prepared complaint into the state’s form."

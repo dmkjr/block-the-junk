@@ -30,6 +30,8 @@ Status: Same, Differs (both have it, built differently), iOS only, Android only.
 | Report from Phone/Messages | Native report extension | no | iOS only (platform) |
 | Share into the app | screenshots (read on device), contacts, text | text, contact cards (vCard), screenshots (kept out; asks for the number) | Differs (platform: reading a screenshot needs OCR from Apple or Google services, which the open-source Android app avoids) |
 | Report destinations (community, FTC, FCC, 7726, APWG, state AG) | yes | yes | Same |
+| South Carolina complaint portal | copies complaint and opens browser sign-in or registration | copies complaint and opens browser sign-in or registration | Same |
+| FTC filing helper | in-app U.S. address prefill from saved complaint details | copies complaint text and opens the FTC form in the browser | Differs (Android uses the external browser and cannot fill its form from the app) |
 | FCC filing helper | in-app form, fields filled in, receipt detected | copies the complaint (with community counts) and opens the FCC form in the browser | Differs (gap: Android doesn't prefill the web form or detect the receipt) |
 | Corroboration on report rows | yes | yes (from the answer to the shared report, no extra request) | Same |
 | Onboarding asks for complaint details | yes | yes, one optional step | Same |

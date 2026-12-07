@@ -2,6 +2,9 @@
 
 ## Changelog
 
+- South Carolina complaints now have separate Copy complaint and Sign in or register actions. Sign-in opens in your browser.
+- (iOS) FTC ReportFraud fills your U.S. state and ZIP from the details saved in You.
+
 - Added a text message filter that runs on your iPhone, with scam patterns, blocked phrases, political fundraising and email-sender options.
 - Block a whole number range, check a number on this iPhone, export your evidence and back up your lists.
 - Added Why we built this: open source, privacy first, and our goal to help eliminate cold calling, robocalling and spam.
@@ -82,7 +85,7 @@
 - Swipe left on an unsubmitted entry and a shared entry. Confirm Delete removes the draft and Hide removes the submitted entry from view while keeping its submission. For a sender reported from multiple installations, check the count on the row and in a prepared complaint.
 
 - Verify an FCC or FTC receipt closes the filing sheet and shows Submitted in evidence detail. Closing an unsubmitted form leaves the report available.
-- Set State in You to South Carolina or SC. Open Attorney general and verify the copy action opens the Department of Consumer Affairs sign-in in the app. Verify a different state opens its own consumer protection office, and a blank state opens the directory. Record a state filing only after getting its confirmation.
+- Set State in You to South Carolina or SC. Open Attorney general, copy the complaint, and verify that Sign in or register in browser opens the Department of Consumer Affairs login. Verify a different state opens its own consumer protection office, and a blank state opens the directory. Record a state filing only after getting its confirmation.
 
 - Open FCC from a call with a known number. Confirm Caller ID Number fills when that field appears, the advertiser’s phone stays blank, and Next required field guides you to permission, business name, and the declaration as applicable. Check that editing a filled number preserves your change.
 

@@ -280,8 +280,22 @@ private fun FilingCard(model: AppViewModel, report: JunkReport, destination: Des
             Destination.STATE_AG -> {
                 val route = StateComplaintRoute(profile.state)
                 Text(route.name?.let { "$it consumer protection" } ?: "Set your state in Complaint details to go straight to your office.", color = Junk.text)
-                if (route.requiresSouthCarolinaAccount) Secondary("South Carolina asks you to sign in or create a free account first.")
-                SoftButton("Copy complaint and open the portal") { copyThenOpen(route.url, packet(emptyList())) }
+                if (route.requiresSouthCarolinaAccount) {
+                    Secondary("Copy your complaint, then sign in or register with South Carolina Consumer Affairs in your browser. Paste your complaint into the state’s form.")
+                    SoftButton("Copy complaint") {
+                        Device.copy(context, "Complaint", packet(emptyList()))
+                        Device.toast(context, "Complaint copied.")
+                    }
+                    SoftButton("Sign in or register in browser") {
+                        if (Device.openUrl(context, route.url)) {
+                            model.markOpened(report.id, destination)
+                        } else {
+                            Device.toast(context, "No browser found.")
+                        }
+                    }
+                } else {
+                    SoftButton("Copy complaint and open the portal") { copyThenOpen(route.url, packet(emptyList())) }
+                }
             }
             Destination.COMMUNITY -> Unit
         }

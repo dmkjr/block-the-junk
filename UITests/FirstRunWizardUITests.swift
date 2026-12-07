@@ -196,7 +196,10 @@ final class FirstRunWizardUITests: XCTestCase {
         XCTAssertTrue(stateComplaint.label.localizedCaseInsensitiveContains("South Carolina"))
         stateComplaint.tap()
         XCTAssertTrue(app.staticTexts["stateComplaint.jurisdiction"].waitForExistence(timeout: 4))
-        XCTAssertTrue(app.buttons["stateComplaint.openPortal"].exists)
+        XCTAssertTrue(app.buttons["stateComplaint.copy"].exists)
+        XCTAssertEqual(app.buttons["stateComplaint.openPortal"].label, "Sign in or register in browser")
+        app.buttons["stateComplaint.copy"].tap()
+        XCTAssertEqual(app.buttons["stateComplaint.copy"].label, "Complaint copied")
 
         app.navigationBars["State complaint"].buttons["Close"].tap()
         XCTAssertTrue(stateComplaint.waitForExistence(timeout: 4))

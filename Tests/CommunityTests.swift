@@ -95,7 +95,8 @@ final class DestinationTests: XCTestCase {
         var profile = Profile()
         profile.phone = "8435550142"
         profile.email = "sample@example.com"
-        profile.state = "South Carolina"
+        profile.state = " sc "
+        profile.zip = " 29410 "
         var evidence = report(kind: "call", body: "")
         evidence.address = "+14705550145"
         let draft = FCCDraft(profile: profile, report: evidence, description: "")
@@ -112,6 +113,17 @@ final class DestinationTests: XCTestCase {
         XCTAssertEqual(fraudFields?["#rayemail"], "sample@example.com")
         XCTAssertEqual(fraudFields?["#rcphone"], "470-555-0145")
         XCTAssertEqual(fraudFields?["#rdcontact"], "Phone Call")
+        XCTAssertEqual(fraudFields?["#raycountry"], "UNITED STATES")
+        XCTAssertEqual(fraudFields?["#raystate"], "South Carolina")
+        XCTAssertEqual(fraudFields?["#USZipCode"], "29410")
+        XCTAssertNil(fraudFields?["#rayotherState"])
+
+        profile.state = "Ontario"
+        let internationalDraft = FCCDraft(profile: profile, report: evidence, description: "")
+        let international = AgencyFilingKind.ftcFraud.prefillArguments(internationalDraft)["fields"] as? [String: String]
+        XCTAssertNil(international?["#raycountry"])
+        XCTAssertNil(international?["#raystate"])
+        XCTAssertEqual(international?["#rayotherState"], "Ontario")
         XCTAssertEqual(Destination.ftc.action(for: evidence), .ftcForm)
     }
 
