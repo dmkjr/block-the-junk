@@ -201,8 +201,13 @@ final class AppModel: ObservableObject {
         SettingsStore.save(settings)
         Task {
             await Telemetry.shared.record("destination_toggled", ["destination": destination.rawValue, "enabled": enabled ? "true" : "false"])
-            if destination == .community, !enabled {
-                await CommunitySubmitter.shared.optOut()
+            if destination == .community {
+                if enabled {
+                    // When community sharing is turned on, enqueue all existing unshared reports
+                    await CommunitySubmitter.shared.enqueueExistingReports()
+                } else {
+                    await CommunitySubmitter.shared.optOut()
+                }
                 reload()
             }
         }

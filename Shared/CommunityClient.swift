@@ -360,6 +360,26 @@ actor CommunitySubmitter {
         return JunkStore.report(id: report.id)?.community ?? .waiting
     }
 
+    /// Enqueue all existing reports that weren't shared when community sharing was enabled.
+    func enqueueExistingReports() async {
+        guard SettingsStore.load(backing: backing).communityEnabled else { return }
+        
+        // Load all reports and enqueue those that haven't been shared
+        let reports = JunkStore.load().reports
+        for report in reports {
+            // Skip if already shared, waiting, or has invalid address
+            guard report.community == .notShared,
+                  report.address != "unknown",
+                  !report.address.isEmpty else { continue }
+            
+            JunkStore.modify(id: report.id) { $0.community = .waiting }
+            queue.enqueue(report)
+        }
+        
+        // Try to drain the queue
+        await drain()
+    }
+
     /// Retries everything in the queue. Stops at the first connection failure.
     func drain() async {
         guard !draining else { return }
