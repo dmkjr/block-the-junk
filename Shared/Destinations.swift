@@ -74,7 +74,7 @@ enum Destination: String, CaseIterable, Identifiable, Codable {
     var detail: String {
         switch self {
         case .community:
-            "When enabled, shares the sender and message automatically to help build the community spam list."
+            "Share the sender and message of new reports automatically. Earlier private reports require your review."
         case .fcc:
             "Fills the official form from You and this report. You review, attest, and submit."
         case .ftc:

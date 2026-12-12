@@ -3,4 +3,39 @@
     <string name="app_name">Block The Junk</string>
     <string name="channel_screened">Screened calls</string>
     <string name="channel_screened_description">Tells you when Block The Junk blocked a call or saw one that looks like spam.</string>
+
+    <!-- Accessibility -->
+    <string name="toggle_on">On</string>
+    <string name="toggle_off">Off</string>
+    <string name="cd_back">Back</string>
+    <string name="cd_step_progress">Step %1$d of %2$d</string>
+    <string name="cd_remove_item">Remove %1$s</string>
+    <string name="cd_report_row">%1$s from %2$s. %3$s</string>
+    <string name="cd_report_row_open">Opens the evidence for this report</string>
+
+    <!-- Community corroboration on report rows -->
+    <plurals name="corroboration_row">
+        <item quantity="one">Community: %1$d report from %2$d installations</item>
+        <item quantity="other">Community: %1$d reports from %2$d installations</item>
+    </plurals>
+
+    <!-- Text filtering honesty -->
+    <string name="text_filter_android_note">Android only lets your default messaging app filter texts automatically, and Block The Junk does not take that role. So this tool checks a message you paste or share. It does not scan your texts.</string>
+    <string name="text_filter_android_short">Android can\'t filter texts automatically unless an app is your default messaging app. Block The Junk checks a message you paste or share instead.</string>
+
+    <!-- Launcher shortcuts and sharing -->
+    <string name="shortcut_log_junk_short">Log junk</string>
+    <string name="shortcut_log_junk_long">Log a junk call, text or email</string>
+    <string name="shortcut_log_call_short">Log a junk call</string>
+    <string name="shortcut_log_call_long">Log a number that called you</string>
+    <string name="shortcut_check_text_short">Check a text</string>
+    <string name="shortcut_check_text_long">Check a text message you paste</string>
+    <string name="share_no_number">No phone number found in that contact. Type the number that called to report it.</string>
+    <string name="share_pick_number">Which number was the junk caller? Tap one to start a report.</string>
+    <string name="share_image_note">Block The Junk can\'t read numbers from screenshots on this phone, because that needs an online or Google service this app doesn\'t use. Type the number that called, then save the report.</string>
+
+    <!-- Setup: complaint details -->
+    <string name="setup_details_title">Add your details for complaints</string>
+    <string name="setup_details_body">Optional. The FCC and state attorney general forms ask for your name, address, phone and email. If you add them here, the complaint text you copy is filled in for you.</string>
+    <string name="setup_details_privacy">They stay on this phone, encrypted, and the app never sends them anywhere. You can skip this and add them later in You > Complaint details.</string>
 </resources>

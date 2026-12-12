@@ -1,3 +1,5 @@
+> Historical notes for e2624a9. The automatic import described here was superseded. See [current sharing behavior](README.md#sharing-a-report).
+
 # Block The Junk Community Sharing Investigation
 
 **Date**: 2026-12-11  

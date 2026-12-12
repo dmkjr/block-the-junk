@@ -31,10 +31,13 @@ object Numbers {
     fun merge(vararg lists: Collection<Long>): List<Long> =
         lists.asSequence().flatMap { it.asSequence() }.filter { it >= MINIMUM_BLOCKABLE }.toSortedSet().toList()
 
-    /** Numbers from the user's own call reports. Native-communication evidence never blocks implicitly. */
-    fun localNumbers(reports: List<JunkReport>): List<Long> =
-        reports.filter { it.kind.lowercase() == "call" && it.source != NATIVE_SOURCE }
-            .mapNotNull { phoneNumber(it.address) }
+    /** Native-communication evidence never blocks implicitly. */
+    fun reportedCallNumber(report: JunkReport): Long? =
+        if (report.kind.equals("call", ignoreCase = true) && report.source != NATIVE_SOURCE) {
+            phoneNumber(report.address)?.takeIf(::isBlockable)
+        } else null
+
+    fun localNumbers(reports: List<JunkReport>): List<Long> = reports.mapNotNull(::reportedCallNumber)
 
     data class Screening(val blocked: List<Long>, val identified: List<Long>)
 

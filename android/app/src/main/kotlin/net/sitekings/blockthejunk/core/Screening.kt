@@ -33,6 +33,11 @@ class ScreeningLists(
 )
 
 object ScreeningEngine {
+    /** A blocked or allowed caller cannot also produce a warning. */
+    fun warningCount(lists: ScreeningLists): Int = lists.suspected.toList().count {
+        decide(it, lists).why == Why.SUSPECTED
+    }
+
     /**
      * Order: Always Allow, then the user's blocks, reported calls, community-confirmed numbers (only if opted in),
      * blocked ranges, hidden numbers (only if opted in), and finally suspected spam. Anything shorter than 10 digits
@@ -62,17 +67,4 @@ object ScreeningEngine {
         }
         return Decision(Outcome.ALLOWED, Why.NOT_LISTED)
     }
-
-    /** Which list a number is in, for the number check. Same order as [decide], without hidden-number handling. */
-    fun standing(number: Long, lists: ScreeningLists): Standing = when {
-        number in lists.settings.allowedCallNumbers -> Standing.ALWAYS_ALLOWED
-        number in lists.settings.personallyBlockedCallNumbers -> Standing.PERSONALLY_BLOCKED
-        number in lists.reported -> Standing.REPORTED
-        number in lists.community -> if (lists.settings.blockCommunityNumbers) Standing.COMMUNITY_BLOCKED else Standing.COMMUNITY_OFF
-        BlockedPrefixes.prefixOf(number) in lists.settings.blockedPrefixes -> Standing.IN_RANGE
-        number in lists.suspected -> Standing.SUSPECTED
-        else -> Standing.NOT_LISTED
-    }
-
-    enum class Standing { ALWAYS_ALLOWED, PERSONALLY_BLOCKED, REPORTED, COMMUNITY_BLOCKED, COMMUNITY_OFF, IN_RANGE, SUSPECTED, NOT_LISTED }
 }

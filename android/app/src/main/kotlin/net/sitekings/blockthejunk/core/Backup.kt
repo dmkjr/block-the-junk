@@ -37,7 +37,17 @@ data class ListBackup(
                 return ListBackup(
                     format = o.optInt("format", 1),
                     reports = (0 until reports.length()).map {
-                        JunkReport.fromJson(reports.getJSONObject(it)).copy(community = CommunityStatus.NOT_SHARED, remoteId = null)
+                        val report = JunkReport.fromJson(reports.getJSONObject(it))
+                        report.copy(
+                            community = CommunityStatus.NOT_SHARED,
+                            remoteId = null,
+                            communityNotSharedReason = if (
+                                report.community == CommunityStatus.SHARED || report.remoteId != null ||
+                                report.communityNotSharedReason == CommunityNotSharedReason.PREVIOUSLY_SHARED
+                            ) CommunityNotSharedReason.PREVIOUSLY_SHARED else CommunityNotSharedReason.RESTORED,
+                            communityQueueOrder = null,
+                            communityAttempts = 0,
+                        )
                     },
                     blockedNumbers = o.getJSONArray("blockedNumbers").longList(),
                     allowedNumbers = o.getJSONArray("allowedNumbers").longList(),

@@ -1,6 +1,7 @@
 package net.sitekings.blockthejunk
 
 import net.sitekings.blockthejunk.core.BackupException
+import net.sitekings.blockthejunk.core.CommunityNotSharedReason
 import net.sitekings.blockthejunk.core.CommunityStatus
 import net.sitekings.blockthejunk.core.EvidenceCsv
 import net.sitekings.blockthejunk.core.JunkReport
@@ -33,6 +34,8 @@ class BackupTest {
         val backup = ListBackup.decode(text)
         assertEquals(CommunityStatus.NOT_SHARED, backup.reports.first().community)
         assertNull(backup.reports.first().remoteId)
+        assertEquals(CommunityNotSharedReason.PREVIOUSLY_SHARED, backup.reports.first().communityNotSharedReason)
+        assertFalse(backup.reports.first().canReviewForSharing)
 
         val fresh = Repository.forTesting()
         assertEquals(1, fresh.restore(backup))
@@ -42,6 +45,20 @@ class BackupTest {
         assertEquals(listOf("solar"), fresh.filterSettings().keywords)
         assertThrows(BackupException::class.java) { ListBackup.decode("[]") }
         assertThrows(BackupException::class.java) { ListBackup.decode("not json") }
+    }
+
+    @Test fun backupDoesNotRestoreConsentToSubmitPendingReports() {
+        val source = Repository.forTesting()
+        source.setCommunitySharing(true)
+        val original = source.addReport("8435550100", "call", "", "app")
+        assertEquals(CommunityStatus.WAITING, original.community)
+
+        val restored = Repository.forTesting()
+        restored.setCommunitySharing(true)
+        restored.restore(ListBackup.decode(source.backup().toJson()))
+        assertTrue(restored.queue().isEmpty())
+        assertEquals(CommunityNotSharedReason.RESTORED, restored.report(original.id)?.communityNotSharedReason)
+        assertTrue(restored.shareEarlierReport(original.id))
     }
 
     @Test fun jsonUsesTheSameShapeAsTheIPhoneBackup() {

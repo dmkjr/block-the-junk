@@ -8,14 +8,15 @@ enum DeviceCapabilities {
 }
 
 struct CommunityPill: View {
-    let status: CommunityStatus
+    let report: JunkReport
 
     var body: some View {
-        switch status {
-        case .shared: StatusPill(text: status.label, color: JunkTheme.mint)
-        case .waiting: StatusPill(text: status.label, color: JunkTheme.amber)
-        case .notShared: StatusPill(text: status.label, color: JunkTheme.secondaryText)
+        let color = switch report.community {
+        case .shared: JunkTheme.mint
+        case .waiting: JunkTheme.amber
+        case .notShared: JunkTheme.secondaryText
         }
+        StatusPill(text: report.communityLabel, color: color)
     }
 }
 
@@ -85,17 +86,35 @@ struct SendMorePlacesCard: View {
         Destination.guided(for: report, settings: model.settings, canSendText: DeviceCapabilities.canSendText)
     }
 
+    private var pastDestinations: [Destination] {
+        let receipts = current.destinationsSent + current.destinationsReportedFiled + current.destinationsAwaitingReceipt
+        return Destination.allCases.filter { receipts.contains($0.rawValue) && !destinations.contains($0) }
+    }
+
     var body: some View {
         JunkCard {
             VStack(alignment: .leading, spacing: 14) {
-                Eyebrow(text: "Send to more places")
-                if model.settings.communityEnabled {
-                    Label("The community database gets it automatically.", systemImage: "checkmark.circle.fill")
+                Text("Agency and carrier filing").font(.headline)
+                if current.destinationsSent.isEmpty && current.destinationsReportedFiled.isEmpty
+                    && current.destinationsAwaitingReceipt.isEmpty {
+                    Text("No external filing recorded.")
                         .font(.subheadline)
-                        .foregroundStyle(JunkTheme.mint)
+                        .foregroundStyle(JunkTheme.secondaryText)
+                }
+                ForEach(pastDestinations) { destination in
+                    LabeledContent(destination.shortTitle) {
+                        if current.destinationsSent.contains(destination.rawValue) {
+                            Text(destination == .fcc || destination == .ftc ? "Submitted" : "Sent")
+                        } else if current.destinationsReportedFiled.contains(destination.rawValue) {
+                            Text("Reported filed")
+                        } else {
+                            Text("Awaiting receipt")
+                        }
+                    }
+                    .font(.subheadline)
                 }
                 if destinations.isEmpty {
-                    Text("Nothing else to send for this \(report.kind). Turn on more places under You › Where reports go.")
+                    Text("Manage filing options under You › Where reports go.")
                         .font(.subheadline)
                         .foregroundStyle(JunkTheme.secondaryText)
                 } else {
@@ -287,7 +306,7 @@ struct SendMorePlacesCard: View {
     private func prepareComplaint(_ open: @escaping () -> Void) {
         preparingComplaint = true
         Task {
-            await model.refreshCommunityLookup(address: report.address)
+            await model.refreshCommunityLookup(for: report)
             preparingComplaint = false
             open()
         }
@@ -314,6 +333,8 @@ struct SendMorePlacesCard: View {
 
 private struct StateComplaintFilingView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    @State private var copied = false
     @State private var showPortal = false
     @State private var confirmFiled = false
     let route: StateComplaintRoute
@@ -329,11 +350,21 @@ private struct StateComplaintFilingView: View {
                     Text(instructions)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                    Button(route.name == nil ? "Copy complaint and choose state" : "Copy complaint and open portal") {
-                        UIPasteboard.general.string = packet
-                        showPortal = true
+                    if route.requiresSouthCarolinaAccount {
+                        Button(copied ? "Complaint copied" : "Copy complaint") {
+                            UIPasteboard.general.string = packet
+                            copied = true
+                        }
+                        .accessibilityIdentifier("stateComplaint.copy")
+                        Button("Sign in or register in browser") { openURL(route.url) }
+                            .accessibilityIdentifier("stateComplaint.openPortal")
+                    } else {
+                        Button(route.name == nil ? "Copy complaint and choose state" : "Copy complaint and open portal") {
+                            UIPasteboard.general.string = packet
+                            showPortal = true
+                        }
+                        .accessibilityIdentifier("stateComplaint.openPortal")
                     }
-                    .accessibilityIdentifier("stateComplaint.openPortal")
                 }
                 Section {
                     Button("Already filed?") { confirmFiled = true }
@@ -365,7 +396,7 @@ private struct StateComplaintFilingView: View {
 
     private var instructions: String {
         if route.requiresSouthCarolinaAccount {
-            return "Sign in or register with the South Carolina Department of Consumer Affairs. Paste your prepared complaint into its form, then review and submit."
+            return "Copy your complaint, then sign in or register with South Carolina Consumer Affairs in your browser. Paste your complaint into the state’s form."
         }
         if route.name == nil {
             return "Add a state under You for direct routing, or choose your state in the directory. Paste your prepared complaint into the state’s form."
@@ -382,6 +413,144 @@ private struct StateComplaintBrowser: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ viewController: SFSafariViewController, context: Context) {}
+}
+
+struct ReportProtectionReceipt: View {
+    @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var protection: CallProtection
+    let report: JunkReport
+
+    var body: some View {
+        JunkCard {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Personal protection").font(.headline)
+                if let number = report.blockableNumber {
+                    protectionStatus(for: number)
+                } else {
+                    Text("This report has no phone number eligible for call blocking.")
+                        .font(.subheadline)
+                        .foregroundStyle(JunkTheme.secondaryText)
+                        .accessibilityIdentifier("receipt.protection")
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func protectionStatus(for number: Int64) -> some View {
+        if model.settings.allowedCallNumbers.contains(number) {
+            Label("On your Always Allow list", systemImage: "checkmark.shield")
+                .foregroundStyle(JunkTheme.mint)
+                .accessibilityIdentifier("receipt.protection")
+        } else {
+            let explicitBlock = model.settings.personallyBlockedCallNumbers.contains(number)
+            let reportedBlock = BlocklistBuilder.localNumbers(model.vault.reports).contains(number)
+            if explicitBlock || reportedBlock {
+                Label("On your personal block list", systemImage: "hand.raised.fill")
+                    .accessibilityIdentifier("receipt.protection")
+                Text(protection.isCurrent
+                     ? "iPhone has loaded your current call protection list."
+                     : protection.statusDetail)
+                    .font(.caption)
+                    .foregroundStyle(JunkTheme.secondaryText)
+                if explicitBlock && !reportedBlock {
+                    Button("Remove personal block") { model.setPersonalBlock(number, blocked: false) }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("receipt.removeBlock")
+                }
+                Button("Always allow") { model.setAllowedNumber(number, allowed: true) }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("receipt.allow")
+            } else {
+                Button("Block caller", systemImage: "hand.raised.fill") {
+                    model.setPersonalBlock(number, blocked: true)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("receipt.block")
+            }
+        }
+    }
+}
+
+struct CommunityReceipt: View {
+    @EnvironmentObject private var model: AppModel
+    @State private var confirmSharing = false
+    @State private var sharing = false
+    let report: JunkReport
+
+    var body: some View {
+        JunkCard {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Community sharing").font(.headline)
+                CommunityPill(report: report)
+                    .accessibilityIdentifier("receipt.community")
+                if report.canShare {
+                    if model.settings.communityEnabled {
+                        Button("Share this report", systemImage: "person.3.fill") { confirmSharing = true }
+                            .buttonStyle(.bordered)
+                            .disabled(sharing)
+                            .accessibilityIdentifier("receipt.share")
+                    } else {
+                        NavigationLink("Manage community sharing") { DestinationsView() }
+                            .font(.subheadline.weight(.semibold))
+                    }
+                }
+            }
+        }
+        .alert("Share this report with the community?", isPresented: $confirmSharing) {
+            Button("Keep private", role: .cancel) {}
+            Button("Share this report") {
+                sharing = true
+                Task {
+                    await model.shareReviewedReport(report)
+                    sharing = false
+                }
+            }
+        } message: {
+            Text("Share the sender, report type, message, time, app version, and anonymous installation ID. Your reporting profile and notes stay on this iPhone.")
+        }
+    }
+}
+
+struct PrivateReportsView: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        let reports = model.vault.visibleReports.filter(\.offerReview)
+        List {
+            Section {
+                ForEach(reports) { report in
+                    NavigationLink {
+                        ReportDetail(report: report)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(report.headline).font(.headline)
+                            Text(report.createdAt.formatted(date: .abbreviated, time: .shortened))
+                                .font(.caption)
+                                .foregroundStyle(JunkTheme.secondaryText)
+                        }
+                    }
+                    .accessibilityIdentifier("privateReport.row")
+                    .swipeActions(allowsFullSwipe: false) {
+                        Button("Keep private") {
+                            JunkStore.modify(id: report.id) { $0.communityReviewDismissed = true }
+                            model.reload()
+                        }
+                    }
+                }
+            } header: {
+                Text(reports.isEmpty ? "No private reports available to share." : "Choose a report to review and share individually.")
+            }
+            if !model.settings.communityEnabled {
+                NavigationLink("Manage community sharing") { DestinationsView() }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(JunkBackground())
+        .navigationTitle("Review private reports")
+        .navigationBarTitleDisplayMode(.inline)
+        .junkNavigationStyle()
+    }
 }
 
 struct SavedReportSheet: View {
@@ -408,17 +577,18 @@ struct SavedReportSheet: View {
                                         Text(report.headline)
                                             .font(.subheadline)
                                             .foregroundStyle(JunkTheme.secondaryText)
-                                        CommunityPill(status: report.community)
                                     }
                                 }
                             }
+                            ReportProtectionReceipt(report: report)
+                            CommunityReceipt(report: report)
                             SendMorePlacesCard(report: report)
                         }
                     }
                     .padding(18)
                 }
             }
-            .navigationTitle("Send to more places")
+            .navigationTitle("Report receipt")
             .navigationBarTitleDisplayMode(.inline)
             .junkNavigationStyle()
             .toolbar {
@@ -578,7 +748,7 @@ struct DestinationsView: View {
                         Text("One report. Every place that can act on it.")
                             .font(.title2.bold())
                             .fixedSize(horizontal: false, vertical: true)
-                        Text("Choose which filing options appear after you save a report. Community sharing is optional.")
+                        Text("Choose filing options and whether to share new reports with the community. Review earlier private reports one at a time in Log.")
                             .font(.subheadline)
                             .foregroundStyle(JunkTheme.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
@@ -778,7 +948,7 @@ struct ProtectionCoverageSummary: View {
                         labels
                     }
                 }
-                Text("\(protection.coveredCount.formatted()) total numbers in your protection lists")
+                Text(protection.labelsUnavailable ? "Update protection to download current labels." : "\(protection.coveredCount.formatted()) total numbers in your protection lists")
                     .font(.footnote)
                     .foregroundStyle(JunkTheme.secondaryText)
                     .accessibilityIdentifier("protection.coveredCount")
@@ -797,7 +967,7 @@ struct ProtectionCoverageSummary: View {
     }
 
     private var labels: some View {
-        metric("\(protection.suspectedCount.formatted()) spam labels", icon: "tag.fill")
+        metric(protection.labelsUnavailable ? "Labels unavailable" : "\(protection.suspectedCount.formatted()) spam labels", icon: "tag.fill")
             .accessibilityIdentifier("protection.labelCount")
     }
 
@@ -814,6 +984,7 @@ struct ProtectionCoverageSummary: View {
 }
 
 struct RecentCallersLink: View {
+    var identifier = "recentCallers.open"
     var body: some View {
         NavigationLink {
             RecentCallersView()
@@ -828,7 +999,7 @@ struct RecentCallersLink: View {
             }
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier("recentCallers.open")
+        .accessibilityIdentifier(identifier)
     }
 }
 
@@ -881,7 +1052,7 @@ private struct RecentCallersView: View {
         .junkNavigationStyle()
         .onAppear { model.reload() }
         .sheet(item: $draft) { caller in
-            AddView(caller: caller.address, savedAction: { draft = nil })
+            AddView(caller: caller.address, closeAction: { draft = nil })
         }
         .alert("Remove personal block?", isPresented: Binding(
             get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } }

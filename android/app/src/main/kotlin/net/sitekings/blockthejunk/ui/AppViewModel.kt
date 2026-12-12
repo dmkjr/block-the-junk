@@ -13,12 +13,17 @@ import kotlinx.coroutines.withContext
 import net.sitekings.blockthejunk.App
 import net.sitekings.blockthejunk.core.BackupException
 import net.sitekings.blockthejunk.core.BlockedPrefixes
+import net.sitekings.blockthejunk.core.CommunityBlocklistCache
 import net.sitekings.blockthejunk.core.CommunitySettings
 import net.sitekings.blockthejunk.core.CommunityStatus
+import net.sitekings.blockthejunk.core.Corroboration
 import net.sitekings.blockthejunk.core.Destination
 import net.sitekings.blockthejunk.core.JunkReport
 import net.sitekings.blockthejunk.core.ListBackup
+import net.sitekings.blockthejunk.core.QuickRoute
 import net.sitekings.blockthejunk.core.MessageFilterSettings
+import net.sitekings.blockthejunk.core.Numbers
+import net.sitekings.blockthejunk.core.NumberSet
 import net.sitekings.blockthejunk.core.Profile
 import net.sitekings.blockthejunk.core.ScreenedCall
 import net.sitekings.blockthejunk.core.ScreeningEngine
@@ -28,15 +33,18 @@ import net.sitekings.blockthejunk.data.Repository
 import net.sitekings.blockthejunk.net.CommunityClient
 import net.sitekings.blockthejunk.net.CommunityFailure
 import net.sitekings.blockthejunk.screening.RefreshWorker
+import java.time.Instant
 
 sealed interface Screen {
     data object Setup : Screen
-    data class Report(val prefill: String = "", val kind: String = "auto", val source: String = "app") : Screen
+    data class Report(val prefill: String = "", val kind: String = "auto", val source: String = "app", val hint: String? = null) : Screen
+    data class PickNumber(val numbers: List<String>) : Screen
     data class Detail(val id: String) : Screen
     data object Calls : Screen
     data class TextCheck(val prefill: String = "") : Screen
     data object Profile : Screen
     data object Destinations : Screen
+    data object PrivateReportReview : Screen
     data object Privacy : Screen
     data object Backup : Screen
     data object About : Screen
@@ -63,6 +71,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         private set
     var labelCount by mutableStateOf(0)
         private set
+    var communityFetchedAt by mutableStateOf(0L)
+        private set
+    var labelsExpireAt by mutableStateOf(0L)
+        private set
+    var corroboration by mutableStateOf<Map<String, Corroboration>>(emptyMap())
+        private set
     var pendingCount by mutableStateOf(0)
         private set
     var installIdPreview by mutableStateOf<String?>(null)
@@ -75,8 +89,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     var setupDone by mutableStateOf(true)
         private set
 
+    private var reloadRequest = 0
+
     init {
         reload()
+        viewModelScope.launch { app.refreshUpdates.collect { reloadSnapshot() } }
     }
 
     // region Navigation
@@ -97,63 +114,122 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         return true
     }
 
-    fun openShared(text: String) {
+    fun openShared(text: String) = open(QuickRoute.CheckText(text))
+
+    /** A launcher shortcut or a share lands here. Replaces whatever was open so the user sees the new request. */
+    fun open(route: QuickRoute) {
         stack.clear()
-        stack.add(Screen.TextCheck(text))
+        stack.add(
+            when (route) {
+                is QuickRoute.Report -> Screen.Report(route.prefill, route.kind, route.source, route.hint)
+                is QuickRoute.PickNumber -> Screen.PickNumber(route.numbers)
+                is QuickRoute.CheckText -> Screen.TextCheck(route.text)
+            },
+        )
     }
 
     // endregion
 
     fun reload() {
-        viewModelScope.launch {
-            val snapshot = withContext(Dispatchers.IO) {
-                try {
-                    Snapshot(
-                        repo.settings(), repo.vault(), repo.callHistory(), repo.filterSettings(), repo.screeningLists(),
-                        repo.activeLabels().size, repo.queue().size, repo.existingInstallId(), repo.setupDone,
-                    )
-                } catch (_: Throwable) {
-                    null
-                }
-            } ?: return@launch
-            settings = snapshot.settings
-            vault = snapshot.vault
-            history = snapshot.history
-            filter = snapshot.filter
-            lists = snapshot.lists
-            labelCount = snapshot.labels
-            pendingCount = snapshot.pending
-            installIdPreview = snapshot.installId?.take(8)
-            setupDone = snapshot.setupDone
-            loaded = true
-        }
+        viewModelScope.launch { reloadSnapshot() }
+    }
+
+    private suspend fun reloadSnapshot() {
+        val request = ++reloadRequest
+        val snapshot = withContext(Dispatchers.IO) {
+            runCatching {
+                val lists = repo.screeningLists()
+                Snapshot(
+                    lists.settings, repo.vault(), repo.callHistory(), repo.filterSettings(), lists,
+                    ScreeningEngine.warningCount(lists), repo.queue().size, repo.existingInstallId(), repo.setupDone, repo.corroboration(),
+                    repo.communityBlocklist().fetchedAt, repo.labels()?.second ?: 0L,
+                )
+            }.getOrNull()
+        } ?: return
+        if (request != reloadRequest) return
+        settings = snapshot.settings
+        vault = snapshot.vault
+        history = snapshot.history
+        filter = snapshot.filter
+        lists = snapshot.lists
+        labelCount = snapshot.labels
+        pendingCount = snapshot.pending
+        installIdPreview = snapshot.installId?.take(8)
+        setupDone = snapshot.setupDone
+        corroboration = snapshot.corroboration
+        communityFetchedAt = snapshot.communityFetchedAt
+        labelsExpireAt = snapshot.labelsExpireAt
+        loaded = true
     }
 
     private class Snapshot(
         val settings: CommunitySettings, val vault: Vault, val history: List<ScreenedCall>, val filter: MessageFilterSettings,
         val lists: ScreeningLists, val labels: Int, val pending: Int, val installId: String?, val setupDone: Boolean,
+        val corroboration: Map<String, Corroboration>, val communityFetchedAt: Long, val labelsExpireAt: Long,
     )
 
     private fun io(after: () -> Unit = {}, work: () -> Unit) {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { runCatching(work) }
-            reload()
-            after()
+            val result = withContext(Dispatchers.IO) { runCatching(work) }
+            reloadSnapshot()
+            if (result.isSuccess) after() else notice = "Couldn't save that change on this phone. Try again."
         }
     }
 
     // region Protection
 
-    val blockedCount get() = (lists.reported.toList() + settings.personallyBlockedCallNumbers + (if (settings.blockCommunityNumbers) lists.community.toList() else emptyList())).toSet().size
+    val blockedCount get() =
+        ((lists.reported.toList() + settings.personallyBlockedCallNumbers + lists.community.toList()).toSet() -
+            settings.allowedCallNumbers).size
 
-    fun standing(number: Long) = ScreeningEngine.standing(number, lists)
+    fun checkProtection(number: Long, now: Long = Instant.now().epochSecond) =
+        ScreeningEngine.decide(
+            number,
+            if (labelsExpireAt > now || lists.suspected.size == 0) lists
+            else ScreeningLists(lists.settings, lists.reported, lists.community, NumberSet.EMPTY),
+        )
+
+    fun communityFreshness(now: Long): String {
+        val downloaded = formatTime(Instant.ofEpochSecond(communityFetchedAt))
+        return when {
+            !settings.blockCommunityNumbers -> "Confirmed community list is off."
+            communityFetchedAt <= 0 -> "Confirmed community list has not downloaded yet."
+            now - communityFetchedAt >= CommunityBlocklistCache.MAX_AGE_SECONDS ->
+                "Using the confirmed community list downloaded $downloaded. It is due for a refresh."
+            else -> "Confirmed community list downloaded $downloaded."
+        }
+    }
+
+    fun labelFreshness(now: Long): String {
+        val expiry = formatTime(Instant.ofEpochSecond(labelsExpireAt))
+        return when {
+            !settings.identifySuspectedSpam -> "Suspected-spam labels are off."
+            labelsExpireAt <= 0 -> "Suspected-spam labels have not downloaded yet."
+            labelsExpireAt <= now -> "Suspected-spam labels expired and are waiting for a refresh."
+            else -> "Suspected-spam labels are current until $expiry."
+        }
+    }
 
     fun setBlocked(number: Long, blocked: Boolean) = io {
-        repo.updateSettings { it.copy(personallyBlockedCallNumbers = if (blocked) it.personallyBlockedCallNumbers + number else it.personallyBlockedCallNumbers - number) }
+        repo.updateSettings {
+            if (!Numbers.isBlockable(number)) it
+            else if (blocked) it.copy(
+                personallyBlockedCallNumbers = it.personallyBlockedCallNumbers + number,
+                allowedCallNumbers = it.allowedCallNumbers - number,
+            )
+            else it.copy(personallyBlockedCallNumbers = it.personallyBlockedCallNumbers - number)
+        }
     }
 
     fun setAllowed(number: Long, allowed: Boolean) = io {
-        repo.updateSettings { it.copy(allowedCallNumbers = if (allowed) it.allowedCallNumbers + number else it.allowedCallNumbers - number) }
+        repo.updateSettings {
+            if (!Numbers.isBlockable(number)) it
+            else if (allowed) it.copy(
+                allowedCallNumbers = it.allowedCallNumbers + number,
+                personallyBlockedCallNumbers = it.personallyBlockedCallNumbers - number,
+            )
+            else it.copy(allowedCallNumbers = it.allowedCallNumbers - number)
+        }
     }
 
     /** False when the limit of ranges is reached. */
@@ -166,13 +242,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun update(change: (CommunitySettings) -> CommunitySettings) = io { repo.updateSettings(change) }
 
     fun setCommunityBlocking(on: Boolean) {
-        update { it.copy(blockCommunityNumbers = on) }
-        if (on) refreshNow(quiet = true)
+        io(after = { if (on) refreshNow(quiet = true) }) { repo.updateSettings { it.copy(blockCommunityNumbers = on) } }
     }
 
     fun setSuspected(on: Boolean) {
-        update { it.copy(identifySuspectedSpam = on) }
-        if (on) refreshNow(quiet = true)
+        io(after = { if (on) refreshNow(quiet = true) }) { repo.updateSettings { it.copy(identifySuspectedSpam = on) } }
     }
 
     fun refreshNow(quiet: Boolean = false) {
@@ -181,9 +255,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val r = app.refresher.refresh(force = true)
-                    app.submitter.drain()
-                    r
+                    app.refresher.refresh(force = true)
                 }.getOrNull()
             }
             busy = false
@@ -203,22 +275,43 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     // region Reports
 
-    /** Saves the evidence, then shares it only if the user opted in. [then] gets the saved report. */
-    fun saveReport(raw: String, hint: String, note: String, source: String, then: (JunkReport) -> Unit) {
+    /** Saves the evidence and the current sharing decision together before any network request. */
+    fun saveReport(raw: String, hint: String, note: String, source: String, then: (JunkReport?) -> Unit) {
         viewModelScope.launch {
-            val report = withContext(Dispatchers.IO) {
-                val saved = repo.addReport(raw, hint, note, source)
-                app.telemetry.record("report_saved", mapOf("kind" to saved.kind, "source" to source))
-                saved
+            val report = withContext(Dispatchers.IO) { runCatching { repo.addReport(raw, hint, note, source) }.getOrNull() }
+            if (report == null) {
+                then(null)
+                return@launch
             }
-            reload()
+            reloadSnapshot()
+            // The save succeeded even if a competing refresh superseded this view's snapshot.
+            if (vault.reports.none { it.id == report.id }) vault = vault.copy(reports = listOf(report) + vault.reports)
             then(report)
-            if (settings.communityEnabled) {
-                withContext(Dispatchers.IO) { runCatching { app.submitter.reportSaved(report) } }
-                reload()
-                if (repo.queue().isNotEmpty()) RefreshWorker.runSoon(getApplication())
-            }
+            app.telemetry.record("report_saved", mapOf("kind" to report.kind, "source" to source))
+            if (report.community == CommunityStatus.WAITING) sendQueuedReports()
         }
+    }
+
+    val privateReportsForReview get() = vault.visibleReports.filter { it.canReviewForSharing && !it.communityReviewDismissed }
+
+    fun keepPrivate(id: String) = io {
+        repo.modifyReport(id) { if (it.canReviewForSharing) it.copy(communityReviewDismissed = true) else it }
+    }
+
+    fun shareEarlierReport(id: String) {
+        viewModelScope.launch {
+            val queued = withContext(Dispatchers.IO) { runCatching { repo.shareEarlierReport(id) }.getOrDefault(false) }
+            reloadSnapshot()
+            if (queued) sendQueuedReports()
+            else notice = "This report is no longer available to share. Check your sharing setting and its receipt."
+        }
+    }
+
+    private suspend fun sendQueuedReports() {
+        // Schedule first so a process exit during the immediate attempt does not lose the retry.
+        RefreshWorker.runSoon(app)
+        withContext(Dispatchers.IO) { runCatching { app.submitter.drain() } }
+        reloadSnapshot()
     }
 
     fun markOpened(id: String, destination: Destination) {
@@ -238,17 +331,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     r.copy(
                         destinationsAwaitingReceipt = r.destinationsAwaitingReceipt - destination.raw,
                         destinationsReportedFiled = (r.destinationsReportedFiled + destination.raw).distinct(),
+                        carrierReportSentAt = if (destination == Destination.CARRIER_7726) Instant.now() else r.carrierReportSentAt,
                     )
                 } else {
-                    r.copy(destinationsReportedFiled = r.destinationsReportedFiled - destination.raw)
+                    r.copy(
+                        destinationsReportedFiled = r.destinationsReportedFiled - destination.raw,
+                        destinationsAwaitingReceipt = (r.destinationsAwaitingReceipt + destination.raw).distinct(),
+                        carrierReportSentAt = if (destination == Destination.CARRIER_7726) null else r.carrierReportSentAt,
+                    )
                 }
             }
             if (filed) app.telemetry.record("agency_filing_recorded", mapOf("destination" to destination.raw, "receipt" to "user_reported"))
         }
-    }
-
-    fun markCarrierSent(id: String) = io {
-        repo.modifyReport(id) { it.copy(carrierReportSentAt = java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS)) }
     }
 
     fun saveNote(id: String, note: String) = io { repo.modifyReport(id) { it.copy(note = note) } }
@@ -258,6 +352,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun sameSenderCount(report: JunkReport) =
         vault.reports.count { it.address.equals(report.address, ignoreCase = true) }
 
+    /** What the community database recorded about this sender, when the user shares and more than one installation reported it. */
+    fun corroboration(report: JunkReport): Corroboration? =
+        if (report.community == CommunityStatus.SHARED) corroboration[report.address]?.takeIf { it.isCorroborated } else null
+
     fun saveProfile(profile: Profile) = io { repo.saveProfile(profile) }
 
     // endregion
@@ -265,9 +363,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     // region Sharing and privacy
 
     fun setDestination(destination: Destination, enabled: Boolean) {
-        io { repo.updateSettings { it.with(destination, enabled) }
-            if (destination == Destination.COMMUNITY && !enabled) app.submitter.optOut()
-            app.telemetry.record("destination_toggled", mapOf("destination" to destination.raw, "enabled" to enabled.toString())) }
+        io {
+            if (destination == Destination.COMMUNITY) repo.setCommunitySharing(enabled)
+            else repo.updateSettings { it.with(destination, enabled) }
+            app.telemetry.record("destination_toggled", mapOf("destination" to destination.raw, "enabled" to enabled.toString()))
+        }
     }
 
     fun setShareUsage(on: Boolean) {
@@ -296,12 +396,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val message = withContext(Dispatchers.IO) {
                 try {
-                    repo.existingInstallId()?.let { app.client.deleteInstall(it) }
+                    app.submitter.resetSharedData()
                     stopUsageSharing()
-                    repo.clearInstallId()
-                    repo.clearQueue()
-                    val ids = repo.vault().reports.map { it.id }
-                    ids.forEach { id -> repo.modifyReport(id) { it.copy(community = CommunityStatus.NOT_SHARED, remoteId = null) } }
                     "Deleted what this phone shared and forgot its anonymous ID. Your log on this phone stays."
                 } catch (e: CommunityFailure) {
                     "Couldn't reach Block The Junk, so nothing was changed. Try again later."

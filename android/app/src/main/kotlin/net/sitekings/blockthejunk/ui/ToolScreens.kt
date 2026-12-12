@@ -22,7 +22,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import net.sitekings.blockthejunk.R
 import net.sitekings.blockthejunk.BuildConfig
 import net.sitekings.blockthejunk.core.Destination
 import net.sitekings.blockthejunk.core.MessageFilter
@@ -73,17 +80,23 @@ fun ProfileScreen(model: AppViewModel) {
     JunkCard {
         Eyebrow("Optional")
         Secondary("Your name and address fill the complaint text you copy. They stay on this phone, encrypted, and are never sent by the app.")
-        ProfileField("First name", p.first) { p = p.copy(first = it) }
-        ProfileField("Last name", p.last) { p = p.copy(last = it) }
-        ProfileField("Street address", p.street) { p = p.copy(street = it) }
-        ProfileField("City", p.city) { p = p.copy(city = it) }
-        ProfileField("State (for example SC)", p.state) { p = p.copy(state = it) }
-        ProfileField("ZIP code", p.zip, KeyboardType.Number) { p = p.copy(zip = it) }
-        ProfileField("Phone", p.phone, KeyboardType.Phone) { p = p.copy(phone = it) }
-        ProfileField("Email", p.email, KeyboardType.Email) { p = p.copy(email = it) }
+        ProfileFields(p) { p = it }
         if (!p.readyForFcc) Secondary("The FCC form needs every field above.")
         PrimaryButton("Save", enabled = p != model.vault.profile) { model.saveProfile(p.copy(state = p.state.trim())); model.pop() }
     }
+}
+
+/** The complaint-detail fields, shared by You > Complaint details and the setup wizard. */
+@Composable
+fun ProfileFields(p: net.sitekings.blockthejunk.core.Profile, onChange: (net.sitekings.blockthejunk.core.Profile) -> Unit) {
+    ProfileField("First name", p.first) { onChange(p.copy(first = it)) }
+    ProfileField("Last name", p.last) { onChange(p.copy(last = it)) }
+    ProfileField("Street address", p.street) { onChange(p.copy(street = it)) }
+    ProfileField("City", p.city) { onChange(p.copy(city = it)) }
+    ProfileField("State (for example SC)", p.state) { onChange(p.copy(state = it)) }
+    ProfileField("ZIP code", p.zip, KeyboardType.Number) { onChange(p.copy(zip = it)) }
+    ProfileField("Phone", p.phone, KeyboardType.Phone) { onChange(p.copy(phone = it)) }
+    ProfileField("Email", p.email, KeyboardType.Email) { onChange(p.copy(email = it)) }
 }
 
 @Composable
@@ -99,7 +112,7 @@ fun DestinationsScreen(model: AppViewModel) {
     val context = LocalContext.current
     JunkCard {
         Eyebrow("Where reports go")
-        Text("One report. Every place that can act on it.", style = MaterialTheme.typography.titleLarge)
+        Text("One report. Every place that can act on it.", Modifier.heading(), style = MaterialTheme.typography.titleLarge)
         Secondary("Choose which filing options appear after you save a report. Community sharing is optional and off until you turn it on.")
     }
     JunkCard {
@@ -110,7 +123,10 @@ fun DestinationsScreen(model: AppViewModel) {
     if (model.settings.communityEnabled) {
         JunkCard {
             Eyebrow("Community sharing is on")
-            Secondary("New reports send the sender, the message, its type and time, the app version, and your anonymous ID to junk.sitekings.net. Reports waiting for a connection: ${model.pendingCount}.")
+            Secondary("Eligible new reports share the sender, message, type, time, app version and your anonymous ID with junk.sitekings.net.")
+            Secondary("Earlier reports stay private until you approve them individually.")
+            if (model.pendingCount > 0) Secondary("${model.pendingCount} reports are waiting to share.")
+            LinkRow("Review private reports") { model.push(Screen.PrivateReportReview) }
         }
     }
 }
@@ -163,7 +179,8 @@ fun TextCheckScreen(model: AppViewModel, prefill: String) {
 
     JunkCard {
         Eyebrow("Check this text")
-        Secondary("Paste or share a text you aren't sure about. The check runs on this phone and nothing is sent anywhere. Android lets only your default messaging app filter texts, so Block The Junk doesn't filter your texts for you.")
+        Secondary("Paste or share a text you aren't sure about. The check runs on this phone and nothing is sent anywhere.")
+        Secondary(stringResource(R.string.text_filter_android_note))
         OutlinedTextField(
             sender, { sender = it; verdict = null }, Modifier.fillMaxWidth(), label = { Text("Sender (optional)") }, singleLine = true,
             colors = fieldColors(), shape = fieldShape,
@@ -175,7 +192,7 @@ fun TextCheckScreen(model: AppViewModel, prefill: String) {
         PrimaryButton("Check this text", enabled = text.isNotBlank()) { verdict = model.checkText(sender.ifBlank { null }, text) }
         verdict?.let { v ->
             val junk = v is MessageFilter.Verdict.Junk
-            Text(if (junk) "Looks like junk" else "Looks fine", color = if (junk) Junk.coral else Junk.mint, style = MaterialTheme.typography.titleLarge)
+            Text(if (junk) "Looks like junk" else "Looks fine", Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = if (junk) Junk.coral else Junk.mint, style = MaterialTheme.typography.titleLarge)
             Secondary(v.reason.explanation)
             Secondary("This is a guess from patterns, not proof. Never tap links you don't trust.")
             if (junk) SoftButton("Report this text", color = Junk.coral) { model.push(Screen.Report(prefill = text, kind = "text", source = "share")) }
@@ -189,7 +206,7 @@ fun TextCheckScreen(model: AppViewModel, prefill: String) {
         ToggleRow("Texts from email addresses", "Can also catch some alerts sent by email.", model.filter.emailSenders) { model.saveFilter(model.filter.copy(emailSenders = it)) }
     }
     JunkCard {
-        Text("Flagged phrases", style = MaterialTheme.typography.titleLarge)
+        Text("Flagged phrases", Modifier.heading(), style = MaterialTheme.typography.titleLarge)
         Secondary("Flag any text that contains one of these words or phrases.")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(keyword, { keyword = it }, Modifier.weight(1f), label = { Text("Word or phrase") }, singleLine = true, colors = fieldColors(), shape = fieldShape)
@@ -200,7 +217,8 @@ fun TextCheckScreen(model: AppViewModel, prefill: String) {
         model.filter.keywords.forEach { word ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(word, Modifier.weight(1f))
-                TextButton({ model.saveFilter(model.filter.copy(keywords = model.filter.keywords - word)) }) { Text("Remove", color = Junk.coral) }
+                val removeLabel = stringResource(R.string.cd_remove_item, word)
+                TextButton({ model.saveFilter(model.filter.copy(keywords = model.filter.keywords - word)) }, Modifier.semantics { contentDescription = removeLabel }) { Text("Remove", color = Junk.coral) }
             }
         }
     }
@@ -253,7 +271,7 @@ fun AboutScreen(model: AppViewModel) {
     val context = LocalContext.current
     JunkCard {
         Eyebrow("Our goal")
-        Text("Help end cold calls, robocalls and spam.", style = MaterialTheme.typography.headlineSmall)
+        Text("Help end cold calls, robocalls and spam.", Modifier.heading(), style = MaterialTheme.typography.headlineSmall)
         Secondary("Your phone should ring because someone you want to hear from is calling. Blocking helps you today. Reporting gives agencies and carriers evidence they can use to stop callers for everyone.")
     }
     AboutSection("Open source", Junk.sky, listOf(
@@ -291,10 +309,10 @@ fun AboutScreen(model: AppViewModel) {
 @Composable
 private fun AboutSection(title: String, color: androidx.compose.ui.graphics.Color, points: List<String>, links: @Composable () -> Unit) {
     JunkCard {
-        Text(title, style = MaterialTheme.typography.titleLarge, color = color)
+        Text(title, Modifier.heading(), style = MaterialTheme.typography.titleLarge, color = color)
         points.forEach { point ->
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("✓", color = color, fontWeight = FontWeight.Bold)
+            Row(Modifier.mergedRow(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("✓", Modifier.clearAndSetSemantics {}, color = color, fontWeight = FontWeight.Bold)
                 Text(point, style = MaterialTheme.typography.bodyMedium)
             }
         }
@@ -302,7 +320,7 @@ private fun AboutSection(title: String, color: androidx.compose.ui.graphics.Colo
     }
 }
 
-private fun java.io.InputStream.readBounded(limit: Int): ByteArray {
+internal fun java.io.InputStream.readBounded(limit: Int): ByteArray {
     val out = java.io.ByteArrayOutputStream()
     val buffer = ByteArray(8192)
     while (out.size() < limit) {

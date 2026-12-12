@@ -2,6 +2,7 @@ package net.sitekings.blockthejunk
 
 import android.app.Application
 import android.os.Build
+import kotlinx.coroutines.flow.MutableSharedFlow
 import net.sitekings.blockthejunk.data.AesGcmBox
 import net.sitekings.blockthejunk.data.FileStore
 import net.sitekings.blockthejunk.data.KeystoreKey
@@ -29,6 +30,7 @@ class App : Application() {
         Telemetry(client, isEnabled = { repo.settings().shareUsage }, installId = { repo.installId() })
     }
 
+    val refreshUpdates = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val submitter: Submitter by lazy { Submitter(repo, client, telemetry) }
     val refresher: Refresher by lazy { Refresher(repo, client, telemetry) }
 

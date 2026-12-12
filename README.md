@@ -11,6 +11,12 @@ Our goal is to help eliminate cold calling, robocalling and spam.
 - **Reports junk** to the FCC, FTC, your carrier (7726), APWG and state attorneys general. You review and send each one.
 - **Keeps your data yours**: check numbers locally, export evidence, back up lists.
 
+## Sharing a report
+
+Saving a call adds the number to personal protection. Enable phone screening to apply your rules. Always Allow takes priority. Check a number runs locally. Confirm an online lookup to see published counts without having to contribute first.
+
+Community sharing starts off. Turning it on applies to new reports. To share an earlier entry, open Log, choose Review private reports and confirm one report. Unverified pending entries from older iOS builds require review. Turning sharing off stops future retries. An accepted community report and a confirmed agency filing have separate receipts.
+
 ## Privacy
 
 No accounts, ads, trackers or third-party SDKs in the app. Community sharing and usage statistics are off until you turn them on.

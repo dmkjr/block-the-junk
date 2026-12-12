@@ -1,5 +1,6 @@
 package net.sitekings.blockthejunk.net
 
+import net.sitekings.blockthejunk.core.InstallIds
 import net.sitekings.blockthejunk.core.ServiceEndpoint
 import org.json.JSONArray
 import org.json.JSONException
@@ -86,9 +87,14 @@ class CommunityClient(
     fun submit(item: QueuedSubmission, installId: String): ReportResult {
         val body = JSONObject().put("install_id", installId).put("kind", item.kind).put("address", item.address)
             .put("occurred_at", item.occurredAt.truncatedTo(ChronoUnit.SECONDS).toString()).put("app_version", appVersion)
+        if (InstallIds.isValid(item.reportId)) body.put("client_report_id", item.reportId.lowercase())
         if (item.body.isNotEmpty()) body.put("body", item.body.take(4000))
         val o = send("POST", "/v1/reports", json = body)
-        return ReportResult(o.getInt("id"), o.getString("address"), o.getString("kind"), o.getInt("reports"), o.getInt("distinct_reporters"))
+        return try {
+            ReportResult(o.getInt("id"), o.getString("address"), o.getString("kind"), o.getInt("reports"), o.getInt("distinct_reporters"))
+        } catch (_: JSONException) {
+            throw CommunityFailure.Server(200)
+        }
     }
 
     fun blocklist(): Blocklist {

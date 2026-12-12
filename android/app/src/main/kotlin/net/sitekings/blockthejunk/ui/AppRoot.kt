@@ -38,7 +38,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import net.sitekings.blockthejunk.R
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -100,11 +102,13 @@ private fun ScreenHost(screen: Screen, model: AppViewModel, roleTick: Int, onRol
 private fun ScreenContent(screen: Screen, model: AppViewModel, roleTick: Int, onRoleChanged: () -> Unit) {
     when (screen) {
         is Screen.Report -> Page("Report junk", model) { ReportScreen(model, screen) }
-        is Screen.Detail -> Page("Evidence", model) { DetailScreen(model, screen.id) }
+        is Screen.PickNumber -> Page("Which number?", model) { PickNumberScreen(model, screen) }
+        is Screen.Detail -> Page("Report receipt", model) { DetailScreen(model, screen.id, roleTick) }
         Screen.Calls -> Page("Screened calls", model) { CallsScreen(model) }
         is Screen.TextCheck -> Page("Check a text", model) { TextCheckScreen(model, screen.prefill) }
         Screen.Profile -> Page("Complaint details", model) { ProfileScreen(model) }
         Screen.Destinations -> Page("Where reports go", model) { DestinationsScreen(model) }
+        Screen.PrivateReportReview -> Page("Review private reports", model) { PrivateReportReviewScreen(model) }
         Screen.Privacy -> Page("Privacy", model) { PrivacyScreen(model) }
         Screen.Backup -> Page("Export and back up", model) { BackupScreen(model) }
         Screen.About -> Page("Why we built this", model) { AboutScreen(model) }
@@ -117,8 +121,8 @@ private fun ScreenContent(screen: Screen, model: AppViewModel, roleTick: Int, on
 fun Page(title: String, model: AppViewModel, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton({ model.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Junk.text) }
-            Text(title, style = MaterialTheme.typography.titleLarge)
+            IconButton({ model.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back), tint = Junk.text) }
+            Text(title, Modifier.heading(), style = MaterialTheme.typography.titleLarge)
         }
         Body(content)
     }
@@ -144,7 +148,7 @@ fun Body(content: @Composable () -> Unit) {
 fun TabHeader(eyebrow: String, title: String) {
     Column(Modifier.statusBarsPadding().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Eyebrow(eyebrow)
-        Text(title, style = MaterialTheme.typography.headlineSmall)
+        Text(title, Modifier.heading(), style = MaterialTheme.typography.headlineSmall)
     }
 }
 

@@ -1,7 +1,7 @@
 import XCTest
 
 final class FirstRunWizardUITests: XCTestCase {
-    func testReportsShowsCombinedProtectionCountsWithoutCountingLabelsAsBlocks() {
+    func testProtectShowsCombinedProtectionCountsWithoutCountingLabelsAsBlocks() {
         let app = XCUIApplication()
         app.launchArguments = ["-demo-data", "--skip-onboarding"]
         app.launch()
@@ -66,20 +66,21 @@ final class FirstRunWizardUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-demo-data", "--skip-onboarding"]
         app.launch()
-        app.tab("Report").tap()
-        let recent = app.buttons["recentCallers.open"]
+        app.buttons["report.open"].tap()
+        let recent = app.buttons["report.recentCallers"]
         XCTAssertTrue(recent.waitForExistence(timeout: 4))
         recent.tap()
         let review = app.buttons["recentCallers.review.18035550123"]
         app.scrollTo(review)
         review.tap()
-        XCTAssertTrue(app.navigationBars["Evidence detail"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.navigationBars["Report receipt"].waitForExistence(timeout: 4))
     }
 
     func testCarrierReportShowsSendAndCopySenderActions() {
         let app = XCUIApplication()
         app.launchArguments = ["-demo-data", "--skip-onboarding"]
         app.launch()
+        app.tab("Log").tap()
         let row = app.buttons["report.row"].firstMatch
         app.scrollTo(row)
         row.tap()
@@ -98,8 +99,10 @@ final class FirstRunWizardUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-demo-data", "--skip-onboarding"]
         app.launch()
+        app.tab("Log").tap()
         let call = app.buttons.matching(identifier: "report.row").element(boundBy: 1)
-        XCTAssertTrue(call.waitForExistence(timeout: 4))
+        app.scrollTo(call)
+        XCTAssertTrue(call.isHittable)
         call.tap()
         app.buttons["detail.actions"].tap()
         app.buttons["detail.allowCaller"].tap()
@@ -137,8 +140,10 @@ final class FirstRunWizardUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-demo-data", "--skip-onboarding"]
         app.launch()
-        let directory = app.buttons["reports.numberSearch"]
-        XCTAssertTrue(directory.waitForExistence(timeout: 4))
+        app.tab("You").tap()
+        let directory = app.buttons["settings.directory"]
+        app.scrollTo(directory)
+        XCTAssertTrue(directory.isHittable)
         directory.tap()
         app.buttons["numberSearch.openDirectory"].tap()
         let progress = app.staticTexts["numberSearch.progress"]
@@ -151,6 +156,7 @@ final class FirstRunWizardUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-demo-data", "--skip-onboarding"]
         app.launch()
+        app.tab("Log").tap()
         let row = app.buttons["report.row"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 4))
         row.tap()
@@ -169,6 +175,7 @@ final class FirstRunWizardUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-demo-data", "--skip-onboarding"]
         app.launch()
+        app.tab("Log").tap()
         let row = app.buttons["report.row"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 4))
         row.tap()
@@ -188,6 +195,7 @@ final class FirstRunWizardUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-demo-data", "--skip-onboarding"]
         app.launch()
+        app.tab("Log").tap()
         let row = app.buttons["report.row"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 4))
         row.tap()
@@ -196,7 +204,10 @@ final class FirstRunWizardUITests: XCTestCase {
         XCTAssertTrue(stateComplaint.label.localizedCaseInsensitiveContains("South Carolina"))
         stateComplaint.tap()
         XCTAssertTrue(app.staticTexts["stateComplaint.jurisdiction"].waitForExistence(timeout: 4))
-        XCTAssertTrue(app.buttons["stateComplaint.openPortal"].exists)
+        XCTAssertTrue(app.buttons["stateComplaint.copy"].exists)
+        XCTAssertEqual(app.buttons["stateComplaint.openPortal"].label, "Sign in or register in browser")
+        app.buttons["stateComplaint.copy"].tap()
+        XCTAssertEqual(app.buttons["stateComplaint.copy"].label, "Complaint copied")
 
         app.navigationBars["State complaint"].buttons["Close"].tap()
         XCTAssertTrue(stateComplaint.waitForExistence(timeout: 4))
@@ -214,6 +225,7 @@ final class FirstRunWizardUITests: XCTestCase {
         app.launchArguments = ["-demo-data", "--skip-onboarding"]
         app.launch()
 
+        app.tab("Log").tap()
         let rows = app.buttons.matching(identifier: "report.row")
         let firstRow = rows.firstMatch
         XCTAssertTrue(firstRow.waitForExistence(timeout: 4))
@@ -280,7 +292,7 @@ final class FirstRunWizardUITests: XCTestCase {
         app.buttons["wizard.continue"].tap()
 
         XCTAssertTrue(app.staticTexts["Stop reported junk before it rings."].waitForExistence(timeout: 2))
-        XCTAssertEqual(app.staticTexts["protection.status"].label, "STATUS UNAVAILABLE")
+        XCTAssertEqual(app.staticTexts["protection.status"].label, "SETUP STATUS UNAVAILABLE")
         XCTAssertTrue(app.staticTexts["protection.extensionDirections"].exists)
         XCTAssertTrue(app.buttons["wizard.protection.settings"].exists)
         XCTAssertEqual(app.buttons["wizard.continue"].label, "Continue setup")
@@ -289,7 +301,7 @@ final class FirstRunWizardUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["You’re ready to report junk."].waitForExistence(timeout: 5))
         app.buttons["wizard.continue"].tap()
 
-        XCTAssertTrue(app.tab("Reports").waitForExistence(timeout: 3))
+        XCTAssertTrue(app.tab("Log").waitForExistence(timeout: 3))
     }
 
     func testProfileStepsCanBeSkipped() {
@@ -306,7 +318,7 @@ final class FirstRunWizardUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Where should your reports go?"].waitForExistence(timeout: 2))
     }
 
-    func testReportsOffersCallProtectionSetupAndBothSettingsPaths() {
+    func testProtectOffersCallProtectionSetupAndBothSettingsPaths() {
         let app = XCUIApplication()
         app.launchArguments = ["--skip-onboarding", "--offline"]
         app.launch()

@@ -207,7 +207,7 @@ struct SetupWizard: View {
         VStack(alignment: .leading, spacing: 18) {
             stepHeading(
                 title: "You’re ready to report junk.",
-                detail: "Save a call, text, or email and it goes where you chose. Open any report to send it to more places."
+                detail: "Save a call, text, or email to your Log. The receipt shows personal protection, community sharing, and filing status."
             )
             JunkCard {
                 VStack(alignment: .leading, spacing: 16) {
@@ -220,7 +220,7 @@ struct SetupWizard: View {
                     )
                     Divider().overlay(JunkTheme.line)
                     readinessRow(
-                        "Where reports go",
+                        "Reporting options",
                         detail: enabledDestinations.isEmpty ? "Nothing selected" : enabledDestinations.map(\.shortTitle).joined(separator: ", "),
                         ready: !enabledDestinations.isEmpty,
                         color: JunkTheme.sky
@@ -238,7 +238,7 @@ struct SetupWizard: View {
                 Image(systemName: "hand.raised.fill").foregroundStyle(JunkTheme.mint)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Only the junk is shared").font(.headline)
-                    Text("If you enable community sharing, the sender, message, and time go to the community database. You review and send complaints to the FCC, FTC, and other destinations.")
+                    Text("Community sharing applies to new reports. Review earlier private reports individually in Log. You submit complaints to the FCC, FTC, and other destinations after review.")
                         .font(.subheadline).foregroundStyle(JunkTheme.secondaryText)
                 }
             }
@@ -257,7 +257,7 @@ struct SetupWizard: View {
         VStack(alignment: .leading, spacing: 18) {
             stepHeading(
                 title: "Stop reported junk before it rings.",
-                detail: "iPhone can block numbers you report and label suspected spam. You can choose whether to block numbers from the community under Call Protection."
+                detail: "iPhone can block reported callers and label suspected spam after it loads your protection lists. Manage your lists and run a number check under Protect."
             )
             JunkCard {
                 VStack(alignment: .leading, spacing: 16) {

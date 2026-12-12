@@ -117,15 +117,16 @@ final class CommunityClient {
 
     // MARK: Endpoints
 
-    func submit(_ item: QueuedSubmission, installID: String) async throws -> ReportResult {
+    func submit(_ item: JunkReport, installID: String) async throws -> ReportResult {
         if demo {
             return ReportResult(id: 1, address: item.address, kind: item.kind, reports: 7, distinctReporters: 4)
         }
         var body: [String: Any] = [
             "install_id": installID,
-            "kind": item.kind,
+            "client_report_id": item.id.uuidString.lowercased(),
+            "kind": item.kind.lowercased(),
             "address": item.address,
-            "occurred_at": ISO8601DateFormatter().string(from: item.occurredAt),
+            "occurred_at": ISO8601DateFormatter().string(from: item.createdAt),
             "app_version": AppEnvironment.appVersion,
         ]
         if !item.body.isEmpty { body["body"] = String(item.body.prefix(4000)) }
@@ -159,7 +160,7 @@ final class CommunityClient {
     }
 
     func phoneDirectory(mode: DirectoryMode, query: String = "", installID: String) async throws -> Directory {
-        if demo { return Directory(validated: AppEnvironment.isDemo ? 2 : 0, required: 3, results: [], truncated: false) }
+        if demo { return Directory(validated: AppEnvironment.isDemo ? 2 : 0, required: mode == .reverse ? 0 : 3, results: [], truncated: false) }
         return try await send("POST", path: "/v1/mobile/phone-directory",
                               json: ["install_id": installID, "mode": mode.rawValue, "q": query])
     }
@@ -247,197 +248,90 @@ final class CommunityClient {
     }
 }
 
-// MARK: - Offline retry queue
-
-struct QueuedSubmission: Codable, Equatable {
-    var reportID: UUID
-    var kind: String
-    var address: String
-    var body: String
-    var occurredAt: Date
-    var attempts: Int = 0
-
-    init(report: JunkReport) {
-        reportID = report.id
-        kind = report.kind.lowercased()
-        address = report.address
-        body = report.body
-        occurredAt = report.createdAt
-    }
-}
-
-/// Persisted list of reports waiting to reach the community database.
-final class SubmissionQueue {
-    static let key = "submission_queue"
-    static let maxItems = 200
-    static let maxAttempts = 20
-
-    private let backing: KeyValueBacking
-    private let lock = NSLock()
-
-    init(backing: KeyValueBacking = SharedStorage.backing) {
-        self.backing = backing
-    }
-
-    var items: [QueuedSubmission] {
-        lock.lock()
-        defer { lock.unlock() }
-        return read()
-    }
-
-    func enqueue(_ report: JunkReport) {
-        mutate { items in
-            items.removeAll { $0.reportID == report.id }
-            items.append(QueuedSubmission(report: report))
-            if items.count > Self.maxItems { items.removeFirst(items.count - Self.maxItems) }
-        }
-    }
-
-    func remove(_ reportID: UUID) {
-        mutate { $0.removeAll { $0.reportID == reportID } }
-    }
-
-    /// Counts a failed attempt; returns false when the item has been dropped for good.
-    @discardableResult
-    func recordFailure(_ reportID: UUID) -> Bool {
-        var kept = true
-        mutate { items in
-            guard let i = items.firstIndex(where: { $0.reportID == reportID }) else { return }
-            items[i].attempts += 1
-            if items[i].attempts >= Self.maxAttempts {
-                items.remove(at: i)
-                kept = false
-            }
-        }
-        return kept
-    }
-
-    func clear() {
-        mutate { $0.removeAll() }
-    }
-
-    private func mutate(_ change: (inout [QueuedSubmission]) -> Void) {
-        lock.lock()
-        defer { lock.unlock() }
-        var items = read()
-        change(&items)
-        backing.set(items.isEmpty ? nil : try? JSONEncoder.iso.encode(items), for: Self.key)
-    }
-
-    private func read() -> [QueuedSubmission] {
-        guard let data = backing.data(for: Self.key) else { return [] }
-        return (try? JSONDecoder.iso.decode([QueuedSubmission].self, from: data)) ?? []
-    }
-}
-
-/// Sends saved reports to the automatic destinations (today: the community database).
+/// The report itself holds consent and retry state. Never rebuild the queue from private history.
 actor CommunitySubmitter {
     static let shared = CommunitySubmitter()
 
-    private let queue: SubmissionQueue
     private let client: CommunityClient
     private let backing: KeyValueBacking
     private var draining = false
+    private var resetting = false
+    private var requested = Set<UUID>()
 
-    init(queue: SubmissionQueue = SubmissionQueue(), client: CommunityClient = .shared, backing: KeyValueBacking = SharedStorage.backing) {
-        self.queue = queue
+    init(client: CommunityClient = .shared, backing: KeyValueBacking = SharedStorage.backing) {
         self.client = client
         self.backing = backing
     }
 
-    /// Call after a report is saved anywhere (app, Share extension, Shortcuts).
+    @discardableResult
+    func shareReviewed(_ preview: JunkReport) async -> CommunityStatus {
+        guard !resetting, SettingsStore.load(backing: backing).communityEnabled else { return .notShared }
+        JunkStore.modify(id: preview.id) {
+            guard $0 == preview, $0.canShare else { return }
+            $0.prepareSharing(enabled: true)
+        }
+        return await reportSaved(preview)
+    }
+
     @discardableResult
     func reportSaved(_ report: JunkReport) async -> CommunityStatus {
-        guard JunkStore.report(id: report.id) != nil else { return .notShared }
-        let settings = SettingsStore.load(backing: backing)
-        guard settings.communityEnabled, report.address != "unknown", !report.address.isEmpty else {
-            JunkStore.modify(id: report.id) { $0.community = .notShared }
-            return .notShared
-        }
-        JunkStore.modify(id: report.id) { $0.community = .waiting }
-        queue.enqueue(report)
-        await drain()
-        return JunkStore.report(id: report.id)?.community ?? .waiting
+        guard let current = JunkStore.report(id: report.id) else { return .notShared }
+        guard current.community == .waiting else { return current.community }
+        requested.insert(current.id)
+        await sendPending()
+        return JunkStore.report(id: report.id)?.community ?? .notShared
     }
 
-    /// Enqueue all existing reports that weren't shared when community sharing was enabled.
-    func enqueueExistingReports() async {
-        guard SettingsStore.load(backing: backing).communityEnabled else { return }
-        
-        // Load all reports and enqueue those that haven't been shared
-        let reports = JunkStore.load().reports
-        for report in reports {
-            // Skip if already shared, waiting, or has invalid address
-            guard report.community == .notShared,
-                  report.address != "unknown",
-                  !report.address.isEmpty else { continue }
-            
-            JunkStore.modify(id: report.id) { $0.community = .waiting }
-            queue.enqueue(report)
-        }
-        
-        // Try to drain the queue
-        await drain()
-    }
-
-    /// Retries everything in the queue. Stops at the first connection failure.
     func drain() async {
-        guard !draining else { return }
-        guard SettingsStore.load(backing: backing).communityEnabled else {
-            optOut()
-            return
-        }
+        requested.formUnion(JunkStore.load().reports.lazy.filter { $0.community == .waiting }.map(\.id))
+        await sendPending()
+    }
+
+    private func sendPending() async {
+        guard !resetting, !draining, !requested.isEmpty else { return }
         draining = true
         defer { draining = false }
         let installID = InstallIDStore(backing: backing).current()
-        for item in queue.items {
+        while let id = requested.popFirst() {
             guard SettingsStore.load(backing: backing).communityEnabled else {
                 optOut()
                 return
             }
-            guard JunkStore.report(id: item.reportID) != nil else {
-                queue.remove(item.reportID)
-                continue
-            }
+            guard let item = JunkStore.report(id: id), item.community == .waiting,
+                  item.sharingAttempts != nil, item.remoteID == nil else { continue }
             do {
                 let result = try await client.submit(item, installID: installID)
-                queue.remove(item.reportID)
-                JunkStore.modify(id: item.reportID) {
+                JunkStore.modify(id: id) {
                     $0.community = .shared
                     $0.remoteID = result.id
+                    $0.sharingAttempts = nil
+                    $0.sharingReason = nil
                 }
                 await Telemetry.shared.record("community_submit", ["result": "shared", "kind": item.kind])
-            } catch let failure as CommunityClient.Failure where !failure.isRetryable {
-                queue.remove(item.reportID)
-                JunkStore.modify(id: item.reportID) { $0.community = .notShared }
-                await Telemetry.shared.record("community_submit", ["result": "rejected", "kind": item.kind])
             } catch {
                 let failure = error as? CommunityClient.Failure
-                if !queue.recordFailure(item.reportID) {
-                    JunkStore.modify(id: item.reportID) { $0.community = .notShared }
-                }
-                await Telemetry.shared.record("community_submit", [
-                    "result": failure == .rateLimited ? "rate_limited" : "queued",
-                    "kind": item.kind,
-                ])
+                JunkStore.modify(id: id) { $0.recordFailure(retryable: failure?.isRetryable ?? true) }
+                let outcome = failure?.isRetryable == false ? "rejected" : (failure == .rateLimited ? "rate_limited" : "queued")
+                await Telemetry.shared.record("community_submit", ["result": outcome, "kind": item.kind])
                 if failure == .offline || failure == .rateLimited { break }
             }
         }
     }
 
-    /// The community destination was turned off: forget anything still waiting.
-    func optOut() {
-        let waiting = queue.items.map(\.reportID)
-        queue.clear()
-        for id in waiting {
-            JunkStore.modify(id: id) { $0.community = .notShared }
-        }
+    func resetReports() async throws {
+        guard !resetting, !draining else { throw CommunityClient.Failure.rejected("Sharing in progress") }
+        resetting = true
+        defer { resetting = false }
+        let store = InstallIDStore(backing: backing)
+        try await client.deleteInstall(store.current())
+        requested.removeAll()
+        JunkStore.resetSharingHistory()
+        store.regenerate()
     }
 
-    var pendingCount: Int { queue.items.count }
-
-    func discardPendingReport(_ id: UUID) {
-        queue.remove(id)
+    func optOut() {
+        requested.removeAll()
+        JunkStore.stopPendingShares()
     }
 }
 

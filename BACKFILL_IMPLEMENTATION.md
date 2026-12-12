@@ -1,3 +1,5 @@
+> Historical notes for e2624a9. The automatic import described here was superseded. See [current sharing behavior](README.md#sharing-a-report).
+
 # Community Sharing Backfill Implementation
 
 ## Summary

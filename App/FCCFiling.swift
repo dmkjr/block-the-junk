@@ -129,7 +129,7 @@ enum AgencyFilingKind: String, Identifiable {
         let p = draft.profile
         let report = draft.report
         let state = p.state.trimmingCharacters(in: .whitespacesAndNewlines)
-        let stateCode = StateComplaintRoute.code(for: state) ?? state.uppercased()
+        let stateCode = StateComplaintRoute.code(for: state)
         let phone = draft.fields["request[custom_fields][22625614]"] ?? ""
         let caller = draft.callerID
         // The log timestamp is when a user saved the evidence, which may differ from the call time.
@@ -137,21 +137,27 @@ enum AgencyFilingKind: String, Identifiable {
             "Caller ID: \(report.headline)",
             draft.communitySummary ?? "", report.body, report.note,
         ].filter { !$0.isEmpty }.joined(separator: "\n")
-        let fields: [String: String]
+        var fields: [String: String]
         if self == .ftcUnwantedCall {
             fields = [
                 "#PhoneTextBox": phone, "#CallerPhoneNumberTextBox": caller,
                 "#FirstNameTextBox": p.first, "#LastNameTextBox": p.last, "#StreetAddressTextBox": p.street,
-                "#CityTextBox": p.city, "#StateDropDownList": stateCode, "#ZipCodeTextBox": p.zip,
+                "#CityTextBox": p.city, "#StateDropDownList": stateCode ?? state.uppercased(), "#ZipCodeTextBox": p.zip,
                 "#CommentTextBox": String(note.prefix(1000)),
             ]
         } else {
             let contactMethod = ["call": "Phone Call", "text": "Text", "email": "Email"][report.kind.lowercased()] ?? ""
             fields = [
                 "#rdcontact": contactMethod, "#rcphone": caller, "#rayfirstName": p.first, "#raylastName": p.last, "#reportAboutYouAddress": p.street,
-                "#raycity": p.city, "#rayotherState": state, "#USZipCode": p.zip,
+                "#raycity": p.city, "#USZipCode": p.zip,
                 "#rayphone": phone, "#rayemail": p.email, "textarea[formcontrolname=comments]": String(note.prefix(1000)),
             ]
+            if let stateCode, let stateName = StateComplaintRoute.name(for: stateCode) {
+                fields["#raycountry"] = "UNITED STATES"
+                fields["#raystate"] = stateName
+            } else {
+                fields["#rayotherState"] = state
+            }
         }
         return ["fields": fields.mapValues { $0.trimmingCharacters(in: .whitespacesAndNewlines) },
                 "origins": origins, "isUnwantedCall": self == .ftcUnwantedCall]
@@ -519,24 +525,35 @@ private struct FCCWebForm: UIViewRepresentable {
         const touched = new WeakSet();
         const visible = element => !!element?.getClientRects().length
             && getComputedStyle(element).visibility === 'visible';
+        for (const event of ['input', 'change']) {
+          document.addEventListener(event, e => {
+            if (e.isTrusted) touched.add(e.target);
+          }, true);
+        }
+        function fillField(selector, value) {
+          const field = document.querySelector(selector);
+          if (!value || !visible(field) || field.disabled || field.readOnly || touched.has(field)) return;
+          if (field.value && field.value !== '-') return;
+          const option = field.tagName === 'SELECT'
+            ? [...field.options].find(option => !option.disabled && (option.value === value || option.textContent.trim() === value))
+            : null;
+          if (field.tagName === 'SELECT' && !option) return;
+          touched.add(field);
+          field.value = option?.value ?? (field.maxLength > 0 ? value.slice(0, field.maxLength) : value);
+          for (const event of ['input', 'change']) field.dispatchEvent(new Event(event, {bubbles: true}));
+        }
         function fill() {
           if (!origins.includes(location.origin)) return;
           if (isUnwantedCall ? location.pathname !== '/report.html'
                              : location.pathname !== '/form/main') return;
+          // FTC switches the address controls when the country changes.
+          const country = fields['#raycountry'];
+          if (country) fillField('#raycountry', country);
+          const addressCountry = document.querySelector('#raycountry')?.selectedOptions[0]?.textContent.trim();
           for (const [selector, value] of Object.entries(fields)) {
-            const field = document.querySelector(selector);
-            if (!value || !visible(field) || field.disabled || field.readOnly || touched.has(field)) continue;
-            if (field.value && field.value !== '-') {
-              touched.add(field);
-              continue;
-            }
-            const option = field.tagName === 'SELECT'
-              ? [...field.options].find(option => option.value === value || option.textContent.trim() === value)
-              : null;
-            if (field.tagName === 'SELECT' && !option) continue;
-            touched.add(field);
-            field.value = option?.value ?? (field.maxLength > 0 ? value.slice(0, field.maxLength) : value);
-            for (const event of ['input', 'change']) field.dispatchEvent(new Event(event, {bubbles: true}));
+            if (selector === '#raycountry') continue;
+            if (country && addressCountry !== country && (selector === '#raystate' || selector === '#USZipCode')) continue;
+            fillField(selector, value);
           }
           if (isUnwantedCall) {
             const intro = document.querySelector('#MainContinueButton');

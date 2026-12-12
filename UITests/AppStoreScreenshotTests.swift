@@ -12,7 +12,8 @@ final class AppStoreScreenshotTests: XCTestCase {
         app.launchArguments = ["-demo-data"]
         app.launch()
 
-        // 01 Reports
+        // 01 Log
+        app.tab("Log").tap()
         let firstRow = app.buttons["report.row"].firstMatch
         XCTAssertTrue(firstRow.waitForExistence(timeout: 5))
         settle()
@@ -27,7 +28,7 @@ final class AppStoreScreenshotTests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
 
         // 02 New report
-        app.tab("Report").tap()
+        app.buttons["report.open"].tap()
         let address = app.textFields["report.address"]
         XCTAssertTrue(address.waitForExistence(timeout: 3))
         address.tap()
@@ -40,7 +41,9 @@ final class AppStoreScreenshotTests: XCTestCase {
 
         // 04 Send to more places
         app.buttons["report.save"].tap()
-        XCTAssertTrue(app.buttons["destination.fcc"].waitForExistence(timeout: 5))
+        let fcc = app.buttons["destination.fcc"]
+        app.scrollTo(fcc)
+        XCTAssertTrue(fcc.isHittable)
         settle()
         snap("04-send-more-places")
         app.buttons["sheet.done"].tap()

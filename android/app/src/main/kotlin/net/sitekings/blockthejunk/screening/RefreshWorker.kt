@@ -23,9 +23,11 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             val result = app.refresher.refresh(force = false)
             app.submitter.drain()
             app.telemetry.flush()
-            if (result.ok) Result.success() else Result.retry()
-        } catch (_: Throwable) {
+            if (result.ok && app.repo.queue().isEmpty()) Result.success() else Result.retry()
+        } catch (_: Exception) {
             Result.retry()
+        } finally {
+            app.refreshUpdates.tryEmit(Unit)
         }
     }
 
