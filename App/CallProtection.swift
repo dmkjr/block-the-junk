@@ -20,6 +20,7 @@ final class CallProtection: ObservableObject {
     private var reportedStatus = false
     private var listRevision = 0
     private var queuedRefresh: Bool?
+    private var erasingLocalData = false
 
     init() {
         if AppEnvironment.isDemo {
@@ -59,6 +60,27 @@ final class CallProtection: ObservableObject {
         }
     }
 
+    func setErasingLocalData(_ value: Bool) { erasingLocalData = value }
+
+    func clearLocalState() async -> Bool {
+        queuedRefresh = nil
+        snapshot = BlocklistStore.load()
+        community = .empty
+        suspectedCount = 0
+        rangeCount = 0
+        labelsUnavailable = false
+        lastLoadedAt = nil
+        loadedSnapshot = nil
+        reportedStatus = false
+        markListChanged()
+        guard !AppEnvironment.isOffline else { return true }
+        UserDefaults.standard.removeObject(forKey: Self.loadedAtKey)
+        UserDefaults.standard.removeObject(forKey: Self.loadedSnapshotKey)
+        await checkStatus()
+        if status == .disabled { return true }
+        return await reloadExtension() == nil
+    }
+
     func markListChanged() {
         listRevision += 1
         needsRetry = true
@@ -92,6 +114,7 @@ final class CallProtection: ObservableObject {
     /// Rebuilds the Call Directory list from this iPhone's call reports and personal blocks plus, when allowed,
     /// the community blocklist. The community list is fetched at most every 6 hours unless forced.
     func refresh(localReports: [JunkReport], settings: CommunitySettings, force: Bool) async {
+        guard !erasingLocalData else { return }
         guard !AppEnvironment.isOffline else {
             if AppEnvironment.isDemo {
                 let lists = BlocklistBuilder.screening(

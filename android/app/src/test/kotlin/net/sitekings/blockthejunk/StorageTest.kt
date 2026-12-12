@@ -1,5 +1,6 @@
 package net.sitekings.blockthejunk
 
+import net.sitekings.blockthejunk.core.Destination
 import net.sitekings.blockthejunk.data.AesGcmBox
 import net.sitekings.blockthejunk.data.FileStore
 import net.sitekings.blockthejunk.data.Repository
@@ -18,6 +19,28 @@ class StorageTest {
     @get:Rule val folder = TemporaryFolder()
 
     private val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+
+    @Test fun filingConfirmationRecordsOnlyNewTransitions() {
+        val repo = Repository(FileStore(folder.newFolder()), FileStore(folder.newFolder()))
+        val id = repo.addReport("+18435550100", "call", "", "test").id
+        val fcc = Destination.FCC
+        repo.modifyReport(id) { it.copy(destinationsAwaitingReceipt = listOf(fcc.raw)) }
+
+        assertFalse(repo.setFilingConfirmation("missing", fcc, filed = true))
+        assertTrue(repo.setFilingConfirmation(id, fcc, filed = true))
+        assertFalse(repo.setFilingConfirmation(id, fcc, filed = true))
+        assertEquals(listOf(fcc.raw), repo.report(id)!!.destinationsReportedFiled)
+        assertTrue(repo.report(id)!!.destinationsAwaitingReceipt.isEmpty())
+
+        assertFalse(repo.setFilingConfirmation(id, fcc, filed = false))
+        assertTrue(repo.report(id)!!.destinationsReportedFiled.isEmpty())
+        assertEquals(listOf(fcc.raw), repo.report(id)!!.destinationsAwaitingReceipt)
+        assertTrue(repo.setFilingConfirmation(id, fcc, filed = true))
+
+        repo.modifyReport(id) { it.copy(destinationsSent = listOf(Destination.FTC.raw)) }
+        assertFalse(repo.setFilingConfirmation(id, Destination.FTC, filed = true))
+        assertEquals(listOf(fcc.raw), repo.report(id)!!.destinationsReportedFiled)
+    }
 
     @Test fun sealedDataRoundTripsAndIsNotReadableOnDisk() {
         val box = AesGcmBox { key }

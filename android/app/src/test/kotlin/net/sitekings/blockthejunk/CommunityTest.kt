@@ -2,6 +2,7 @@ package net.sitekings.blockthejunk
 
 import net.sitekings.blockthejunk.core.CommunityNotSharedReason
 import net.sitekings.blockthejunk.core.CommunityStatus
+import net.sitekings.blockthejunk.core.Destination
 import net.sitekings.blockthejunk.core.Vault
 import net.sitekings.blockthejunk.data.MemoryStore
 import net.sitekings.blockthejunk.net.QueuedSubmission
@@ -24,6 +25,10 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 private const val CONFIRMED = """{"generated_at":1764100000,"threshold":3,"policy":"confirmed","count":2,"numbers":["+18005550000","+18435551234"]}"""
 private const val LABELS = """{"numbers":["+12125550100","+18435550182"],"expires_at":1800003600}"""
@@ -294,6 +299,98 @@ class SubmitterTest {
         assertEquals(CommunityNotSharedReason.RESET, repo.report(pending.id)?.communityNotSharedReason)
     }
 
+    @Test fun localEraseWaitsForSubmissionAndClearsItsReceiptsAndTelemetry() {
+        val repo = repo(share = true)
+        repo.updateSettings { it.copy(shareUsage = true) }
+        repo.addReport("8435550100", "call", "", "app")
+        val sending = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val erasing = CountDownLatch(1)
+        val client = CommunityClient(FakeTransport {
+            sending.countDown()
+            check(release.await(5, TimeUnit.SECONDS))
+            HttpResponse(200, ok)
+        })
+        val telemetry = Telemetry(client, { repo.settings().shareUsage }, { repo.installId() })
+        val submitter = Submitter(repo, client, telemetry)
+        val executor = Executors.newFixedThreadPool(2)
+        try {
+            val drain = executor.submit { submitter.drain() }
+            assertTrue(sending.await(5, TimeUnit.SECONDS))
+            val erase = executor.submit {
+                erasing.countDown()
+                submitter.eraseAll()
+            }
+            assertTrue(erasing.await(5, TimeUnit.SECONDS))
+            assertThrows(TimeoutException::class.java) { erase.get(100, TimeUnit.MILLISECONDS) }
+            release.countDown()
+            drain.get(5, TimeUnit.SECONDS)
+            erase.get(5, TimeUnit.SECONDS)
+            assertTrue(repo.vault().reports.isEmpty())
+            assertTrue(repo.corroboration().isEmpty())
+            assertNull(repo.existingInstallId())
+            assertEquals(0, telemetry.pending)
+        } finally {
+            release.countDown()
+            executor.shutdownNow()
+        }
+    }
+
+    @Test fun privacyResetWaitsForTelemetryAndDropsPendingEvents() {
+        val repo = repo(share = true)
+        repo.updateSettings { it.copy(shareUsage = true) }
+        val sending = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val resetting = CountDownLatch(1)
+        val transport = FakeTransport { request ->
+            if (request.method == "POST") {
+                sending.countDown()
+                check(release.await(5, TimeUnit.SECONDS))
+            }
+            HttpResponse(200, "{}")
+        }
+        val client = CommunityClient(transport)
+        val telemetry = Telemetry(client, { repo.settings().shareUsage }, { repo.installId() })
+        val submitter = Submitter(repo, client, telemetry)
+        telemetry.record("app_open")
+        val executor = Executors.newFixedThreadPool(2)
+        try {
+            val flush = executor.submit { telemetry.flush() }
+            assertTrue(sending.await(5, TimeUnit.SECONDS))
+            telemetry.record("app_open")
+            val reset = executor.submit {
+                resetting.countDown()
+                submitter.resetSharedData()
+            }
+            assertTrue(resetting.await(5, TimeUnit.SECONDS))
+            assertThrows(TimeoutException::class.java) { reset.get(100, TimeUnit.MILLISECONDS) }
+            release.countDown()
+            flush.get(5, TimeUnit.SECONDS)
+            reset.get(5, TimeUnit.SECONDS)
+            assertEquals(0, telemetry.pending)
+            telemetry.flush()
+            assertEquals(listOf("POST", "DELETE"), transport.requests.map { it.method })
+            assertNull(repo.existingInstallId())
+        } finally {
+            release.countDown()
+            executor.shutdownNow()
+        }
+    }
+
+    @Test fun failedPrivacyResetPreservesPendingTelemetryAndInstallId() {
+        val repo = repo(share = true)
+        val install = repo.installId()
+        val client = CommunityClient(FakeTransport.offline())
+        val telemetry = Telemetry(client, { true }, { repo.installId() })
+        val submitter = Submitter(repo, client, telemetry)
+        telemetry.record("app_open")
+
+        assertThrows(CommunityFailure::class.java) { submitter.resetSharedData() }
+
+        assertEquals(1, telemetry.pending)
+        assertEquals(install, repo.existingInstallId())
+    }
+
     @Test fun legacyQueueMigratesOnlyEntriesWithRecordedConsent() {
         val secure = MemoryStore()
         val repo = Repository(secure, MemoryStore()) { NOW }
@@ -324,6 +421,22 @@ class SubmitterTest {
 }
 
 class TelemetryTest {
+    @Test fun filingMetricMatchesServerContract() {
+        val transport = FakeTransport.json(body = "{}")
+        val telemetry = Telemetry(CommunityClient(transport), { true }, { "id" })
+        for (destination in Destination.entries) telemetry.recordUserFilingConfirmation(destination)
+        telemetry.flush()
+
+        val events = JSONObject(transport.requests.single().body!!).getJSONArray("events")
+        assertEquals(3, events.length())
+        for ((index, destination) in listOf("fcc", "ftc", "stateAG").withIndex()) {
+            val event = events.getJSONObject(index)
+            assertEquals("agency_filing_recorded", event.getString("name"))
+            assertEquals(destination, event.getJSONObject("props").getString("destination"))
+            assertEquals("user_confirmed", event.getJSONObject("props").getString("receipt"))
+        }
+    }
+
     @Test fun unknownEventNamesAreDropped() {
         assertNull(TelemetryPolicy.sanitize("report_text", mapOf("kind" to "call")))
         assertNotNull(TelemetryPolicy.sanitize("report_saved", mapOf("kind" to "call")))

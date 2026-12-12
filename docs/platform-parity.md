@@ -19,7 +19,7 @@ Status: Same, Differs (both have it, built differently), iOS only, Android only.
 | Navigation | Protect, Log, You | Protect, Log, You | Same |
 | Report receipt | personal rules, sharing and filing | personal rules, sharing and filing | Same |
 | Review earlier private reports | Log, one report at a time | Log, one report at a time | Same |
-| Offline retry | consent and attempts saved with report | consent and attempts saved with report | Same |
+| Offline retry | the app sends saved reports on activation, including shares and shortcuts | Android schedules one network-connected worker | Same consent and attempt history on each report |
 | Upgrading an older queue | asks again when a prior build may have queued history without approval | preserves existing queued requests | Differs (the automatic history import existed only in iOS source) |
 | Personal blocklist | eligible call reports and manual blocks | eligible call reports and manual blocks | Same |
 | Community blocklist (3 installs + review) | yes | yes | Same |
@@ -44,7 +44,9 @@ Status: Same, Differs (both have it, built differently), iOS only, Android only.
 | Backup, restore, CSV export | yes | yes | Same (backups restore across platforms) |
 | Shortcuts / quick actions | App Intents | launcher shortcuts (log junk, log a call, check a text) | Same |
 | Accessibility labels | extensive | content descriptions, merged rows, headings, switch semantics | Same (TalkBack pass on a device still to do) |
-| Privacy, reset ID, delete everything | yes | yes | Same |
+| Delete local data | You → Privacy, confirm on this device | You, confirm on this device | Same outcome. Reset the anonymous ID first to remove shared reports. |
+| Reset anonymous ID | server deletion before ID change | server deletion before ID change | Same |
+| Filing statistics | agency receipt or user confirmation | user confirmation | Differs because Android opens a browser and cannot observe a receipt. Both require usage consent. |
 | About, open source, privacy links | yes | yes | Same |
 | Localization | English | English | Same |
 

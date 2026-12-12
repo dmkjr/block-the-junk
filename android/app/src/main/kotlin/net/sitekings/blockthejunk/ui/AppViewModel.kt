@@ -288,7 +288,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             if (vault.reports.none { it.id == report.id }) vault = vault.copy(reports = listOf(report) + vault.reports)
             then(report)
             app.telemetry.record("report_saved", mapOf("kind" to report.kind, "source" to source))
-            if (report.community == CommunityStatus.WAITING) sendQueuedReports()
+            if (report.community == CommunityStatus.WAITING) RefreshWorker.runSoon(app)
         }
     }
 
@@ -302,16 +302,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val queued = withContext(Dispatchers.IO) { runCatching { repo.shareEarlierReport(id) }.getOrDefault(false) }
             reloadSnapshot()
-            if (queued) sendQueuedReports()
+            if (queued) RefreshWorker.runSoon(app)
             else notice = "This report is no longer available to share. Check your sharing setting and its receipt."
         }
-    }
-
-    private suspend fun sendQueuedReports() {
-        // Schedule first so a process exit during the immediate attempt does not lose the retry.
-        RefreshWorker.runSoon(app)
-        withContext(Dispatchers.IO) { runCatching { app.submitter.drain() } }
-        reloadSnapshot()
     }
 
     fun markOpened(id: String, destination: Destination) {
@@ -326,22 +319,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     /** Only the user can say a complaint was filed. */
     fun markFiled(id: String, destination: Destination, filed: Boolean) {
         io {
-            repo.modifyReport(id) { r ->
-                if (filed) {
-                    r.copy(
-                        destinationsAwaitingReceipt = r.destinationsAwaitingReceipt - destination.raw,
-                        destinationsReportedFiled = (r.destinationsReportedFiled + destination.raw).distinct(),
-                        carrierReportSentAt = if (destination == Destination.CARRIER_7726) Instant.now() else r.carrierReportSentAt,
-                    )
-                } else {
-                    r.copy(
-                        destinationsReportedFiled = r.destinationsReportedFiled - destination.raw,
-                        destinationsAwaitingReceipt = (r.destinationsAwaitingReceipt + destination.raw).distinct(),
-                        carrierReportSentAt = if (destination == Destination.CARRIER_7726) null else r.carrierReportSentAt,
-                    )
-                }
+            if (repo.setFilingConfirmation(id, destination, filed)) {
+                app.telemetry.recordUserFilingConfirmation(destination)
             }
-            if (filed) app.telemetry.record("agency_filing_recorded", mapOf("destination" to destination.raw, "receipt" to "user_reported"))
         }
     }
 
@@ -373,12 +353,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun setShareUsage(on: Boolean) {
         io {
             repo.updateSettings { it.copy(shareUsage = on) }
-            if (!on) stopUsageSharing()
+            if (!on) {
+                app.telemetry.discard()
+                removeUsagePresence()
+            }
         }
     }
 
-    private fun stopUsageSharing() {
-        app.telemetry.discard()
+    private fun removeUsagePresence() {
         repo.existingInstallId(Repository.PRESENCE_ID)?.let { token ->
             try {
                 app.client.deleteDevicePresence(token)
@@ -397,7 +379,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val message = withContext(Dispatchers.IO) {
                 try {
                     app.submitter.resetSharedData()
-                    stopUsageSharing()
+                    removeUsagePresence()
                     "Deleted what this phone shared and forgot its anonymous ID. Your log on this phone stays."
                 } catch (e: CommunityFailure) {
                     "Couldn't reach Block The Junk, so nothing was changed. Try again later."
@@ -459,7 +441,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     /** Also fetches the public label list now; the periodic refresh can be hours away, for example after everything was deleted. */
     fun finishSetup() = io(after = { net.sitekings.blockthejunk.screening.RefreshWorker.runSoon(app) }) { repo.setupDone = true; app.telemetry.record("setup_completed") }
 
-    fun eraseEverything() = io(after = { notice = "Everything on this phone was deleted." }) { repo.eraseAll() }
+    fun eraseEverything() = io(after = { notice = "Everything on this phone was deleted." }) { app.submitter.eraseAll() }
 
     // endregion
 }

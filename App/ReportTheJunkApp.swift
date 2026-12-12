@@ -43,6 +43,7 @@ enum ListRefresh {
 
 @MainActor
 final class AppModel: ObservableObject {
+    static let setupWizardKey = "setupWizardCompleted.v1"
     @Published var vault: Vault
     @Published var settings: CommunitySettings
     @Published var notice = ""
@@ -55,6 +56,7 @@ final class AppModel: ObservableObject {
     private var lastPresenceDay: Int?
     private var presenceTask: Task<Void, Never>?
     private var resettingInstall = false
+    @Published private(set) var erasingLocalData = false
 
     init() {
         if AppEnvironment.isDemo {
@@ -78,9 +80,10 @@ final class AppModel: ObservableObject {
     }
 
     @discardableResult
-    func add(raw: String, hint: String, note: String) -> JunkReport {
+    func add(raw: String, hint: String, note: String) -> JunkReport? {
         let report = JunkStore.add(raw: raw, hint: hint, note: note, source: "app")
         reload()
+        guard vault.reports.contains(where: { $0.id == report.id }) else { return nil }
         if report.kind == "call", report.blockableNumber != nil {
             protection.markListChanged()
             Task { await refreshCallProtection(force: false) }
@@ -107,6 +110,7 @@ final class AppModel: ObservableObject {
     }
 
     func refreshCallProtection(force: Bool) async {
+        guard !erasingLocalData else { return }
         reload()
         await protection.refresh(localReports: vault.reports, settings: settings, force: force)
     }
@@ -142,6 +146,7 @@ final class AppModel: ObservableObject {
         }
         let request = Task {
             let lookup = try? await CommunityClient.shared.lookup(address: address)
+            guard !Task.isCancelled else { return }
             communityLookupDates[address] = Date()
             communityLookups[address] = lookup
         }
@@ -236,7 +241,7 @@ final class AppModel: ObservableObject {
 
     private func recordPresenceIfNeeded() {
         let today = Int(Date().timeIntervalSince1970 / 86_400)
-        guard settings.shareUsage, !AppEnvironment.isOffline, !resettingInstall,
+        guard settings.shareUsage, !AppEnvironment.isOffline, !resettingInstall, !erasingLocalData,
               presenceTask == nil, lastPresenceDay != today else { return }
         let token = presenceToken.current()
         presenceTask = Task {
@@ -326,9 +331,14 @@ final class AppModel: ObservableObject {
 
     /// Foreground: retry queued submissions and refresh the community list if it is older than 6 hours.
     func becameActive() async {
-        if let lastActive, Date().timeIntervalSince(lastActive) < 5 { return }
-        lastActive = Date()
+        guard !erasingLocalData else { return }
         reload()
+        if let lastActive, Date().timeIntervalSince(lastActive) < 5 {
+            await CommunitySubmitter.shared.drain()
+            reload()
+            return
+        }
+        lastActive = Date()
         // The text filter acts only once it can read saved settings, so the first launch writes them.
         if SharedStorage.backing.data(for: SettingsStore.key) == nil { SettingsStore.save(settings) }
         recordPresenceIfNeeded()
@@ -339,9 +349,48 @@ final class AppModel: ObservableObject {
         await protectionUpdate
     }
 
+    func eraseLocalData() async {
+        guard !erasingLocalData, !resettingInstall, !protection.isRefreshing, presenceTask == nil else {
+            notice = "An update is in progress. Try deleting local data again in a moment."
+            return
+        }
+        erasingLocalData = true
+        protection.setErasingLocalData(true)
+        defer {
+            protection.setErasingLocalData(false)
+            erasingLocalData = false
+        }
+        do {
+            let exports = AppEnvironment.isOffline ? nil
+                : FileManager.default.temporaryDirectory.appendingPathComponent("export", isDirectory: true)
+            try await CommunitySubmitter.shared.eraseLocalData(exports: exports)
+        } catch LocalEraseError.inProgress {
+            notice = "Sharing is in progress. Try deleting local data again in a moment."
+            return
+        } catch {
+            reload()
+            notice = "Some local data couldn’t be deleted. Unlock this iPhone and try again."
+            return
+        }
+        for request in communityRequests.values { request.cancel() }
+        communityRequests.removeAll()
+        communityLookups.removeAll()
+        communityLookupDates.removeAll()
+        lastPresenceDay = nil
+        if !AppEnvironment.isOffline {
+            UserDefaults.standard.removeObject(forKey: Self.setupWizardKey)
+            BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: ListRefresh.identifier)
+        }
+        reload()
+        let removedFromCallKit = await protection.clearLocalState()
+        notice = removedFromCallKit
+            ? "Local data was deleted from this iPhone."
+            : "Local app data was deleted. Turn off Junk Call Protection in iPhone Settings to clear the previous list."
+    }
+
     /// Deletes this install's reports and telemetry from the server, then makes a new anonymous ID.
     func resetInstallID() async -> Bool {
-        guard !resettingInstall else { return false }
+        guard !resettingInstall, !erasingLocalData else { return false }
         resettingInstall = true
         defer { resettingInstall = false }
         await presenceTask?.value
@@ -356,7 +405,6 @@ final class AppModel: ObservableObject {
         }
         presenceToken.clear()
         lastPresenceDay = nil
-        await Telemetry.shared.discard()
         for request in communityRequests.values { request.cancel() }
         communityLookups.removeAll()
         communityLookupDates.removeAll()
@@ -373,7 +421,7 @@ private enum AppTab: Hashable {
 struct RootView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
-    @AppStorage("setupWizardCompleted.v1") private var setupWizardCompleted = false
+    @AppStorage(AppModel.setupWizardKey) private var setupWizardCompleted = false
     @State private var selection: AppTab = .protect
     @State private var showSetupWizard = false
     @State private var showReport = false
@@ -419,11 +467,12 @@ struct RootView: View {
                 showSetupWizard = true
             }
         }
-        .onChange(of: scenePhase) { _, phase in
+        .onChange(of: scenePhase, initial: true) { _, phase in
             switch phase {
             case .active:
                 Task { await model.becameActive() }
             case .background:
+                guard !model.erasingLocalData else { return }
                 ListRefresh.schedule()
                 let task = UIApplication.shared.beginBackgroundTask(withName: "telemetry")
                 Task {
@@ -434,7 +483,6 @@ struct RootView: View {
                 break
             }
         }
-        .task { await model.becameActive() }
     }
 }
 
@@ -832,6 +880,7 @@ struct AddView: View {
     @State private var bodyText = ""
     @State private var note = ""
     @State private var savedReport: JunkReport?
+    @State private var saveFailed = false
     @FocusState private var focusedField: Field?
     let closeAction: () -> Void
     let savedAction: () -> Void
@@ -886,6 +935,11 @@ struct AddView: View {
                     Button("Close", action: closeAction)
                         .accessibilityIdentifier("report.close")
                 }
+            }
+            .alert("Couldn’t save report", isPresented: $saveFailed) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Your draft is still here. Unlock your device and try saving again.")
             }
             .sheet(item: $savedReport, onDismiss: savedAction) { report in
                 SavedReportSheet(reportID: report.id)
@@ -1050,7 +1104,10 @@ struct AddView: View {
         guard canSave else { return }
         focusedField = nil
         let raw = [address, bodyText].filter { !$0.isEmpty }.joined(separator: "\n")
-        let report = model.add(raw: raw, hint: kind, note: note)
+        guard let report = model.add(raw: raw, hint: kind, note: note) else {
+            saveFailed = true
+            return
+        }
         address = ""
         bodyText = ""
         note = ""

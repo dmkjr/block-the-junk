@@ -20,8 +20,8 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val app = applicationContext as App
         try {
-            val result = app.refresher.refresh(force = false)
             app.submitter.drain()
+            val result = app.refresher.refresh(force = false)
             app.telemetry.flush()
             if (result.ok && app.repo.queue().isEmpty()) Result.success() else Result.retry()
         } catch (_: Exception) {
