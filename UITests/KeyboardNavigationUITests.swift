@@ -6,7 +6,7 @@ final class KeyboardNavigationUITests: XCTestCase {
         app.launchArguments = ["--skip-onboarding", "--offline"]
         app.launch()
 
-        app.tab("Report").tap()
+        app.buttons["report.open"].tap()
 
         let address = app.textFields["report.address"]
         scrollToElement(address, in: app)
@@ -38,10 +38,16 @@ final class KeyboardNavigationUITests: XCTestCase {
 
         save.tap()
         XCTAssertTrue(app.staticTexts["save.confirmation"].waitForExistence(timeout: 2))
-        XCTAssertTrue(app.buttons["destination.fcc"].waitForExistence(timeout: 2), "Guided destinations follow a saved call")
+        let protection = app.descendants(matching: .any)["receipt.protection"].firstMatch
+        let community = app.descendants(matching: .any)["receipt.community"].firstMatch
+        XCTAssertTrue(protection.label.contains("On your personal block list"))
+        XCTAssertTrue(community.label.contains("SHARING WAS OFF"))
+        let filing = app.buttons["destination.fcc"]
+        app.scrollTo(filing)
+        XCTAssertTrue(filing.isHittable, "Guided destinations follow a saved call")
         XCTAssertFalse(app.buttons["destination.carrier7726"].exists, "7726 is for texts only")
         app.buttons["sheet.done"].tap()
-        XCTAssertTrue(app.tab("Reports").waitForExistence(timeout: 3))
+        XCTAssertTrue(app.tab("Log").waitForExistence(timeout: 3))
     }
 
     private func scrollToElement(_ element: XCUIElement, in app: XCUIApplication) {

@@ -3,10 +3,11 @@ import UniformTypeIdentifiers
 
 // MARK: - Check a number on this iPhone
 
-struct NumberCheckCard: View {
+struct NumberCheckView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var protection: CallProtection
     @State private var entry = ""
+    @State private var checkedNumber: Int64?
     @FocusState private var focused: Bool
 
     private var number: Int64? {
@@ -14,61 +15,101 @@ struct NumberCheckCard: View {
     }
 
     var body: some View {
-        JunkCard {
-            VStack(alignment: .leading, spacing: 12) {
-                Label("Check a number", systemImage: "checkmark.shield").font(.headline)
-                Text("Checked against the lists on this iPhone. The number is not sent anywhere.")
-                    .font(.subheadline).foregroundStyle(JunkTheme.secondaryText)
-                HStack {
-                    TextField("Phone number", text: $entry)
-                        .keyboardType(.phonePad)
-                        .focused($focused)
-                        .padding(12)
-                        .background(JunkTheme.raised, in: RoundedRectangle(cornerRadius: 12))
-                        .accessibilityIdentifier("numberCheck.entry")
-                    PasteButton(payloadType: String.self) { if let value = $0.first { entry = value } }
-                        .labelStyle(.iconOnly).tint(JunkTheme.mint)
+        ZStack {
+            JunkBackground()
+            ScrollView {
+                JunkCard {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("See how your call protection rules handle a number. The check runs on this iPhone.")
+                            .font(.subheadline).foregroundStyle(JunkTheme.secondaryText)
+                        HStack {
+                            TextField("Phone number", text: $entry)
+                                .keyboardType(.phonePad)
+                                .textContentType(.telephoneNumber)
+                                .focused($focused)
+                                .padding(12)
+                                .background(JunkTheme.raised, in: RoundedRectangle(cornerRadius: 12))
+                                .accessibilityIdentifier("numberCheck.entry")
+                            PasteButton(payloadType: String.self) { if let value = $0.first { entry = value } }
+                                .labelStyle(.iconOnly).tint(JunkTheme.mint)
+                        }
+                        Button("Check number") {
+                            focused = false
+                            checkedNumber = number
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(number == nil)
+                        .accessibilityIdentifier("numberCheck.test")
+                        if number == nil, !entry.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            Text("Enter a full phone number. Include + and the country code for international numbers.")
+                                .font(.caption).foregroundStyle(JunkTheme.secondaryText)
+                        }
+                        if let checkedNumber { result(checkedNumber) }
+                    }
                 }
-                if let number { result(number) }
+                .padding(18)
+                .frame(maxWidth: 720)
+                .frame(maxWidth: .infinity)
             }
+            .scrollDismissesKeyboard(.interactively)
+        }
+        .navigationTitle("Check a number")
+        .navigationBarTitleDisplayMode(.inline)
+        .junkNavigationStyle()
+        .onChange(of: number) { _, newNumber in
+            if checkedNumber != newNumber { checkedNumber = nil }
         }
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
-                if focused {
-                    Spacer()
-                    Button("Done") { focused = false }.fontWeight(.semibold)
-                }
+                Spacer()
+                Button("Done") { focused = false }.fontWeight(.semibold)
             }
         }
     }
 
     @ViewBuilder
     private func result(_ number: Int64) -> some View {
-        let standing = protection.check(number, settings: model.settings)
-        let (title, icon, color): (String, String, Color) = switch standing {
-        case .alwaysAllowed: ("On your Always Allow list", "checkmark.shield.fill", JunkTheme.mint)
-        case .personallyBlocked: ("You block this number", "hand.raised.fill", JunkTheme.coral)
-        case .blocked: ("On your block list", "hand.raised.fill", JunkTheme.coral)
-        case .inBlockedRange: ("In a number range you block", "hand.raised.fill", JunkTheme.coral)
-        case .suspected: ("Suspected spam: people recently complained about it", "exclamationmark.triangle.fill", JunkTheme.amber)
-        case .notListed: ("Not on any list on this iPhone", "questionmark.circle", JunkTheme.secondaryText)
+        let decision = BlocklistBuilder.decision(for: number, reports: model.vault.reports, settings: model.settings)
+        let (icon, color): (String, Color) = switch decision {
+        case .allowed: ("checkmark.shield.fill", JunkTheme.mint)
+        case .personal, .range, .community: ("hand.raised.fill", JunkTheme.coral)
+        case .suspected: ("exclamationmark.triangle.fill", JunkTheme.amber)
+        case .noMatch, .unavailable: ("questionmark.circle", JunkTheme.secondaryText)
         }
-        Label(title, systemImage: icon)
+        Divider()
+        Label(decision.label, systemImage: icon)
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(color)
             .accessibilityIdentifier("numberCheck.result")
-        if standing == .notListed {
-            Text("A number that isn’t listed can still be spam, and caller ID can be faked.")
-                .font(.footnote).foregroundStyle(JunkTheme.secondaryText)
+        if !protection.isCurrent {
+            Label(protection.statusDetail, systemImage: "info.circle")
+                .font(.footnote)
+                .foregroundStyle(JunkTheme.secondaryText)
+                .accessibilityIdentifier("numberCheck.setup")
         }
-        if standing == .notListed || standing == .suspected {
-            HStack {
-                Button("Block", systemImage: "hand.raised.fill") { model.setPersonalBlock(number, blocked: true) }
+        Text("This check uses the displayed number. A caller can spoof it.")
+            .font(.footnote).foregroundStyle(JunkTheme.secondaryText)
+
+        if decision == .allowed {
+            Button("Remove Always Allow") { model.setAllowedNumber(number, allowed: false) }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("numberCheck.removeAllow")
+        } else {
+            if model.settings.personallyBlockedCallNumbers.contains(number),
+               !BlocklistBuilder.localNumbers(model.vault.reports).contains(number) {
+                Button("Remove personal block") { model.setPersonalBlock(number, blocked: false) }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("numberCheck.removeBlock")
+            } else if decision != .personal {
+                Button("Block caller", systemImage: "hand.raised.fill") { model.setPersonalBlock(number, blocked: true) }
+                    .buttonStyle(.bordered)
                     .tint(JunkTheme.coral)
-                Button("Always allow", systemImage: "checkmark.shield") { model.setAllowedNumber(number, allowed: true) }
-                    .tint(JunkTheme.mint)
+                    .accessibilityIdentifier("numberCheck.block")
             }
-            .buttonStyle(.bordered)
+            Button("Always allow", systemImage: "checkmark.shield") { model.setAllowedNumber(number, allowed: true) }
+                .buttonStyle(.bordered)
+                .tint(JunkTheme.mint)
+                .accessibilityIdentifier("numberCheck.allow")
         }
     }
 }
@@ -303,6 +344,8 @@ struct ListBackup: Codable {
         var backup = try JSONDecoder.iso.decode(ListBackup.self, from: data)
         for index in backup.reports.indices {
             backup.reports[index].community = .notShared
+            backup.reports[index].sharingReason = .restored
+            backup.reports[index].sharingAttempts = nil
             backup.reports[index].remoteID = nil
         }
         return backup

@@ -51,16 +51,57 @@ final class LaunchFeatureUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["ranges.row.1843555"].waitForExistence(timeout: 4))
     }
 
-    func testChecksANumberWithoutOpeningTheDirectory() {
-        let app = launch()
-        app.buttons["reports.numberSearch"].tap()
+    func testChecksANumberAndEditsProtectionWithNoReports() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--offline", "--skip-onboarding"]
+        app.launch()
+
+        XCTAssertTrue(app.tab("Protect").exists)
+        XCTAssertTrue(app.tab("Log").exists)
+        XCTAssertTrue(app.tab("You").exists)
+        app.buttons["protect.numberCheck"].tap()
         let entry = app.textFields["numberCheck.entry"]
         XCTAssertTrue(entry.waitForExistence(timeout: 4))
         entry.tap()
         entry.typeText("2125550100")
-        XCTAssertTrue(app.staticTexts["numberCheck.result"].waitForExistence(timeout: 4)
-            || app.descendants(matching: .any)["numberCheck.result"].waitForExistence(timeout: 2))
-        XCTAssertTrue(app.buttons["numberSearch.openDirectory"].exists)
+        app.buttons["numberCheck.test"].tap()
+        let result = app.descendants(matching: .any)["numberCheck.result"].firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 4))
+        XCTAssertTrue(app.descendants(matching: .any)["numberCheck.setup"].firstMatch.exists)
+        XCTAssertFalse(app.buttons["numberSearch.openDirectory"].exists)
+
+        let block = app.buttons["numberCheck.block"]
+        app.scrollTo(block)
+        block.tap()
+        let removeBlock = app.buttons["numberCheck.removeBlock"]
+        XCTAssertTrue(removeBlock.waitForExistence(timeout: 4))
+        let allow = app.buttons["numberCheck.allow"]
+        app.scrollTo(allow)
+        allow.tap()
+        XCTAssertTrue(app.buttons["numberCheck.removeAllow"].waitForExistence(timeout: 4))
+    }
+
+    func testPrivateReportStaysPrivateUntilConfirmed() {
+        let app = launch()
+        app.tab("Log").tap()
+        app.buttons["reports.privateReview"].tap()
+        let row = app.buttons["privateReport.row"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 4))
+        row.tap()
+
+        let share = app.buttons["receipt.share"]
+        app.scrollTo(share)
+        share.tap()
+        app.alerts.buttons["Keep private"].tap()
+        XCTAssertTrue(share.isHittable)
+        share.tap()
+        app.alerts.buttons["Share this report"].tap()
+        let status = app.descendants(matching: .any)["receipt.community"].firstMatch
+        let shared = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label == %@", "SHARED"),
+            object: status
+        )
+        wait(for: [shared], timeout: 4)
     }
 
     func testBackupScreenOffersExport() {

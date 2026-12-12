@@ -2,11 +2,17 @@ import Foundation
 
 /// Seeds `-demo-data` launches with a realistic, fake, in-memory vault for App Store screenshots.
 enum DemoData {
+    static let labels: [Int64] = [12125550100, 12125550101]
+
     static func install() {
         JunkStore.useMemory(vault())
         var settings = CommunitySettings()
         settings.set(.community, enabled: true)
         SettingsStore.save(settings)
+        let now = Date()
+        let community = DemoNumbers.community.compactMap(BlocklistBuilder.phoneNumber(from:))
+        CommunityBlocklistStore.save(CommunityBlocklistCache(numbers: community, fetchedAt: now.addingTimeInterval(-42 * 60)))
+        ScreeningLabelsStore.save(ScreeningLabelsStore.sourceKey, numbers: labels, expiresAt: now.addingTimeInterval(3600))
     }
 
     static func vault(now: Date = Date()) -> Vault {
@@ -27,7 +33,10 @@ enum DemoData {
                 createdAt: now.addingTimeInterval(-minutesAgo * 60),
                 kind: kind, address: address, body: body, note: note,
                 status: "new", confirmation: "", source: "app",
-                community: community, destinationsSent: done.map(\.rawValue),
+                community: community,
+                sharingReason: community == .notShared ? .sharingOff : nil,
+                sharingAttempts: community == .waiting ? 0 : nil,
+                destinationsSent: done.map(\.rawValue),
                 carrierReportSentAt: done.contains(.carrier7726) ? now.addingTimeInterval(-minutesAgo * 60 + 60) : nil
             )
         }

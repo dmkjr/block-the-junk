@@ -6,7 +6,6 @@ final class CallProtection: ObservableObject {
     static let extensionIdentifier = "net.sitekings.reportthejunk.blocker"
     private static let loadedAtKey = "call-directory.last-successful-reload"
     private static let loadedSnapshotKey = "call-directory.last-loaded-confirmed-snapshot"
-    private static let demoLabels: [Int64] = [12125550100, 12125550101]
 
     @Published private(set) var snapshot = BlocklistStore.load()
     @Published private(set) var community = CommunityBlocklistStore.load()
@@ -18,13 +17,13 @@ final class CallProtection: ObservableObject {
     @Published private var needsRetry = false
     @Published var notice = ""
     private var reportedStatus = false
+    private var listRevision = 0
     private var queuedRefresh: Bool?
 
     init() {
         if AppEnvironment.isDemo {
-            let numbers = DemoNumbers.community.compactMap(BlocklistBuilder.phoneNumber(from:))
-            community = CommunityBlocklistCache(numbers: numbers, fetchedAt: Date().addingTimeInterval(-42 * 60))
-            snapshot = BlocklistSnapshot(numbers: numbers, updatedAt: community.fetchedAt)
+            community = CommunityBlocklistStore.load()
+            snapshot = BlocklistSnapshot(numbers: community.numbers, updatedAt: community.fetchedAt)
             lastLoadedAt = community.fetchedAt
             loadedSnapshot = snapshot.updatedAt
             status = .enabled
@@ -42,8 +41,8 @@ final class CallProtection: ObservableObject {
     var statusTitle: String {
         switch status {
         case .enabled: isCurrent ? "Protection on" : "Update needed"
-        case .disabled: "Protection off"
-        case .unknown: "Status unavailable"
+        case .disabled: "Setup required"
+        case .unknown: "Setup status unavailable"
         @unknown default: "Status unavailable"
         }
     }
@@ -53,10 +52,16 @@ final class CallProtection: ObservableObject {
         case .enabled: isCurrent
             ? "iPhone has loaded the current protection list."
             : "The extension is enabled. Update protection to load the current list."
-        case .disabled: "iPhone needs permission to use your protection list."
-        case .unknown: "iPhone hasn’t reported if protection is enabled."
-        @unknown default: "iPhone hasn’t reported if protection is enabled."
+        case .disabled: "Enable Junk Call Protection in iPhone Settings to load your list."
+        case .unknown: "iPhone hasn’t confirmed setup. Check Call Blocking & Identification in Settings."
+        @unknown default: "iPhone hasn’t confirmed setup. Check Call Blocking & Identification in Settings."
         }
+    }
+
+    func markListChanged() {
+        listRevision += 1
+        needsRetry = true
+        notice = ""
     }
 
     func checkStatus() async {
@@ -89,16 +94,19 @@ final class CallProtection: ObservableObject {
                 let lists = BlocklistBuilder.screening(
                     local: BlocklistBuilder.localNumbers(localReports) + Array(settings.personallyBlockedCallNumbers),
                     community: settings.blockCommunityNumbers ? community.numbers : [],
-                    suspected: settings.identifySuspectedSpam ? Self.demoLabels : [],
+                    suspected: settings.identifySuspectedSpam ? DemoData.labels : [],
                     allowed: settings.allowedCallNumbers
                 )
                 snapshot = BlocklistSnapshot(numbers: lists.blocked, updatedAt: snapshot.updatedAt)
                 suspectedCount = lists.identified.count
                 updateRangeCount(settings)
                 loadedSnapshot = snapshot.updatedAt
-                if force { lastLoadedAt = Date() }
+                needsRetry = false
+                if force {
+                    lastLoadedAt = Date()
+                    notice = "iPhone loaded the updated call protection lists."
+                }
             }
-            if force { notice = "Call protection updated with \(snapshot.numbers.count.formatted()) blocked numbers." }
             return
         }
         if isRefreshing {
@@ -157,6 +165,7 @@ final class CallProtection: ObservableObject {
         }
         // The user can change preferences while the download is pending.
         let current = SettingsStore.load()
+        let currentRevision = listRevision
         let expiresAt = source?.expiresAt ?? .distantPast
         let suspected = current.identifySuspectedSpam && expiresAt > Date() ? source?.numbers ?? [] : []
         let lists = BlocklistBuilder.screening(
@@ -190,7 +199,7 @@ final class CallProtection: ObservableObject {
                     loadedSnapshot = snapshot.updatedAt
                     UserDefaults.standard.set(loadedAt, forKey: Self.loadedAtKey)
                     UserDefaults.standard.set(snapshot.updatedAt, forKey: Self.loadedSnapshotKey)
-                    needsRetry = false
+                    needsRetry = listRevision != currentRevision
                 } else {
                     needsRetry = true
                     loadNotice = "iPhone couldn’t load the list. Tap Update protection to retry."
@@ -208,27 +217,17 @@ final class CallProtection: ObservableObject {
             notice = "Couldn’t refresh suspected spam labels. Update protection to try again."
         } else if communityFailure && current.blockCommunityNumbers {
             notice = "Couldn’t refresh the community list. Update protection to try again."
-        } else {
+        } else if force, isCurrent {
+            notice = "iPhone loaded the updated call protection lists."
+        } else if force, status != .enabled {
+            notice = "Lists prepared. Finish setup in iPhone Settings to load them."
+        } else if force || !isCurrent {
             notice = ""
         }
     }
 
     private func updateRangeCount(_ settings: CommunitySettings) {
         rangeCount = BlockedPrefixes.addedCount(settings.blockedPrefixes, blocked: snapshot.numbers, allowed: settings.allowedCallNumbers)
-    }
-
-    /// Which of this iPhone's lists a number is in. Runs on the device; nothing is looked up online.
-    func check(_ number: Int64, settings: CommunitySettings) -> NumberStanding {
-        if settings.allowedCallNumbers.contains(number) { return .alwaysAllowed }
-        if settings.personallyBlockedCallNumbers.contains(number) { return .personallyBlocked }
-        if snapshot.numbers.contains(number) { return .blocked }
-        if settings.blockedPrefixes.contains(BlockedPrefixes.prefix(of: number)) { return .inBlockedRange }
-        let labels = AppEnvironment.isDemo ? Self.demoLabels : ScreeningLabelsStore.load(ScreeningLabelsStore.directoryKey)?.numbers ?? []
-        return labels.contains(number) ? .suspected : .notListed
-    }
-
-    enum NumberStanding {
-        case alwaysAllowed, personallyBlocked, blocked, inBlockedRange, suspected, notListed
     }
 
     private enum ListPreparationError: Error {
