@@ -727,3 +727,61 @@ describe("phone review queue", () => {
     expect(audit.results).toEqual([{ decision: "approved" }, { decision: "reassigned" }, { decision: "pending" }]);
   });
 });
+
+describe("admin analytics and blocklist management", () => {
+  const token = "admin-dashboard-token";
+  const config = { DB: env.DB, DASHBOARD_TOKEN: token, DEVICE_COUNT_HMAC_KEY: "k".repeat(64) };
+  const number = "+184" + "355" + "50200";
+  const req = (path: string, method = "GET", body?: object) => worker.fetch(new Request("https://junk.test/v1/admin" + path, {
+    method, headers: { Authorization: "Bearer " + token }, body: body ? JSON.stringify(body) : undefined,
+  }), config);
+
+  it("requires the dashboard token on both new endpoints", async () => {
+    for (const path of ["/v1/admin/analytics", "/v1/admin/blocklist"]) {
+      const unauth = await worker.fetch(new Request("https://junk.test" + path), { DB: env.DB, DASHBOARD_TOKEN: token });
+      expect(unauth.status).toBe(401);
+      const wrong = await worker.fetch(new Request("https://junk.test" + path, { headers: { Authorization: "Bearer nope" } }), config);
+      expect(wrong.status).toBe(401);
+    }
+  });
+
+  it("reports anonymous check-in and report analytics", async () => {
+    await report(1, number);
+    const today = Math.floor(Date.now() / 1000 / 86400);
+    await env.DB.prepare("INSERT INTO device_presence (token_hash, last_seen_day) VALUES (?, ?)").bind("test-hash", today).run();
+    const body = await (await req("/analytics")).json() as any;
+    expect(body.checkins).toMatchObject({ enabled: true, total_known: 1, active_30d: 1, active_today: 1 });
+    expect(body.checkins.last_checkin).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(body.reports_total).toBe(1);
+    expect(body.reports_30d).toBe(1);
+    expect(body.top_senders[0]).toMatchObject({ address: number, distinct_reporters: 1 });
+    expect(body.app_versions_30d).toEqual([]);
+  });
+
+  it("lists corroborated candidates and manages decisions with the dashboard token", async () => {
+    for (let n = 1; n <= 3; n++) await report(n, number);
+    const listed = await (await req("/blocklist")).json() as any;
+    expect(listed.pending).toMatchObject([{ address: number, distinct_reporters: 3, blocked: 0 }]);
+    expect(listed.blocked).toEqual([]);
+
+    expect((await req("/blocklist", "POST", { number: "911", action: "approve" })).status).toBe(400);
+    expect((await req("/blocklist", "POST", { number, action: "delete" })).status).toBe(400);
+    expect((await req("/blocklist", "POST", { number, action: "approve" })).status).toBe(200);
+    const after = await (await req("/blocklist")).json() as any;
+    expect(after.blocked).toMatchObject([{ address: number, blocked: 1 }]);
+    expect(await (await call("GET", "/v1/blocklist")).json()).toMatchObject({ numbers: [number] });
+
+    expect((await req("/blocklist", "POST", { number, action: "suppress" })).status).toBe(200);
+    expect(await (await call("GET", "/v1/blocklist")).json()).toMatchObject({ numbers: [] });
+    expect((await req("/blocklist", "POST", { number, action: "restore" })).status).toBe(200);
+    const restored = await (await req("/blocklist")).json() as any;
+    expect(restored.pending).toMatchObject([{ address: number, decision: "pending" }]);
+    const audit = await env.DB.prepare("SELECT decision FROM phone_review_events WHERE number = ? ORDER BY id").bind(number).all();
+    expect(audit.results.map((r: any) => r.decision)).toEqual(["approved", "suppressed", "pending"]);
+  });
+
+  it("refuses to approve numbers without community corroboration", async () => {
+    await report(1, number);
+    expect((await req("/blocklist", "POST", { number, action: "approve" })).status).toBe(409);
+  });
+});

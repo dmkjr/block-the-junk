@@ -623,6 +623,124 @@ async function dashboard(req: Request, env: Env): Promise<Response> {
   }, 200, noStore);
 }
 
+/** Usage analytics for the owner dashboard: anonymous check-ins, report volume, app versions. */
+async function adminAnalytics(req: Request, env: Env): Promise<Response> {
+  await requireServiceToken(req, env.DASHBOARD_TOKEN);
+  const db = env.DB;
+  const t = now();
+  const today = day(t);
+  const since30 = t - 30 * SECONDS_PER_DAY;
+  const since7 = t - 7 * SECONDS_PER_DAY;
+  const presence = env.DEVICE_COUNT_HMAC_KEY ? await db.batch([
+    db.prepare("SELECT COUNT(*) AS count FROM device_presence WHERE last_seen_day >= ?").bind(today),
+    db.prepare("SELECT COUNT(*) AS count FROM device_presence WHERE last_seen_day >= ?").bind(today - 6),
+    db.prepare("SELECT COUNT(*) AS count FROM device_presence WHERE last_seen_day >= ?").bind(presenceCutoff(t)),
+    db.prepare("SELECT COUNT(*) AS count FROM device_presence"),
+    db.prepare("SELECT MAX(last_seen_day) AS last_day FROM device_presence"),
+    db.prepare("SELECT last_seen_day, COUNT(*) AS count FROM device_presence WHERE last_seen_day >= ? GROUP BY last_seen_day ORDER BY last_seen_day").bind(presenceCutoff(t)),
+  ]) : null;
+  const stats = await db.batch([
+    db.prepare("SELECT kind, COUNT(*) AS count FROM reports WHERE created_at >= ? GROUP BY kind").bind(since30),
+    db.prepare("SELECT COUNT(*) AS count FROM reports"),
+    db.prepare("SELECT COUNT(*) AS count FROM reports WHERE created_at >= ?").bind(since30),
+    db.prepare("SELECT COUNT(*) AS count FROM address_stats WHERE first_reported_at >= ?").bind(since7),
+    db.prepare("SELECT address, reports, distinct_reporters, last_reported_at FROM address_stats ORDER BY distinct_reporters DESC, reports DESC LIMIT 10"),
+    db.prepare(`SELECT app_version, COUNT(*) AS events, COUNT(DISTINCT install_id) AS installs
+      FROM telemetry_events WHERE name = 'app_open' AND created_at >= ? AND app_version IS NOT NULL
+      GROUP BY app_version ORDER BY installs DESC LIMIT 10`).bind(since30),
+  ]);
+  const count = (rows: { count?: number }[] | undefined) => Number(rows?.[0]?.count ?? 0);
+  const dayIso = (d: number) => new Date(d * SECONDS_PER_DAY * 1000).toISOString().slice(0, 10);
+  return json({
+    generated_at: t,
+    checkins: presence ? {
+      enabled: true,
+      active_today: count(presence[0].results as { count?: number }[]),
+      active_7d: count(presence[1].results as { count?: number }[]),
+      active_30d: count(presence[2].results as { count?: number }[]),
+      total_known: count(presence[3].results as { count?: number }[]),
+      last_checkin: (presence[4].results[0] as { last_day?: number } | undefined)?.last_day != null
+        ? dayIso(Number((presence[4].results[0] as { last_day: number }).last_day)) : null,
+      daily: (presence[5].results as { last_seen_day: number; count: number }[]).map(r => ({ date: dayIso(r.last_seen_day), count: r.count })),
+    } : { enabled: false },
+    reports_30d_by_kind: stats[0].results,
+    reports_total: count(stats[1].results as { count?: number }[]),
+    reports_30d: count(stats[2].results as { count?: number }[]),
+    new_senders_7d: count(stats[3].results as { count?: number }[]),
+    top_senders: stats[4].results,
+    app_versions_30d: stats[5].results,
+  }, 200, PRIVATE_HEADERS);
+}
+
+type AdminBlocklistRow = {
+  address: string; reports: number; distinct_reporters: number;
+  first_reported_at: number | null; last_reported_at: number | null;
+  decision: string | null; reviewed_at: number | null; blocked: boolean;
+};
+
+/** Owner-dashboard blocklist management: evidence-backed list plus approve/suppress/restore actions. */
+async function adminBlocklist(req: Request, env: Env): Promise<Response> {
+  await requireServiceToken(req, env.DASHBOARD_TOKEN);
+  const minimum = Math.max(3, threshold(env));
+  if (req.method === "POST") {
+    const body = await readJson(req);
+    const number = normalizeAddress("call", body.number);
+    const action = body.action;
+    if (!number || !/^\+1[2-9]\d{2}[2-9]\d{6}$/.test(number)) {
+      throw new HttpError(400, "A valid US number is required.", PRIVATE_HEADERS);
+    }
+    if (action !== "approve" && action !== "suppress" && action !== "restore") {
+      throw new HttpError(400, "action must be approve, suppress or restore.", PRIVATE_HEADERS);
+    }
+    const decision = action === "approve" ? "approved" : action === "suppress" ? "suppressed" : "pending";
+    const row = await env.DB.prepare(`
+      INSERT INTO phone_reviews (number, decision, reviewed_at)
+      SELECT ?, ?, ?
+      WHERE (? NOT IN ('approved', 'pending') OR ? = EXISTS (
+        SELECT 1 FROM phone_reviews WHERE number = ? AND decision IN ('suppressed', 'reassigned')))
+        AND (? <> 'approve' OR EXISTS (
+        SELECT 1 FROM address_stats
+        WHERE address = ? AND distinct_reporters >= ? AND ${PHONE_SQL}
+          AND address NOT IN (SELECT number FROM protected_numbers)
+          AND substr(address, 3) NOT IN (SELECT number FROM protected_numbers)))
+      ON CONFLICT (number) DO UPDATE SET
+        decision = excluded.decision,
+        reviewed_at = CASE WHEN phone_reviews.decision <> excluded.decision
+          THEN excluded.reviewed_at ELSE phone_reviews.reviewed_at END
+      RETURNING number, decision, reviewed_at`
+    ).bind(number, decision, now(), decision, Number(action === "restore"), number,
+      action, number, minimum).first();
+    if (!row) throw new HttpError(409, "The current review state or community corroboration does not allow that action.", PRIVATE_HEADERS);
+    return json(row, 200, PRIVATE_HEADERS);
+  }
+
+  const fields = `s.reports, s.distinct_reporters, s.first_reported_at, s.last_reported_at,
+    v.decision AS decision, v.reviewed_at,
+    COALESCE(v.decision = 'approved' AND s.distinct_reporters >= ? AND ${PHONE_SQL}
+      AND s.address NOT IN (SELECT number FROM protected_numbers)
+      AND substr(s.address, 3) NOT IN (SELECT number FROM protected_numbers)
+      AND s.address NOT IN (SELECT number FROM phone_reviews WHERE decision IN ('suppressed', 'reassigned')), 0) AS blocked`;
+  const pending = await env.DB.prepare(`
+    SELECT s.address, ${fields} FROM address_stats s
+    LEFT JOIN phone_reviews v ON v.number = s.address
+    WHERE s.distinct_reporters >= ? AND ${BLOCKABLE_SQL}
+      AND substr(s.address, 3, 1) BETWEEN '2' AND '9' AND substr(s.address, 6, 1) BETWEEN '2' AND '9'
+      AND s.address NOT IN (SELECT number FROM phone_reviews WHERE decision = 'approved')
+      AND s.address NOT IN (SELECT number FROM phone_reviews WHERE decision IN ('suppressed', 'reassigned'))
+    ORDER BY s.distinct_reporters DESC, s.last_reported_at DESC, s.address LIMIT 50`
+  ).bind(minimum, minimum).all<AdminBlocklistRow>();
+  const blocked = await env.DB.prepare(`
+    SELECT s.address, ${fields} FROM address_stats s
+    JOIN phone_reviews v ON v.number = s.address AND v.decision = 'approved'
+    WHERE ${PHONE_SQL}
+    ORDER BY s.distinct_reporters DESC, s.last_reported_at DESC LIMIT 200`
+  ).bind(minimum).all<AdminBlocklistRow>();
+  return json({
+    generated_at: now(), minimum_reporters: minimum,
+    pending: pending.results, blocked: blocked.results,
+  }, 200, PRIVATE_HEADERS);
+}
+
 async function lookup(req: Request, env: Env): Promise<Response> {
   const raw = new URL(req.url).searchParams.get("address");
   const address = normalizeAny(raw);
@@ -728,6 +846,8 @@ async function route(req: Request, env: Env): Promise<Response> {
   if (path === "/v1/mobile/phone-directory") { allow(req, "POST"); return mobileDirectory(req, env); }
   if (path === "/v1/public/feed-status") { allow(req, "GET"); return publicFeed(env, false); }
   if (path === "/v1/admin/overview") { allow(req, "GET"); return dashboard(req, env); }
+  if (path === "/v1/admin/analytics") { allow(req, "GET"); return adminAnalytics(req, env); }
+  if (path === "/v1/admin/blocklist") { allow(req, "GET", "POST"); return adminBlocklist(req, env); }
   if (path === "/v1/admin/phone-reviews") { allow(req, "GET", "POST"); return phoneReviews(req, env); }
   if (path === "/v1/lookup") { allow(req, "GET"); return lookup(req, env); }
   if (path === "/v1/telemetry") { allow(req, "POST"); return telemetry(req, env); }

@@ -19,7 +19,7 @@ BLOCK_THRESHOLD = "3"
 [[d1_databases]]
 binding = "DB"
 database_name = "report-the-junk"
-database_id = "REPLACE_AFTER_D1_CREATE"
+database_id = "60fd908c-0ec8-4989-92a4-1c36cfc6b320"
 migrations_dir = "migrations"
 
 # Daily retention job (04:17 UTC): telemetry 395 days, device presence 30 UTC days, and stale rate-limit rows.
