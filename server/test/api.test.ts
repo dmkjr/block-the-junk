@@ -101,6 +101,22 @@ describe("POST /v1/reports", () => {
     expect(d.reports).toBe(3);
     expect(d.distinct_reporters).toBe(1);
   });
+  it("keeps one receipt across concurrent retries and distinct keys in the short dedupe window", async () => {
+    const send = (n: number, key: number, phone = "8435550123") =>
+      report(n, phone, "call", { client_report_id: U(key) });
+    const [a, b] = await Promise.all([send(1, 7), send(1, 7)]);
+    const first = await a.json<{id: number}>();
+    expect(first.id).toBeGreaterThan(0);
+    expect(await b.json()).toMatchObject({id: first.id, reports: 1});
+    expect(await (await send(1, 8)).json()).toMatchObject({id: first.id});
+    await env.DB.prepare("UPDATE reports SET created_at = created_at - 700").run();
+    for (const key of [7, 8]) expect(await (await send(1, key)).json()).toMatchObject({id: first.id, reports: 1});
+    expect((await send(1, 7, "8435550124")).status).toBe(409);
+    expect(await (await send(2, 7)).json()).toMatchObject({reports: 2, distinct_reporters: 2});
+    expect((await report(1, "8435550123", "call", {client_report_id: "bad"})).status).toBe(400);
+    expect((await call("DELETE", "/v1/installs/" + U(1))).status).toBe(200);
+    expect(await env.DB.prepare("SELECT COUNT(*) n FROM report_receipts WHERE install_id = ?").bind(U(1)).first("n")).toBe(0);
+  });
   it("rate limits at 60 per install per hour", async () => {
     for (let i = 0; i < 60; i++) expect((await report(1, `+1843555${String(1000 + i)}`)).status).toBe(200);
     const r = await report(1, "+18005550199");
@@ -290,6 +306,20 @@ describe("approved public feed and private dashboard", () => {
     expect(await (await get("/v1/public/blocklist.csv")).text()).toBe("phone_number,report_count,distinct_installations\n");
   });
 
+  it("separates corroboration from review and excludes suppressed or protected numbers", async () => {
+    for (const phone of ["8435550180", "8435550181", "8435550182", "8435550183", "12345"]) {
+      for (const n of [1, 2, 3]) await report(n, phone);
+    }
+    await confirm("+18435550180");
+    await env.DB.prepare("INSERT INTO phone_reviews VALUES (?, 'suppressed', 1)").bind("+18435550181").run();
+    await env.DB.prepare("INSERT INTO protected_numbers VALUES (?, 'test')").bind("+18435550182").run();
+    const response = await get("/v1/admin/overview", {DASHBOARD_TOKEN: "test-token"}, "Bearer test-token");
+    await env.DB.prepare("DELETE FROM protected_numbers WHERE number = ? AND note = 'test'").bind("+18435550182").run();
+    expect(await response.json()).toMatchObject({
+      community_numbers: { minimum_installations: 3, below_threshold: 0, awaiting_review: 1, confirmed: 1 },
+      community_blocklist_size: 1,
+    });
+  });
   it("requires the dashboard token and returns aggregate data without identifiers", async () => {
     await report(1, "8435550180");
     const setup = await call("POST", "/v1/telemetry", {
@@ -308,6 +338,7 @@ describe("approved public feed and private dashboard", () => {
     expect(body).toMatchObject({
       active_installations_30d: null,
       reported_senders: 1,
+      community_numbers: { minimum_installations: 3, below_threshold: 1, awaiting_review: 0, confirmed: 0 },
       community_submissions: [{ kind: "call", count: 1 }],
       agency_filings: [{ destination: "fcc", receipt: "agency_confirmed", count: 1 }],
     });
@@ -425,6 +456,20 @@ describe("public and mobile phone directory", () => {
     const result = await response.json() as { results: { address: string }[]; truncated: boolean };
     expect(result.truncated).toBe(true);
     expect(result.results.map(entry => entry.address)).toEqual(numbers.slice(0, 25));
+  });
+
+  it("allows a full number check without contribution and keeps profile and prefix search restricted", async () => {
+    await corroborate("+18435550180");
+    await corroborate("+18435550182");
+    const exact = await mobile(U(40), "reverse", "8435550180");
+    expect(exact.headers.get("cache-control")).toBe("no-store");
+    expect(await exact.json()).toEqual({
+      validated: 0, required: 0, truncated: false,
+      results: [{ address: "+18435550180", reports: 3, distinct_reporters: 3 }],
+    });
+    expect((await mobile(U(40), "reverse", "843")).status).toBe(400);
+    expect(await (await mobile(U(40), "reverse", "8435550182")).json()).toMatchObject({results: []});
+    expect(await (await mobile(U(40), "search", "843")).json()).toMatchObject({required: 3, results: []});
   });
 
   it("checks access on every search and counts only distinct corroborated numbers", async () => {

@@ -141,7 +141,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val lists = repo.screeningLists()
                 Snapshot(
                     lists.settings, repo.vault(), repo.callHistory(), repo.filterSettings(), lists,
-                    lists.suspected.size, repo.queue().size, repo.existingInstallId(), repo.setupDone, repo.corroboration(),
+                    ScreeningEngine.warningCount(lists), repo.queue().size, repo.existingInstallId(), repo.setupDone, repo.corroboration(),
                     repo.communityBlocklist().fetchedAt, repo.labels()?.second ?: 0L,
                 )
             }.getOrNull()

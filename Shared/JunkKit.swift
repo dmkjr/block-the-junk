@@ -74,6 +74,24 @@ enum CommunityStatus: String, Codable {
     }
 }
 
+enum SharingReason: String, Codable {
+    case sharingOff, noSender, unsupportedSender, rejected, retryExpired, sharingTurnedOff, restored, previouslyShared, reset
+
+    var label: String {
+        switch self {
+        case .sharingOff: "Private · Sharing was off"
+        case .noSender: "Missing sender"
+        case .unsupportedSender: "Unsupported sender"
+        case .rejected: "Community submission rejected"
+        case .retryExpired: "Delivery unconfirmed · Retries stopped"
+        case .sharingTurnedOff: "Sharing stopped · Delivery unconfirmed"
+        case .restored: "Restored · Sharing history unavailable"
+        case .previouslyShared: "Shared before backup"
+        case .reset: "Community history reset"
+        }
+    }
+}
+
 struct JunkReport: Codable, Identifiable, Equatable {
     var id: UUID
     var remoteID: Int?
@@ -86,6 +104,69 @@ struct JunkReport: Codable, Identifiable, Equatable {
     var confirmation: String
     var source: String
     var community: CommunityStatus = .notShared
+    var communityReviewDismissed = false
+    var sharingReason: SharingReason?
+    // Only a save with consent or explicit review may start a retry sequence.
+    var sharingAttempts: Int?
+
+    var blockableNumber: Int64? {
+        guard kind != "email", let number = BlocklistBuilder.phoneNumber(from: address),
+              number >= BlocklistBuilder.minimumBlockable else { return nil }
+        return number
+    }
+
+    private var senderIssue: SharingReason? {
+        let value = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        if value.isEmpty || value.lowercased() == "unknown" { return .noSender }
+        switch kind.lowercased() {
+        case "call", "text":
+            let digits = value.filter(\.isNumber)
+            guard value.count <= 320, value.range(of: #"^[+0-9().\s-]+$"#, options: .regularExpression) != nil,
+                  digits.count == 10 || (digits.count == 11 && digits.first == "1")
+                    || ((5...6).contains(digits.count) && !value.contains("+")) else { return .unsupportedSender }
+        case "email":
+            guard value.count <= 254, value.range(of: #"^[^@\s]+@[^@.\s]+(\.[^@.\s]+)+$"#, options: .regularExpression) != nil
+            else { return .unsupportedSender }
+        default: return .unsupportedSender
+        }
+        return nil
+    }
+
+    var canShare: Bool {
+        community == .notShared && remoteID == nil && !hiddenFromLog && senderIssue == nil
+            && sharingReason != .previouslyShared && sharingReason != .rejected
+    }
+
+    var offerReview: Bool { canShare && !communityReviewDismissed }
+
+    var communityLabel: String {
+        guard community == .notShared else { return community.label }
+        return (senderIssue ?? sharingReason)?.label ?? "Sharing history unavailable"
+    }
+
+    mutating func prepareSharing(enabled: Bool) {
+        guard community == .notShared, remoteID == nil, !hiddenFromLog else { return }
+        sharingReason = senderIssue ?? (enabled ? nil : .sharingOff)
+        if sharingReason == nil {
+            community = .waiting
+            sharingAttempts = 0
+        }
+    }
+
+    mutating func recordFailure(retryable: Bool) {
+        guard community == .waiting, let attempts = sharingAttempts else { return }
+        if !retryable { stopSharing(.rejected) }
+        else if attempts >= 19 { stopSharing(.retryExpired) }
+        else { sharingAttempts = attempts + 1 }
+    }
+
+    mutating func stopSharing(_ reason: SharingReason) {
+        guard community == .waiting else { return }
+        community = .notShared
+        sharingReason = reason
+        sharingAttempts = nil
+    }
+
     /// Destinations with a verified web confirmation or a system composer send result.
     var destinationsSent: [String] = []
     var carrierReportSentAt: Date?
@@ -110,6 +191,9 @@ struct JunkReport: Codable, Identifiable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case id, remoteID, createdAt, kind, address, body, note, status, confirmation, source, community, destinationsSent
+        case communityReviewDismissed
+        case sharingAttempts = "communityAttempts"
+        case sharingReason = "communityNotSharedReason"
         case carrierReportSentAt, destinationsAwaitingReceipt, destinationsReportedFiled, hiddenFromLog
     }
 }
@@ -128,6 +212,11 @@ extension JunkReport {
         confirmation = try c.decodeIfPresent(String.self, forKey: .confirmation) ?? ""
         source = try c.decodeIfPresent(String.self, forKey: .source) ?? "app"
         community = try c.decodeIfPresent(CommunityStatus.self, forKey: .community) ?? .notShared
+        communityReviewDismissed = try c.decodeIfPresent(Bool.self, forKey: .communityReviewDismissed) ?? false
+        sharingReason = try c.decodeIfPresent(String.self, forKey: .sharingReason).flatMap(SharingReason.init(rawValue:))
+        sharingAttempts = try c.decodeIfPresent(Int.self, forKey: .sharingAttempts)
+        // Older builds queued some history without a review. Require review if consent is unclear.
+        if community == .waiting && sharingAttempts == nil { community = .notShared }
         // Older "done" markers could mean only that a webpage opened.
         destinationsSent = try c.decodeIfPresent([String].self, forKey: .destinationsSent) ?? []
         carrierReportSentAt = try c.decodeIfPresent(Date.self, forKey: .carrierReportSentAt)
@@ -483,7 +572,7 @@ enum JunkStore {
         lock.lock()
         defer { lock.unlock() }
         var vault = load()
-        let report = JunkReport(
+        var report = JunkReport(
             id: UUID(),
             remoteID: nil,
             createdAt: Date(),
@@ -495,6 +584,7 @@ enum JunkStore {
             confirmation: "",
             source: source
         )
+        report.prepareSharing(enabled: SettingsStore.load().communityEnabled)
         vault.reports.insert(report, at: 0)
         save(vault)
         return report
@@ -513,12 +603,32 @@ enum JunkStore {
         return added.count
     }
 
-    static func update(_ report: JunkReport) {
+    static func saveProfile(_ profile: Profile) {
         lock.lock()
         defer { lock.unlock() }
         var vault = load()
-        guard let idx = vault.reports.firstIndex(where: { $0.id == report.id }) else { return }
-        vault.reports[idx] = report
+        vault.profile = profile
+        save(vault)
+    }
+
+    static func resetSharingHistory() {
+        lock.lock()
+        defer { lock.unlock() }
+        var vault = load()
+        for i in vault.reports.indices where vault.reports[i].community != .notShared || vault.reports[i].remoteID != nil {
+            vault.reports[i].community = .notShared
+            vault.reports[i].remoteID = nil
+            vault.reports[i].sharingAttempts = nil
+            vault.reports[i].sharingReason = .reset
+        }
+        save(vault)
+    }
+
+    static func stopPendingShares() {
+        lock.lock()
+        defer { lock.unlock() }
+        var vault = load()
+        for index in vault.reports.indices { vault.reports[index].stopSharing(.sharingTurnedOff) }
         save(vault)
     }
 

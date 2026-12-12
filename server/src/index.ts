@@ -127,9 +127,27 @@ async function submitReport(req: Request, env: Env): Promise<Response> {
     return json({ id, address, kind, reports: s?.reports ?? 1, distinct_reporters: s?.distinct_reporters ?? 1 });
   };
 
-  const dupe = await db.prepare("SELECT id FROM reports WHERE install_id = ? AND address = ? AND kind = ? AND created_at > ? ORDER BY id DESC LIMIT 1")
-    .bind(installId, address, kind, t - DEDUPE_SECONDS).first<{ id: number }>();
-  if (dupe) return respond(dupe.id);
+  if (b.client_report_id !== undefined && !isUuidV4(b.client_report_id))
+    throw new HttpError(400, "client_report_id must be a UUID v4.");
+  const key = typeof b.client_report_id === "string" ? b.client_report_id.toLowerCase() : null;
+  const receipt = db.prepare(
+    "SELECT r.id, r.address, r.kind FROM report_receipts k JOIN reports r ON r.id = k.report_id " +
+    "WHERE k.install_id = ? AND k.client_report_id = ? AND r.install_id = k.install_id",
+  ).bind(installId, key);
+  type Receipt = { id: number; address: string; kind: string };
+  const replay = (row: Receipt) => {
+    if (row.address !== address || row.kind !== kind) throw new HttpError(409, "Report ID already used for another sender or kind.");
+    return respond(row.id);
+  };
+  const recent = "SELECT id FROM reports WHERE install_id = ? AND address = ? AND kind = ? AND created_at > ? ORDER BY id DESC LIMIT 1";
+  const match = [installId, address, kind, t - DEDUPE_SECONDS];
+  if (key) {
+    const prior = await receipt.first<Receipt>();
+    if (prior) return replay(prior);
+  } else {
+    const prior = await db.prepare(recent).bind(...match).first<{id: number}>();
+    if (prior) return respond(prior.id);
+  }
 
   const bucket = Math.floor(t / 3600);
   const rl = await db.prepare(
@@ -138,12 +156,24 @@ async function submitReport(req: Request, env: Env): Promise<Response> {
   if ((rl?.count ?? 1) > RATE_LIMIT) throw new HttpError(429, "Too many reports from this install. Try again later.", { "Retry-After": String(3600 - (t % 3600)) });
   if (Math.random() < 0.01) await db.prepare("DELETE FROM rate_limits WHERE bucket < ?").bind(bucket - 1).run();
 
+  // Repeat both checks inside D1's transaction. A concurrent retry can win after the fast path.
   const results = await db.batch([
-    db.prepare("INSERT INTO reports (install_id, kind, address, body, category, occurred_at, app_version, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-      .bind(installId, kind, address, body, category, occurredAt, appVersion, t),
+    db.prepare(
+      "INSERT INTO reports (install_id, kind, address, body, category, occurred_at, app_version, created_at) " +
+      "SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (" + recent + ") AND NOT EXISTS " +
+      "(SELECT 1 FROM report_receipts WHERE install_id = ? AND client_report_id = ?)",
+    ).bind(installId, kind, address, body, category, occurredAt, appVersion, t, ...match, installId, key),
     ...recomputeStatements(db, address, t),
+    ...(key ? [
+      db.prepare("INSERT INTO report_receipts (install_id, client_report_id, report_id) " +
+        "SELECT ?, ?, id FROM (" + recent + ") WHERE 1 ON CONFLICT (install_id, client_report_id) DO NOTHING")
+        .bind(installId, key, ...match),
+      receipt,
+    ] : [db.prepare(recent).bind(...match)]),
   ]);
-  return respond(results[0].meta.last_row_id as number);
+  const row = results[results.length - 1].results[0] as Receipt | undefined;
+  if (!row) throw new HttpError(503, "Report receipt unavailable. Retry later.");
+  return key ? replay(row) : respond(row.id);
 }
 
 async function blocklist(req: Request, env: Env): Promise<Response> {
@@ -236,11 +266,13 @@ async function mobileDirectory(req: Request, env: Env): Promise<Response> {
   ).bind(body.install_id.toLowerCase(), Math.max(3, threshold(env))).first<{ count: number }>();
   const validated = qualified?.count ?? 0;
   const access = { validated, required: 3 };
-  if (body.mode === "access" || validated < access.required) {
+  if (body.mode === "access" || (body.mode === "search" && validated < access.required)) {
     return json({ ...access, results: [], truncated: false }, 200, PRIVATE_HEADERS);
   }
   const query = phoneQuery(body.q, body.mode === "reverse");
   const matches = await directoryResults(env, query);
+  // Exact checks expose only already-published totals. Keep additional details earned.
+  if (validated < access.required) return json({ validated, required: 0, ...matches }, 200, PRIVATE_HEADERS);
   if (body.mode !== "reverse" || !matches.results.length) return json({ ...access, ...matches }, 200, PRIVATE_HEADERS);
 
   const dates = await env.DB.prepare(
@@ -507,22 +539,32 @@ async function dashboard(req: Request, env: Env): Promise<Response> {
   const noStore = PRIVATE_HEADERS;
   const db = env.DB;
   const timestamp = now();
+  const minimum = Math.max(3, threshold(env));
   const results = await db.batch([
     db.prepare("SELECT kind, COUNT(*) AS count FROM reports GROUP BY kind"),
     db.prepare("SELECT COUNT(*) AS count FROM device_presence WHERE last_seen_day >= ?").bind(presenceCutoff(timestamp)),
     db.prepare("SELECT COUNT(*) AS count FROM address_stats"),
-    db.prepare(`SELECT COUNT(*) AS count FROM address_stats JOIN phone_reviews review ON review.number = address
-      WHERE distinct_reporters >= ? AND ${CONFIRMED_BLOCK_SQL}`).bind(Math.max(3, threshold(env))),
+    db.prepare(`SELECT
+      COUNT(*) FILTER (WHERE distinct_reporters >= ? AND review.decision = 'approved') AS confirmed,
+      COUNT(*) FILTER (WHERE distinct_reporters < ?) AS below_threshold,
+      COUNT(*) FILTER (WHERE distinct_reporters >= ? AND
+        substr(address, 3, 1) BETWEEN '2' AND '9' AND substr(address, 6, 1) BETWEEN '2' AND '9'
+        AND (review.decision = 'pending' OR (review.decision IS NULL AND
+          address NOT IN (SELECT value FROM json_each(?))))) AS awaiting_review
+      FROM address_stats LEFT JOIN phone_reviews review ON review.number = address
+      WHERE ${BLOCKABLE_SQL}`).bind(minimum, minimum, minimum, JSON.stringify(legacyApprovals(env))),
     db.prepare(`SELECT json_extract(props, '$.destination') AS destination,
                        json_extract(props, '$.receipt') AS receipt, COUNT(*) AS count
                 FROM telemetry_events WHERE name = 'agency_filing_recorded' GROUP BY destination, receipt`),
   ]);
   const count = (index: number) => Number((results[index].results[0] as { count?: number } | undefined)?.count ?? 0);
+  const numbers = results[3].results[0] as { confirmed: number; below_threshold: number; awaiting_review: number };
   return json({
     generated_at: timestamp,
     active_installations_30d: env.DEVICE_COUNT_HMAC_KEY ? count(1) : null,
     reported_senders: count(2),
-    community_blocklist_size: count(3),
+    community_blocklist_size: numbers.confirmed,
+    community_numbers: { minimum_installations: minimum, ...numbers },
     community_submissions: results[0].results,
     agency_filings: results[4].results,
   }, 200, noStore);

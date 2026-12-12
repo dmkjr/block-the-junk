@@ -116,6 +116,8 @@ final class BackupTests: XCTestCase {
         let backup = try ListBackup.decode(data)
         XCTAssertEqual(backup.reports.first?.community, .notShared)
         XCTAssertNil(backup.reports.first?.remoteID)
+        XCTAssertEqual(backup.reports.first?.sharingReason, .previouslyShared)
+        XCTAssertFalse(try XCTUnwrap(backup.reports.first).canShare)
         JunkStore.useMemory(Vault())
         XCTAssertEqual(JunkStore.merge(backup.reports), 1)
         XCTAssertEqual(JunkStore.merge(backup.reports), 0)

@@ -1,5 +1,7 @@
 # Block The Junk community API release
 
+Apply migration 0005_report_receipts before updating the Worker. Verify the same receipt is returned for retries, an exact lookup needs no contribution, and unqualified users receive no profile. Coordinate both app updates after the API is available.
+
 The existing Cloudflare Worker is report-the-junk at junk.sitekings.net and uses the existing report-the-junk D1 binding. Keep the existing domain, database, and app bundle IDs.
 
 1. Verify the reviewed source, Cloudflare account, Worker identity, existing route, and D1 binding. Record the last healthy deployment and retain a rollback reference.

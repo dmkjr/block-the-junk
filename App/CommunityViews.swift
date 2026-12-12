@@ -516,7 +516,7 @@ struct PrivateReportsView: View {
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
-        let reports = model.vault.visibleReports.filter(\.canShare)
+        let reports = model.vault.visibleReports.filter(\.offerReview)
         List {
             Section {
                 ForEach(reports) { report in
@@ -531,6 +531,12 @@ struct PrivateReportsView: View {
                         }
                     }
                     .accessibilityIdentifier("privateReport.row")
+                    .swipeActions(allowsFullSwipe: false) {
+                        Button("Keep private") {
+                            JunkStore.modify(id: report.id) { $0.communityReviewDismissed = true }
+                            model.reload()
+                        }
+                    }
                 }
             } header: {
                 Text(reports.isEmpty ? "No private reports available to share." : "Choose a report to review and share individually.")
@@ -942,7 +948,7 @@ struct ProtectionCoverageSummary: View {
                         labels
                     }
                 }
-                Text("\(protection.coveredCount.formatted()) total numbers in your protection lists")
+                Text(protection.labelsUnavailable ? "Update protection to download current labels." : "\(protection.coveredCount.formatted()) total numbers in your protection lists")
                     .font(.footnote)
                     .foregroundStyle(JunkTheme.secondaryText)
                     .accessibilityIdentifier("protection.coveredCount")
@@ -961,7 +967,7 @@ struct ProtectionCoverageSummary: View {
     }
 
     private var labels: some View {
-        metric("\(protection.suspectedCount.formatted()) spam labels", icon: "tag.fill")
+        metric(protection.labelsUnavailable ? "Labels unavailable" : "\(protection.suspectedCount.formatted()) spam labels", icon: "tag.fill")
             .accessibilityIdentifier("protection.labelCount")
     }
 

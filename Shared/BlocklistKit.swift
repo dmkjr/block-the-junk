@@ -40,11 +40,13 @@ enum BlocklistBuilder {
         Array(Set(lists.joined().filter { $0 >= minimumBlockable })).sorted()
     }
 
-    static func screening(local: [Int64], community: [Int64], suspected: [Int64], allowed: Set<Int64>)
+    static func screening(local: [Int64], community: [Int64], suspected: [Int64], allowed: Set<Int64>, prefixes: Set<Int64> = [])
         -> (blocked: [Int64], identified: [Int64]) {
         let blocked = merge(local, community).filter { !allowed.contains($0) }
         let excluded = allowed.union(blocked)
-        let identified = merge(suspected).filter { !excluded.contains($0) }
+        let identified = merge(suspected).filter {
+            !excluded.contains($0) && !prefixes.contains(BlockedPrefixes.prefix(of: $0))
+        }
         return (blocked, identified)
     }
 
@@ -188,5 +190,47 @@ enum ScreeningLabelsStore {
 
     static func save(_ key: String, numbers: [Int64], expiresAt: Date, backing: KeyValueBacking = SharedStorage.backing) {
         backing.set(NumberListCodec.encode(BlocklistBuilder.merge(numbers), date: expiresAt), for: key)
+    }
+}
+
+enum CallDecision: Equatable {
+    case allowed, personal, range, community, suspected, noMatch, unavailable
+
+    var label: String {
+        switch self {
+        case .allowed: "Always allowed"
+        case .personal: "Would block · Personal list"
+        case .range: "Would block · Number range"
+        case .community: "Would block · Confirmed community list"
+        case .suspected: "Suspected spam · Warning only"
+        case .noMatch: "No match in your enabled lists"
+        case .unavailable: "Update needed to check this number"
+        }
+    }
+}
+
+extension BlocklistBuilder {
+    /// Explain the configured rules. The phone's extension status is displayed separately.
+    static func decision(for number: Int64, reports: [JunkReport], settings: CommunitySettings,
+                         backing: KeyValueBacking = SharedStorage.backing, now: Date = Date()) -> CallDecision {
+        guard number >= minimumBlockable else { return .unavailable }
+        if settings.allowedCallNumbers.contains(number) { return .allowed }
+        if settings.personallyBlockedCallNumbers.contains(number) || localNumbers(reports).contains(number) {
+            return .personal
+        }
+        if settings.blockedPrefixes.sorted().prefix(BlockedPrefixes.maxCount).contains(BlockedPrefixes.prefix(of: number)) {
+            return .range
+        }
+        if settings.blockCommunityNumbers {
+            let cache = CommunityBlocklistStore.load(backing: backing)
+            if cache.numbers.contains(number) { return .community }
+            if cache.isStale(now: now) { return .unavailable }
+        }
+        if settings.identifySuspectedSpam {
+            guard let labels = ScreeningLabelsStore.load(ScreeningLabelsStore.sourceKey, backing: backing),
+                  labels.expiresAt > now else { return .unavailable }
+            if labels.numbers.contains(number) { return .suspected }
+        }
+        return .noMatch
     }
 }

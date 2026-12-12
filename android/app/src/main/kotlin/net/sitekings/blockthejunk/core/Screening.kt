@@ -33,6 +33,11 @@ class ScreeningLists(
 )
 
 object ScreeningEngine {
+    /** A blocked or allowed caller cannot also produce a warning. */
+    fun warningCount(lists: ScreeningLists): Int = lists.suspected.toList().count {
+        decide(it, lists).why == Why.SUSPECTED
+    }
+
     /**
      * Order: Always Allow, then the user's blocks, reported calls, community-confirmed numbers (only if opted in),
      * blocked ranges, hidden numbers (only if opted in), and finally suspected spam. Anything shorter than 10 digits

@@ -73,8 +73,8 @@ final class AppModel: ObservableObject {
     }
 
     func saveProfile(_ profile: Profile) {
-        vault.profile = profile
-        JunkStore.save(vault)
+        JunkStore.saveProfile(profile)
+        reload()
     }
 
     @discardableResult
@@ -519,7 +519,7 @@ struct LogView: View {
                 .buttonStyle(.plain)
                 .evidenceListRow()
                 .accessibilityIdentifier("report.open")
-                if reports.contains(where: \.canShare) {
+                if model.settings.communityEnabled && reports.contains(where: \.offerReview) {
                     NavigationLink {
                         PrivateReportsView()
                     } label: {
@@ -666,7 +666,8 @@ private struct PhoneDirectoryView: View {
     private func lockedCard(_ directory: CommunityClient.Directory) -> some View {
         JunkCard {
             VStack(alignment: .leading, spacing: 12) {
-                Label("Unlock the community directory", systemImage: "lock.shield.fill").font(.headline)
+                Label("Unlock browsing and detailed profiles", systemImage: "lock.shield.fill").font(.headline)
+                Text("To check a single number for free, use Protect → Check a number.")
                 Text("Share reports for \(directory.required) different phone numbers from this installation. A number counts once other installations have corroborated it.")
                     .foregroundStyle(JunkTheme.secondaryText)
                 ProgressView(value: Double(directory.validated), total: Double(directory.required))

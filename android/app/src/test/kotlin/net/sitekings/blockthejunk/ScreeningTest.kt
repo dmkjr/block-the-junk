@@ -38,6 +38,16 @@ class ScreeningTest {
         assertEquals(Why.COMMUNITY, decide(number, lists(on, community = listOf(number))).why)
     }
 
+    @Test fun warningCountExcludesAllowedBlockedAndRangeNumbers() {
+        val settings = CommunitySettings(
+            identifySuspectedSpam = true, blockedPrefixes = setOf(1843555L),
+            allowedCallNumbers = setOf(12125550100L),
+        )
+        val lists = lists(settings, reported = listOf(12125550101L),
+            suspected = listOf(number, 12125550100L, 12125550101L, 12125550102L))
+        assertEquals(1, ScreeningEngine.warningCount(lists))
+    }
+
     @Test fun rangeBlocksAnythingInIt() {
         val s = CommunitySettings(blockedPrefixes = setOf(1843555L))
         assertEquals(Why.RANGE, decide(18435550199L, lists(s)).why)

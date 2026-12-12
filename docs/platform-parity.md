@@ -16,11 +16,17 @@ Status: Same, Differs (both have it, built differently), iOS only, Android only.
 
 | Feature | iOS | Android | Status |
 |---|---|---|---|
-| Personal blocklist | yes | yes | Same |
+| Navigation | Protect, Log, You | Protect, Log, You | Same |
+| Report receipt | personal rules, sharing and filing | personal rules, sharing and filing | Same |
+| Review earlier private reports | Log, one report at a time | Log, one report at a time | Same |
+| Offline retry | consent and attempts saved with report | consent and attempts saved with report | Same |
+| Upgrading an older queue | asks again when a prior build may have queued history without approval | preserves existing queued requests | Differs (the automatic history import existed only in iOS source) |
+| Personal blocklist | eligible call reports and manual blocks | eligible call reports and manual blocks | Same |
 | Community blocklist (3 installs + review) | yes | yes | Same |
 | Prefix blocking (up to 10 ranges) | yes | yes | Same |
 | Always Allow list | yes | yes | Same |
-| Number check | yes | yes | Same |
+| Check a number | local rules and optional exact online lookup | local rules and optional exact online lookup | Same |
+| Detailed directory | prefix search and contributor profiles under You | full number checks under Protect | Differs (existing advanced iOS browsing remains separate from free lookup) |
 | Suspected-spam label | Caller ID label | Notification | Differs |
 | Silence suspected spam | no | yes | Android only (platform: CallKit can't silence) |
 | Block hidden numbers | no | yes | Android only (platform: CallKit never sees them) |

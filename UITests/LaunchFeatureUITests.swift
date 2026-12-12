@@ -79,6 +79,14 @@ final class LaunchFeatureUITests: XCTestCase {
         app.scrollTo(allow)
         allow.tap()
         XCTAssertTrue(app.buttons["numberCheck.removeAllow"].waitForExistence(timeout: 4))
+        let online = app.buttons["numberCheck.directory"]
+        app.scrollTo(online)
+        online.tap()
+        app.alerts.buttons["Cancel"].tap()
+        XCTAssertFalse(app.staticTexts["numberCheck.directoryResult"].exists)
+        online.tap()
+        app.alerts.buttons["Look up"].tap()
+        XCTAssertEqual(app.staticTexts["numberCheck.directoryResult"].label, "No match in the published directory.")
     }
 
     func testPrivateReportStaysPrivateUntilConfirmed() {

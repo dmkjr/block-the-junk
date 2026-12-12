@@ -10,6 +10,7 @@ final class CallProtection: ObservableObject {
     @Published private(set) var snapshot = BlocklistStore.load()
     @Published private(set) var community = CommunityBlocklistStore.load()
     @Published private(set) var suspectedCount = 0
+    @Published private(set) var labelsUnavailable = false
     @Published private(set) var status: CXCallDirectoryManager.EnabledStatus = .unknown
     @Published private(set) var isRefreshing = false
     @Published private(set) var lastLoadedAt = UserDefaults.standard.object(forKey: CallProtection.loadedAtKey) as? Date
@@ -75,7 +76,9 @@ final class CallProtection: ObservableObject {
         }
         snapshot = BlocklistStore.load()
         updateRangeCount(SettingsStore.load())
-        suspectedCount = ScreeningLabelsStore.load(ScreeningLabelsStore.directoryKey)?.numbers.count ?? 0
+        let directory = ScreeningLabelsStore.load(ScreeningLabelsStore.directoryKey)
+        labelsUnavailable = SettingsStore.load().identifySuspectedSpam && (directory?.expiresAt ?? .distantPast) <= Date()
+        suspectedCount = labelsUnavailable ? 0 : directory?.numbers.count ?? 0
         if status == .disabled, loadedSnapshot != nil {
             loadedSnapshot = nil
             UserDefaults.standard.removeObject(forKey: Self.loadedSnapshotKey)
@@ -95,7 +98,7 @@ final class CallProtection: ObservableObject {
                     local: BlocklistBuilder.localNumbers(localReports) + Array(settings.personallyBlockedCallNumbers),
                     community: settings.blockCommunityNumbers ? community.numbers : [],
                     suspected: settings.identifySuspectedSpam ? DemoData.labels : [],
-                    allowed: settings.allowedCallNumbers
+                    allowed: settings.allowedCallNumbers, prefixes: settings.blockedPrefixes
                 )
                 snapshot = BlocklistSnapshot(numbers: lists.blocked, updatedAt: snapshot.updatedAt)
                 suspectedCount = lists.identified.count
@@ -157,6 +160,9 @@ final class CallProtection: ObservableObject {
                 let labels = try await CommunityClient.shared.screeningLabels()
                 let expiresAt = Date(timeIntervalSince1970: TimeInterval(labels.expiresAt))
                 let numbers = labels.numbers.compactMap(BlocklistBuilder.phoneNumber(from:))
+                guard numbers.count == labels.numbers.count, expiresAt > Date() else {
+                    throw ListPreparationError.verificationFailed
+                }
                 ScreeningLabelsStore.save(ScreeningLabelsStore.sourceKey, numbers: numbers, expiresAt: expiresAt)
                 source = (numbers, expiresAt)
             } catch {
@@ -167,11 +173,12 @@ final class CallProtection: ObservableObject {
         let current = SettingsStore.load()
         let currentRevision = listRevision
         let expiresAt = source?.expiresAt ?? .distantPast
+        labelsUnavailable = current.identifySuspectedSpam && expiresAt <= Date()
         let suspected = current.identifySuspectedSpam && expiresAt > Date() ? source?.numbers ?? [] : []
         let lists = BlocklistBuilder.screening(
             local: BlocklistBuilder.localNumbers(JunkStore.load().reports) + Array(current.personallyBlockedCallNumbers),
             community: current.blockCommunityNumbers ? CommunityBlocklistStore.load().numbers : [],
-            suspected: suspected, allowed: current.allowedCallNumbers
+            suspected: suspected, allowed: current.allowedCallNumbers, prefixes: current.blockedPrefixes
         )
         let previousLabels = ScreeningLabelsStore.load(ScreeningLabelsStore.directoryKey)
         let changed = lists.blocked != snapshot.numbers || lists.identified != (previousLabels?.numbers ?? [])

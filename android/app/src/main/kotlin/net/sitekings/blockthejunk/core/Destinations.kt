@@ -47,7 +47,7 @@ enum class Destination(val raw: String) {
 
     val detail
         get() = when (this) {
-            COMMUNITY -> "When enabled, shares the sender and message automatically to help build the community spam list."
+            COMMUNITY -> "Share the sender and message of new reports automatically. Earlier private reports require your review."
             FCC -> "Copies your complaint text and opens the official FCC form. You paste, review, attest and submit."
             FTC -> "Copies your complaint text and opens the official FTC form. You paste, review and submit."
             CARRIER_7726 -> "Opens your messaging app with a text to 7726 (SPAM). Tap Send, then reply with the sender number if your carrier asks."

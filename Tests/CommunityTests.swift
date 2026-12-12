@@ -289,35 +289,39 @@ final class DestinationTests: XCTestCase {
 }
 
 final class SubmissionQueueTests: XCTestCase {
-    func testQueuePersistsAcrossInstances() {
-        let backing = MemoryBacking()
-        let first = report(kind: "call", body: "warranty")
-        let second = report(kind: "text", body: "prize")
-        let queue = SubmissionQueue(backing: backing)
-        queue.enqueue(first)
-        queue.enqueue(second)
-        queue.enqueue(first)
-
-        let reopened = SubmissionQueue(backing: backing)
-        XCTAssertEqual(reopened.items.map(\.reportID), [second.id, first.id], "Re-enqueue moves to the end without duplicating")
-        XCTAssertEqual(reopened.items.last?.address, first.address)
-
-        XCTAssertTrue(reopened.recordFailure(second.id))
-        XCTAssertEqual(SubmissionQueue(backing: backing).items.first?.attempts, 1)
-
-        reopened.remove(second.id)
-        XCTAssertEqual(SubmissionQueue(backing: backing).items.map(\.reportID), [first.id])
-        reopened.clear()
-        XCTAssertTrue(SubmissionQueue(backing: backing).items.isEmpty)
+    func testQueuePersistsAcrossInstances() throws {
+        var item = report(kind: "call", body: "warranty")
+        item.prepareSharing(enabled: true)
+        item.recordFailure(retryable: true)
+        item.prepareSharing(enabled: true)
+        let reopened = try JSONDecoder.iso.decode(JunkReport.self, from: JSONEncoder.iso.encode(item))
+        XCTAssertEqual(reopened.sharingAttempts, 1)
+        XCTAssertEqual(reopened.community, .waiting)
+        XCTAssertFalse(reopened.canShare)
+        XCTAssertEqual(reopened.id, item.id)
+        XCTAssertEqual(reopened.body, item.body)
+        var vault = Vault()
+        vault.reports = [reopened]
+        JunkStore.useMemory(vault)
+        defer { JunkStore.useMemory(Vault()) }
+        JunkStore.stopPendingShares()
+        let stopped = try XCTUnwrap(JunkStore.report(id: item.id))
+        XCTAssertEqual(stopped.sharingReason, .sharingTurnedOff)
+        XCTAssertNil(stopped.sharingAttempts)
+        XCTAssertTrue(stopped.canShare)
     }
 
     func testItemIsDroppedAfterMaxAttempts() {
-        let queue = SubmissionQueue(backing: MemoryBacking())
-        let item = report(kind: "call", body: "")
-        queue.enqueue(item)
-        for _ in 1..<SubmissionQueue.maxAttempts { XCTAssertTrue(queue.recordFailure(item.id)) }
-        XCTAssertFalse(queue.recordFailure(item.id))
-        XCTAssertTrue(queue.items.isEmpty)
+        var item = report(kind: "call")
+        item.prepareSharing(enabled: true)
+        for _ in 1..<20 { item.recordFailure(retryable: true) }
+        XCTAssertEqual(item.community, .waiting)
+        item.recordFailure(retryable: true)
+        XCTAssertEqual(item.sharingReason, .retryExpired)
+        XCTAssertEqual(item.community, .notShared)
+        item.prepareSharing(enabled: true)
+        item.recordFailure(retryable: false)
+        XCTAssertEqual(item.sharingReason, .rejected)
     }
 
     func testReportRequestUsesHTTPSAndContractPaths() throws {
@@ -471,5 +475,108 @@ final class BlocklistStorageTests: XCTestCase {
         let backing = MemoryBacking()
         backing.set(Data([1, 2, 3]), for: BlocklistStore.key)
         XCTAssertEqual(BlocklistStore.load(backing: backing), .empty)
+    }
+}
+
+final class ReportConsentTests: XCTestCase {
+    func testTurningOnSharingDoesNotSendHistoryAndReviewOnlySendsSelectedReport() async throws {
+        let backing = MemoryBacking()
+        var vault = Vault()
+        let first = report(kind: "call")
+        let second = report(kind: "call", address: "+18435550101")
+        var shared = report(kind: "call")
+        shared.community = .shared
+        shared.remoteID = 42
+        vault.reports = [first, second, shared]
+        JunkStore.useMemory(vault)
+        defer { JunkStore.useMemory(Vault()) }
+        let sender = CommunitySubmitter(client: CommunityClient(demo: true), backing: backing)
+        _ = await sender.shareReviewed(first)
+        XCTAssertEqual(JunkStore.report(id: first.id)?.community, .notShared)
+        var settings = CommunitySettings()
+        settings.shareCommunityReports = true
+        SettingsStore.save(settings, backing: backing)
+        await sender.reportSaved(first)
+        await sender.drain()
+        XCTAssertEqual(JunkStore.load().reports, vault.reports)
+        var changed = first
+        changed.body = "Different from the preview"
+        _ = await sender.shareReviewed(changed)
+        XCTAssertEqual(JunkStore.report(id: first.id)?.community, .notShared)
+        async let a = sender.shareReviewed(first)
+        async let b = sender.shareReviewed(first)
+        _ = await (a, b)
+        XCTAssertEqual(JunkStore.report(id: first.id)?.community, .shared)
+        XCTAssertEqual(JunkStore.report(id: second.id)?.community, .notShared)
+        XCTAssertEqual(JunkStore.report(id: shared.id)?.remoteID, 42)
+        XCTAssertFalse(try XCTUnwrap(JunkStore.report(id: first.id)).canShare)
+    }
+
+    func testResetStopsPendingSharesAndClearsReceipts() async throws {
+        let backing = MemoryBacking()
+        let store = InstallIDStore(backing: backing)
+        let before = store.current()
+        var pending = report(kind: "call")
+        pending.prepareSharing(enabled: true)
+        var shared = report(kind: "text")
+        shared.community = .shared
+        shared.remoteID = 13
+        var vault = Vault()
+        vault.reports = [pending, shared]
+        JunkStore.useMemory(vault)
+        defer { JunkStore.useMemory(Vault()) }
+        let sender = CommunitySubmitter(client: CommunityClient(demo: true), backing: backing)
+        try await sender.resetReports()
+        await sender.drain()
+        XCTAssertNotEqual(before, store.current())
+        XCTAssertEqual(JunkStore.load().reports.count, 2)
+        for item in JunkStore.load().reports {
+            XCTAssertEqual(item.sharingReason, .reset)
+            XCTAssertNil(item.remoteID)
+            XCTAssertNil(item.sharingAttempts)
+            XCTAssertEqual(item.community, .notShared)
+        }
+    }
+
+    func testMissingSenderHiddenAndOldUnverifiedQueueAreNotSent() throws {
+        for address in ["", "unknown", "911", " ", "bad"] {
+            XCTAssertFalse(report(kind: "call", address: address).canShare)
+        }
+        var item = report(kind: "call")
+        item.hiddenFromLog = true
+        XCTAssertFalse(item.canShare)
+        item.hiddenFromLog = false
+        item.community = .waiting
+        let legacy = try JSONDecoder.iso.decode(JunkReport.self, from: JSONEncoder.iso.encode(item))
+        XCTAssertEqual(legacy.community, .notShared)
+        XCTAssertTrue(legacy.canShare)
+    }
+
+    func testRangeAndOverrideCannotAlsoCountAsWarnings() {
+        let lists = BlocklistBuilder.screening(local: [12125550101], community: [],
+            suspected: [18435550100, 12125550100, 12125550101, 12125550102],
+            allowed: [12125550100], prefixes: [1843555])
+        XCTAssertEqual(lists.identified, [12125550102])
+    }
+
+    func testCheckUsesOnlyCurrentLabelsAndAlwaysAllowWins() {
+        let number: Int64 = 18435550100
+        let backing = MemoryBacking()
+        var settings = CommunitySettings()
+        let now = Date()
+        func check() -> CallDecision {
+            BlocklistBuilder.decision(for: number, reports: [], settings: settings, backing: backing, now: now)
+        }
+        XCTAssertEqual(check(), .unavailable)
+        ScreeningLabelsStore.save(ScreeningLabelsStore.sourceKey, numbers: [number], expiresAt: now, backing: backing)
+        XCTAssertEqual(check(), .unavailable)
+        ScreeningLabelsStore.save(ScreeningLabelsStore.sourceKey, numbers: [number], expiresAt: now.addingTimeInterval(60), backing: backing)
+        XCTAssertEqual(check(), .suspected)
+        settings.blockedPrefixes.insert(number / 10000)
+        XCTAssertEqual(check(), .range)
+        settings.personallyBlockedCallNumbers.insert(number)
+        XCTAssertEqual(check(), .personal)
+        settings.allowedCallNumbers.insert(number)
+        XCTAssertEqual(check(), .allowed)
     }
 }

@@ -111,6 +111,55 @@ struct NumberCheckView: View {
                 .tint(JunkTheme.mint)
                 .accessibilityIdentifier("numberCheck.allow")
         }
+        if String(number).count == 11, String(number).hasPrefix("1") {
+            PublishedNumberLookup(number: number).id(number)
+        }
+    }
+}
+
+private struct PublishedNumberLookup: View {
+    let number: Int64
+    @State private var confirming = false
+    @State private var busy = false
+    @State private var outcome: String?
+
+    var body: some View {
+        Button("Look up in community directory") { confirming = true }
+            .buttonStyle(.bordered)
+            .disabled(busy)
+            .accessibilityIdentifier("numberCheck.directory")
+            .alert("Look up this number online?", isPresented: $confirming) {
+                Button("Cancel", role: .cancel) {}
+                Button("Look up") {
+                    busy = true
+                    outcome = nil
+                    Task { await lookup() }
+                }
+            } message: {
+                Text("Send +\(number) and a random installation ID to junk.sitekings.net to check the published directory.")
+            }
+        if busy { ProgressView("Checking the directory…") }
+        if let outcome {
+            Text(outcome).font(.footnote).accessibilityIdentifier("numberCheck.directoryResult")
+        }
+    }
+
+    private func lookup() async {
+        defer { busy = false }
+        do {
+            let response = try await CommunityClient.shared.phoneDirectory(
+                mode: .reverse, query: "+\(number)", installID: InstallIDStore().current()
+            )
+            if !response.unlocked {
+                outcome = "The server does not yet support free exact-number lookups."
+            } else if let entry = response.results.first(where: { $0.address == "+\(number)" }) {
+                outcome = "\(entry.reports) reports from \(entry.distinctReporters) installations."
+            } else {
+                outcome = "No match in the published directory."
+            }
+        } catch {
+            outcome = error.localizedDescription
+        }
     }
 }
 
@@ -343,8 +392,10 @@ struct ListBackup: Codable {
     static func decode(_ data: Data) throws -> ListBackup {
         var backup = try JSONDecoder.iso.decode(ListBackup.self, from: data)
         for index in backup.reports.indices {
+            let original = backup.reports[index]
+            let wasShared = original.community == .shared || original.remoteID != nil || original.sharingReason == .previouslyShared
             backup.reports[index].community = .notShared
-            backup.reports[index].sharingReason = .restored
+            backup.reports[index].sharingReason = wasShared ? .previouslyShared : .restored
             backup.reports[index].sharingAttempts = nil
             backup.reports[index].remoteID = nil
         }

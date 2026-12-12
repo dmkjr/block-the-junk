@@ -52,6 +52,12 @@ fun LogScreen(model: AppViewModel) {
     Body {
         TabHeader("Evidence log", "Every junk call, text and email you report.")
         PrimaryButton("Report junk") { model.push(Screen.Report()) }
+        if (model.settings.communityEnabled && model.privateReportsForReview.isNotEmpty()) {
+            JunkCard {
+                LinkRow("Review private reports") { model.push(Screen.PrivateReportReview) }
+                Secondary("Choose what to share, one report at a time.")
+            }
+        }
         if (reports.isEmpty()) {
             JunkCard {
                 Text("Nothing logged yet", Modifier.heading(), style = MaterialTheme.typography.titleLarge)
@@ -183,7 +189,8 @@ fun DetailScreen(model: AppViewModel, id: String, roleTick: Int) {
         Text(report.headline, Modifier.heading(), style = MaterialTheme.typography.headlineSmall)
         Text(formatTime(report.createdAt), color = Junk.secondary)
         model.corroboration(report)?.let { Text(pluralStringResource(R.plurals.corroboration_row, it.reports, it.reports, it.distinctReporters), color = Junk.mint) }
-        if (report.body.isNotBlank() && report.body != report.address) Text(report.body)
+        val repeatsCaller = report.kind == "call" && Numbers.phoneNumber(report.body)?.let { it == Numbers.phoneNumber(report.address) } == true
+        if (report.body.isNotBlank() && report.body != report.address && !repeatsCaller) Text(report.body)
     }
 
     ProtectionReceipt(model, report, screeningOn)

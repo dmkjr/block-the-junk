@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -55,9 +56,9 @@ fun ProtectScreen(model: AppViewModel, roleTick: Int, onRoleChanged: () -> Unit)
         }
     }
     Body {
-        TabHeader("Block The Junk", "Stop junk before it rings.")
-        ProtectionStatusCard(model, roleTick, onRoleChanged)
+        Column(Modifier.statusBarsPadding()) { Eyebrow("Protect") }
         PrimaryButton("Report junk") { model.push(Screen.Report()) }
+        ProtectionStatusCard(model, roleTick, now, onRoleChanged)
         NumberCheckCard(model, roleTick, now)
         FeedStatusCard(model, now)
         BlockOptionsCard(model)
@@ -78,7 +79,7 @@ fun ProtectScreen(model: AppViewModel, roleTick: Int, onRoleChanged: () -> Unit)
 }
 
 @Composable
-fun ProtectionStatusCard(model: AppViewModel, roleTick: Int, onRoleChanged: () -> Unit) {
+fun ProtectionStatusCard(model: AppViewModel, roleTick: Int, now: Long, onRoleChanged: () -> Unit) {
     val context = LocalContext.current
     val held = remember(roleTick) { Device.isScreeningRoleHeld(context) }
     val available = remember(roleTick) { Device.isScreeningRoleAvailable(context) }
@@ -91,14 +92,9 @@ fun ProtectionStatusCard(model: AppViewModel, roleTick: Int, onRoleChanged: () -
             Eyebrow("Phone setup")
             StatusPill(if (held) "Call screening on" else "Call screening off", if (held) Junk.mint else Junk.amber)
         }
-        Text(
-            if (held) "Block The Junk is your call screening app." else "Choose Block The Junk as your call screening app.",
-            modifier = Modifier.heading(),
-            style = MaterialTheme.typography.titleLarge,
-        )
         Secondary(
-            if (held) "Android sends eligible incoming calls to Block The Junk for an on-device check."
-            else "Your rules are saved on this phone. Enable call screening so Android can apply them to eligible incoming calls.",
+            if (held) "Android checks eligible calls on this phone."
+            else "Choose Block The Junk as your call screening app to apply your rules.",
         )
         if (!held) {
             if (available) {
@@ -109,7 +105,7 @@ fun ProtectionStatusCard(model: AppViewModel, roleTick: Int, onRoleChanged: () -
                 Secondary("This phone doesn't offer call screening apps.")
             }
         }
-        if (!canNotify) {
+        if (held && !canNotify) {
             Secondary("Screened-call notifications are off. You can still see activity in Screened calls.")
             SoftButton("Allow notifications") {
                 if (Build.VERSION.SDK_INT >= 33) notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -117,14 +113,19 @@ fun ProtectionStatusCard(model: AppViewModel, roleTick: Int, onRoleChanged: () -
         }
         // Three across breaks words at large text sizes, so stack them there.
         val stats = listOf(
-            Triple("Blocked numbers", model.blockedCount, Junk.coral),
-            Triple("Blocked ranges", model.settings.blockedPrefixes.size, Junk.sky),
-            Triple("Spam labels", model.labelCount, Junk.amber),
+            Triple("On block list", model.blockedCount.toString(), Junk.coral),
+            Triple("Ranges", model.settings.blockedPrefixes.size.toString(), Junk.sky),
+            Triple("Spam labels", when {
+                !model.settings.identifySuspectedSpam -> "Off"
+                model.labelsExpireAt <= now -> "—"
+                else -> model.labelCount.toString()
+            }, Junk.amber),
         )
+        if (model.settings.identifySuspectedSpam && model.labelsExpireAt <= now) Secondary("Update lists to check for spam labels.")
         if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f) {
-            stats.forEach { (label, count, color) -> Stat(label, count.toString(), color, Modifier.fillMaxWidth()) }
+            stats.forEach { (label, count, color) -> Stat(label, count, color, Modifier.fillMaxWidth()) }
         } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            stats.forEach { (label, count, color) -> Stat(label, count.toString(), color, Modifier.weight(1f)) }
+            stats.forEach { (label, count, color) -> Stat(label, count, color, Modifier.weight(1f)) }
         }
     }
 }
@@ -133,7 +134,7 @@ fun ProtectionStatusCard(model: AppViewModel, roleTick: Int, onRoleChanged: () -
 private fun Stat(label: String, value: String, color: Color, modifier: Modifier) {
     Column(modifier.background(Junk.raised, RoundedCornerShape(16.dp)).padding(12.dp).mergedRow("$label: $value"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(value, color = color, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Text(label, color = Junk.secondary, fontSize = 12.sp)
+        Text(label, color = Junk.secondary, fontSize = 12.sp, minLines = 2)
     }
 }
 
@@ -167,7 +168,9 @@ fun NumberCheckCard(model: AppViewModel, roleTick: Int, now: Long) {
                 Outcome.ALLOWED -> "Would ring" to Junk.mint
             }
             Text(title, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = color, fontWeight = FontWeight.SemiBold)
-            Secondary(decision.why.text)
+            if (decision.why == Why.NOT_LISTED && model.settings.identifySuspectedSpam && model.labelsExpireAt <= now) {
+                Secondary(model.labelFreshness(now))
+            } else Secondary(decision.why.text)
             if (!screeningOn) Secondary("Call screening is off. Turn it on to apply these rules.")
             if (decision.why == Why.NOT_LISTED) Secondary("A number can be junk even when no rule matches it.")
             when {
