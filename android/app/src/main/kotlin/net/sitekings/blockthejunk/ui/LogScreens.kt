@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -50,7 +51,7 @@ import net.sitekings.blockthejunk.core.StateComplaintRoute
 fun LogScreen(model: AppViewModel) {
     val reports = model.vault.visibleReports
     Body {
-        TabHeader("Evidence log", "Every junk call, text and email you report.")
+        Column(Modifier.statusBarsPadding()) { Eyebrow("Log") }
         PrimaryButton("Report junk") { model.push(Screen.Report()) }
         if (model.settings.communityEnabled && model.privateReportsForReview.isNotEmpty()) {
             JunkCard {
@@ -69,6 +70,12 @@ fun LogScreen(model: AppViewModel) {
     }
 }
 
+private val JunkReport.displayBody: String?
+    get() = body.takeUnless { text ->
+        text.isBlank() || text == address ||
+            (kind == "call" && Numbers.phoneNumber(text)?.let { it == Numbers.phoneNumber(address) } == true)
+    }
+
 @Composable
 private fun ReportRow(model: AppViewModel, report: JunkReport) {
     val corroboration = model.corroboration(report)
@@ -83,7 +90,7 @@ private fun ReportRow(model: AppViewModel, report: JunkReport) {
         stringResource(R.string.cd_report_row, kindLabel, report.headline, formatTime(report.createdAt)),
         communityLabel.ifEmpty { null },
         corroborationText,
-        report.body.takeIf { it.isNotBlank() && it != report.address },
+        report.displayBody,
     ).joinToString(" ")
     val openLabel = stringResource(R.string.cd_report_row_open)
     // One TalkBack item for the whole row, with a short description and a clear action instead of five separate texts.
@@ -94,9 +101,7 @@ private fun ReportRow(model: AppViewModel, report: JunkReport) {
             if (report.community == CommunityStatus.WAITING) StatusPill("Waiting to share", Junk.amber)
         }
         Text(report.headline, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (report.body.isNotBlank() && report.body != report.address) {
-            Text(report.body, color = Junk.secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
+        report.displayBody?.let { Text(it, color = Junk.secondary, maxLines = 2, overflow = TextOverflow.Ellipsis) }
         corroborationText?.let { Text(it, color = Junk.mint, style = MaterialTheme.typography.bodySmall) }
         Text(formatTime(report.createdAt), color = Junk.secondary, style = MaterialTheme.typography.bodySmall)
     }
@@ -189,8 +194,7 @@ fun DetailScreen(model: AppViewModel, id: String, roleTick: Int) {
         Text(report.headline, Modifier.heading(), style = MaterialTheme.typography.headlineSmall)
         Text(formatTime(report.createdAt), color = Junk.secondary)
         model.corroboration(report)?.let { Text(pluralStringResource(R.plurals.corroboration_row, it.reports, it.reports, it.distinctReporters), color = Junk.mint) }
-        val repeatsCaller = report.kind == "call" && Numbers.phoneNumber(report.body)?.let { it == Numbers.phoneNumber(report.address) } == true
-        if (report.body.isNotBlank() && report.body != report.address && !repeatsCaller) Text(report.body)
+        report.displayBody?.let { Text(it) }
     }
 
     ProtectionReceipt(model, report, screeningOn)

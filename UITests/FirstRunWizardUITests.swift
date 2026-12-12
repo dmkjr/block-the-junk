@@ -73,7 +73,7 @@ final class FirstRunWizardUITests: XCTestCase {
         let review = app.buttons["recentCallers.review.18035550123"]
         app.scrollTo(review)
         review.tap()
-        XCTAssertTrue(app.navigationBars["Evidence detail"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.navigationBars["Report receipt"].waitForExistence(timeout: 4))
     }
 
     func testCarrierReportShowsSendAndCopySenderActions() {

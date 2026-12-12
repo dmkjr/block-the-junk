@@ -535,9 +535,9 @@ struct LogView: View {
                     .evidenceListRow()
                     .accessibilityIdentifier("reports.privateReview")
                 }
-                LogHero(reportCount: reports.count, weeklyCount: reportsThisWeek).evidenceListRow()
                 if reports.isEmpty {
-                    EmptyLogView().evidenceListRow()
+                    Text("Calls, texts and emails you save will appear here. Tap a report to review its receipt.")
+                        .foregroundStyle(JunkTheme.secondaryText).evidenceListRow()
                 } else {
                     logHeading.evidenceListRow()
                     ForEach(reports) { report in
@@ -601,12 +601,12 @@ struct LogView: View {
 
     private var logHeading: some View {
         HStack {
-            Text("YOUR EVIDENCE LOG")
+            Text("LOG")
                 .font(.caption.weight(.bold))
                 .tracking(1.2)
                 .foregroundStyle(JunkTheme.secondaryText)
             Spacer()
-            Text("\(reports.count) total")
+            Text("\(reports.count) total · \(reportsThisWeek) this week")
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(JunkTheme.secondaryText)
         }
@@ -772,64 +772,6 @@ private extension View {
     private func hidesRowChevron() -> some View { navigationLinkIndicatorVisibility(.hidden) }
 }
 
-private struct LogHero: View {
-    let reportCount: Int
-    let weeklyCount: Int
-
-    var body: some View {
-        JunkCard {
-            VStack(alignment: .leading, spacing: 18) {
-                HStack(alignment: .center, spacing: 16) {
-                    VStack(alignment: .leading, spacing: 7) {
-                        Eyebrow(text: "Your consumer shield")
-                        Text("Turn junk into evidence.")
-                            .font(.system(size: 30, weight: .bold, design: .rounded))
-                            .foregroundStyle(JunkTheme.text)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Text("Save the evidence and choose where to send it.")
-                            .font(.subheadline)
-                            .foregroundStyle(JunkTheme.secondaryText)
-                    }
-                    Spacer(minLength: 0)
-                    JunkHeroArtwork(compact: true)
-                }
-                HStack(spacing: 10) {
-                    metric(value: "\(reportCount)", label: "saved", icon: "archivebox.fill")
-                    metric(value: "\(weeklyCount)", label: "this week", icon: "calendar")
-                }
-            }
-        }
-    }
-
-    private func metric(value: String, label: String, icon: String) -> some View {
-        HStack(spacing: 9) {
-            Image(systemName: icon).foregroundStyle(JunkTheme.mint)
-            Text(value).font(.headline.monospacedDigit()).foregroundStyle(JunkTheme.text)
-            Text(label).font(.caption).foregroundStyle(JunkTheme.secondaryText)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(Capsule().fill(JunkTheme.raised))
-    }
-}
-
-private struct EmptyLogView: View {
-    var body: some View {
-        VStack(spacing: 14) {
-            JunkCard {
-                VStack(alignment: .leading, spacing: 18) {
-                    Eyebrow(text: "How it works")
-                    FeatureRow(number: "01", title: "Capture", detail: "Log a call, paste a message, or share directly from Messages.", icon: "square.and.pencil")
-                    Divider().overlay(JunkTheme.line)
-                    FeatureRow(number: "02", title: "Share", detail: "Optional. If you turn it on, the sender and message join the shared database that powers community blocking.", icon: "person.3.fill", color: JunkTheme.sky)
-                    Divider().overlay(JunkTheme.line)
-                    FeatureRow(number: "03", title: "Send to more places", detail: "Prepare an FCC complaint from your profile or open the other reporting options.", icon: "paperplane.fill", color: JunkTheme.coral)
-                }
-            }
-        }
-    }
-}
-
 private struct ReportRow: View {
     let report: JunkReport
     let lookup: CommunityClient.Lookup?
@@ -914,7 +856,6 @@ struct AddView: View {
                 ScrollViewReader { proxy in
                     ScrollView {
                         VStack(alignment: .leading, spacing: 18) {
-                            AddHero()
                             typePicker
                             if kind == "call", !opensFromRecentCallers {
                                 RecentCallersLink()
@@ -1117,21 +1058,6 @@ struct AddView: View {
     }
 }
 
-private struct AddHero: View {
-    var body: some View {
-        HStack(spacing: 14) {
-            JunkHeroArtwork(compact: true)
-            VStack(alignment: .leading, spacing: 7) {
-                Eyebrow(text: "Capture it while it is fresh")
-                Text("Build a clean record in under a minute.").font(.title2.bold()).foregroundStyle(JunkTheme.text)
-                Text("A sender and message are enough to start. Add context if it helps tell the story.")
-                    .font(.subheadline).foregroundStyle(JunkTheme.secondaryText)
-            }
-        }
-        .padding(.vertical, 6)
-    }
-}
-
 struct ReportDetail: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
@@ -1168,7 +1094,7 @@ struct ReportDetail: View {
             }
             .scrollDismissesKeyboard(.interactively)
         }
-        .navigationTitle("Evidence detail")
+        .navigationTitle("Report receipt")
         .navigationBarTitleDisplayMode(.inline)
         .junkNavigationStyle()
         .toolbar {
@@ -1305,9 +1231,9 @@ struct GuideView: View {
             JunkBackground()
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    guideHero
                     captureOptions
-                    nextSteps
+                    Text("Saving a call adds it to your personal block list. Community sharing is optional. Review official complaints separately before sending.")
+                        .foregroundStyle(JunkTheme.secondaryText)
                     limitsCard
                     Button(action: addAction) {
                         PrimaryButtonLabel(title: "Report junk now", icon: "plus")
@@ -1322,20 +1248,6 @@ struct GuideView: View {
         .junkNavigationStyle()
     }
 
-    private var guideHero: some View {
-        JunkCard {
-            HStack(spacing: 18) {
-                JunkHeroArtwork(compact: true)
-                VStack(alignment: .leading, spacing: 8) {
-                    Eyebrow(text: "You stay in control")
-                    Text("One place for every unwanted call, text, and email.").font(.title2.bold())
-                    Text("Block The Junk turns scattered spam into a useful evidence trail.")
-                        .font(.subheadline).foregroundStyle(JunkTheme.secondaryText)
-                }
-            }
-        }
-    }
-
     private var captureOptions: some View {
         JunkCard {
             VStack(alignment: .leading, spacing: 18) {
@@ -1344,26 +1256,7 @@ struct GuideView: View {
                 Divider().overlay(JunkTheme.line)
                 FeatureRow(number: "02", title: "Use Shortcuts", detail: "The app adds Log junk and Log a junk call actions. No shortcut file import is needed.", icon: "square.stack.3d.up.fill")
                 Divider().overlay(JunkTheme.line)
-                FeatureRow(number: "03", title: "Enter it here", detail: "Choose Report, paste the content, and add whatever context you remember.", icon: "keyboard.fill", color: JunkTheme.coral)
-            }
-        }
-    }
-
-    private var nextSteps: some View {
-        JunkCard {
-            VStack(alignment: .leading, spacing: 16) {
-                Eyebrow(text: "From evidence to action")
-                Text("Save once. Send everywhere.").font(.title3.bold())
-                Text("Each entry becomes a dated record. Prepare it for the FCC, the FTC, or your carrier and review it before sending.")
-                    .font(.subheadline).foregroundStyle(JunkTheme.secondaryText)
-                HStack(spacing: 10) {
-                    StatusPill(text: "Capture", color: JunkTheme.sky)
-                    Image(systemName: "arrow.right").foregroundStyle(JunkTheme.secondaryText)
-                    StatusPill(text: "Share")
-                    Image(systemName: "arrow.right").foregroundStyle(JunkTheme.secondaryText)
-                    StatusPill(text: "Send", color: JunkTheme.coral)
-                }
-                .frame(maxWidth: .infinity)
+                FeatureRow(number: "03", title: "Enter it here", detail: "Choose Report junk, paste the content, and add whatever context you remember.", icon: "keyboard.fill", color: JunkTheme.coral)
             }
         }
     }
