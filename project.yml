@@ -10,12 +10,12 @@ settings:
     SWIFT_VERSION: "5.0"
     TARGETED_DEVICE_FAMILY: "1,2"
     CODE_SIGN_STYLE: Automatic
-    MARKETING_VERSION: "1.0.0"
-    CURRENT_PROJECT_VERSION: "20"
+    MARKETING_VERSION: "1.0.1"
+    CURRENT_PROJECT_VERSION: "22"
   configs:
     Release:
       CODE_SIGN_STYLE: Manual
-      "CODE_SIGN_IDENTITY[sdk=iphoneos*]": "Apple Distribution: SiteKings LLC. (37Y7346V62)"
+      "CODE_SIGN_IDENTITY[sdk=iphoneos*]": "Apple Distribution: David Kornahrens (37Y7346V62)"
       DEVELOPMENT_TEAM: 37Y7346V62
 targets:
   ReportTheJunk:
@@ -67,8 +67,8 @@ targets:
       configs:
         Release:
           CODE_SIGN_STYLE: Manual
-          CODE_SIGN_IDENTITY: "Apple Distribution: SiteKings LLC. (37Y7346V62)"
-          PROVISIONING_PROFILE_SPECIFIER: "Block The Junk SK App Store"
+          CODE_SIGN_IDENTITY: "Apple Distribution: David Kornahrens (37Y7346V62)"
+          PROVISIONING_PROFILE_SPECIFIER: "Report the Junk App Store m5"
   ReportShare:
     type: app-extension
     platform: iOS
@@ -106,8 +106,8 @@ targets:
       configs:
         Release:
           CODE_SIGN_STYLE: Manual
-          CODE_SIGN_IDENTITY: "Apple Distribution: SiteKings LLC. (37Y7346V62)"
-          PROVISIONING_PROFILE_SPECIFIER: "Block The Junk Share SK App Store"
+          CODE_SIGN_IDENTITY: "Apple Distribution: David Kornahrens (37Y7346V62)"
+          PROVISIONING_PROFILE_SPECIFIER: "Report the Junk Share App Store m5"
   ReportBlocker:
     type: app-extension
     platform: iOS
@@ -140,8 +140,8 @@ targets:
       configs:
         Release:
           CODE_SIGN_STYLE: Manual
-          CODE_SIGN_IDENTITY: "Apple Distribution: SiteKings LLC. (37Y7346V62)"
-          PROVISIONING_PROFILE_SPECIFIER: "Block The Junk Blocker SK App Store"
+          CODE_SIGN_IDENTITY: "Apple Distribution: David Kornahrens (37Y7346V62)"
+          PROVISIONING_PROFILE_SPECIFIER: "Block The Junk Blocker App Store m5"
   ReportNative:
     type: app-extension
     platform: iOS
@@ -176,8 +176,8 @@ targets:
       configs:
         Release:
           CODE_SIGN_STYLE: Manual
-          CODE_SIGN_IDENTITY: "Apple Distribution: SiteKings LLC. (37Y7346V62)"
-          PROVISIONING_PROFILE_SPECIFIER: "Block The Junk Native Report SK App Store"
+          CODE_SIGN_IDENTITY: "Apple Distribution: David Kornahrens (37Y7346V62)"
+          PROVISIONING_PROFILE_SPECIFIER: "Block The Junk Native Report App Store m5"
   ReportFilter:
     type: app-extension
     platform: iOS
@@ -211,8 +211,8 @@ targets:
       configs:
         Release:
           CODE_SIGN_STYLE: Manual
-          CODE_SIGN_IDENTITY: "Apple Distribution: SiteKings LLC. (37Y7346V62)"
-          PROVISIONING_PROFILE_SPECIFIER: "Block The Junk Message Filter SK App Store"
+          CODE_SIGN_IDENTITY: "Apple Distribution: David Kornahrens (37Y7346V62)"
+          PROVISIONING_PROFILE_SPECIFIER: "Block The Junk Message Filter App Store m5"
   ReportTheJunkTests:
     type: bundle.unit-test
     platform: iOS
