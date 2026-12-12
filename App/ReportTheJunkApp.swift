@@ -49,7 +49,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var communityLookups: [String: CommunityClient.Lookup] = [:]
     private var communityRequests: [String: Task<Void, Never>] = [:]
     private var communityLookupDates: [String: Date] = [:]
-    let protection = CallProtection()
+    let protection: CallProtection
     private var lastActive: Date?
     private let presenceToken = InstallIDStore(key: InstallIDStore.devicePresenceKey)
     private var lastPresenceDay: Int?
@@ -64,6 +64,7 @@ final class AppModel: ObservableObject {
         }
         vault = JunkStore.load()
         settings = SettingsStore.load()
+        protection = CallProtection()
     }
 
     func reload() {
