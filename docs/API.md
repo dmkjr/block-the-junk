@@ -1,4 +1,4 @@
-# Report the Junk community API (v1)
+# Block the Junk community API (v1)
 
 Public base URL: `https://junk.sitekings.net`. Cloudflare Worker + D1, source in `server/`.
 
@@ -16,6 +16,7 @@ Submit one junk report to the shared database.
 ```json
 {
   "install_id": "uuid-v4",
+  "client_report_id": "optional UUID v4, stable across retries",
   "kind": "call" | "text" | "email",
   "address": "+18435551234 | 843-555-1234 | spam@example.com",
   "body": "optional message text, max 4000 chars",
@@ -28,6 +29,7 @@ Submit one junk report to the shared database.
 Server normalizes `address`: calls/texts to E.164 (US 10-digit gets +1; short codes kept as digits), emails lowercased.
 Rejects empty/invalid addresses and unknown `kind` with 400.
 Rate limit: 60 reports per install per hour, 429 beyond.
+On retry, send the same client_report_id with the same install ID. The original receipt remains valid until deletion, including after ten minutes. Changing the sender or kind with the same key returns 409.
 A repeat of the same install + address + kind within 10 minutes is deduplicated (returns the existing id).
 
 200:
@@ -114,3 +116,12 @@ community-only CSV remains at `GET /v1/public/blocklist.csv`.
 
 - [FTC Do Not Call Reported Calls daily files](https://www.ftc.gov/policy-notices/open-government/data-sets/do-not-call-data)
 - [FCC Consumer Complaints Data for Unwanted Calls](https://opendata.fcc.gov/Consumer/Consumer-Complaints-Data-Unwanted-Calls/vakf-fz8e)
+
+
+## Understanding the private overview
+
+The existing authenticated overview includes aggregate community_numbers. Below threshold means an eligible number needs more distinct installations. Awaiting review counts candidates in the human review queue before its display limit. Confirmed is the size of the app blocklist. Protected, suppressed and reassigned numbers are excluded. These figures measure participation and review, never prevented calls. Legacy public exports can have different eligibility. A community warning can precede approval for blocking.
+
+## Checking a single number
+
+POST /v1/mobile/phone-directory with mode reverse and a full US phone number returns public totals without a contribution requirement. On a new installation required is zero for this request. Detailed profiles and mobile prefix searches still require three corroborated numbers. The server checks eligibility on each request. Local protection checks need no server call.
