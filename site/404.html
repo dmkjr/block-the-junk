@@ -7,8 +7,7 @@
   <title>Page not found — Block the Junk</title>
   <meta name="description" content="That page is not on Block the Junk.">
   <link rel="icon" href="/assets/mark.png">
-  <link rel="stylesheet" href="/assets/site.css?v=index1">
-  <script>document.documentElement.classList.add("js");</script>
+  <link rel="stylesheet" href="/assets/site.css?v=app-first">
 </head>
 <body>
   <svg class="filters" aria-hidden="true">
@@ -19,17 +18,17 @@
   </svg>
   <a class="skip" href="#main">Skip to content</a>
   <header class="wrap site-header">
-    <a class="brand" href="/"><img src="/assets/mark.png" alt="">Block the Junk</a>
+    <a class="brand" href="/">
+      <img src="/assets/mark.png" alt="" width="44" height="44">
+      <span>Block the Junk<span class="byline">By SiteKings</span></span>
+    </a>
     <nav class="nav" aria-label="Pages">
-      <a href="/">Home</a>
-      <a href="/how-the-data-works/">How the data works</a>
       <a href="/app/">The app</a>
       <a href="/data/">Data</a>
     </nav>
   </header>
   <main id="main" class="wrap">
     <section>
-      <p class="kicker"><a href="https://sitekings.net" target="_blank" rel="noopener noreferrer">By SiteKings</a></p>
       <h1>That page is not here.</h1>
       <svg class="chalk-line" viewBox="0 0 320 18" aria-hidden="true">
         <path pathLength="100" d="M4 8 C 48 4, 70 14, 130 8 S 230 3, 316 10"/>
@@ -40,12 +39,18 @@
   </main>
   <footer class="wrap site-footer">
     <div class="row">
-      <strong>Block the Junk</strong>
-      <p class="kicker"><a href="https://sitekings.net" target="_blank" rel="noopener noreferrer">By SiteKings</a></p>
+      <strong>Block the Junk <a class="byline" href="https://sitekings.net/">By SiteKings</a></strong>
+      <nav class="footer-links" aria-label="Site information">
+        <a href="/privacy/">Privacy</a>
+        <a href="https://github.com/dmkjr/block-the-junk">Source code</a>
+        <a href="https://sitekings.net/contact/">Contact</a>
+      </nav>
     </div>
-    <p><a href="/privacy/">Privacy</a> · <a href="https://junk.sitekings.net/v1/public/screening.csv">Screening feed</a> · <a href="https://junk.sitekings.net/v1/public/blocklist.csv">Community feed</a></p>
-    <p>Feed rows are reports, not proof about any business or person. Caller ID can be spoofed. Agency records are unverified.</p>
+    <nav class="footer-links" aria-label="Public data">
+      <a href="/how-the-data-works/">How the data works</a>
+      <a href="https://junk.sitekings.net/v1/public/screening.csv">Screening feed</a>
+      <a href="https://junk.sitekings.net/v1/public/blocklist.csv">Community feed</a>
+    </nav>
   </footer>
-  <script src="/assets/site.js?v=index1"></script>
 </body>
 </html>

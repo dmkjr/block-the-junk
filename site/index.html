@@ -4,17 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Block the Junk</title>
-  <meta name="description" content="Block the Junk explains unwanted-call reports, publishes a phone-number feed, and links to the free Report the Junk app on the App Store.">
+  <meta name="description" content="Block the Junk is a free, open source app for call protection, private spam logging, and help filing complaints.">
   <link rel="canonical" href="https://blockthejunk.com/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Block the Junk">
   <meta property="og:url" content="https://blockthejunk.com/">
   <meta property="og:title" content="Block the Junk">
-  <meta property="og:description" content="Block the Junk explains unwanted-call reports, publishes a phone-number feed, and links to the free Report the Junk app on the App Store.">
+  <meta property="og:description" content="Block the Junk is a free, open source app for call protection, private spam logging, and help filing complaints.">
   <meta property="og:image" content="https://blockthejunk.com/assets/mark.png">
   <link rel="icon" href="/assets/mark.png">
-  <link rel="stylesheet" href="/assets/site.css?v=screening1">
-  <script>document.documentElement.classList.add("js");</script>
+  <link rel="stylesheet" href="/assets/site.css?v=app-first">
 </head>
 <body>
   <svg class="filters" aria-hidden="true">
@@ -25,174 +24,93 @@
   </svg>
   <a class="skip" href="#main">Skip to content</a>
   <header class="wrap site-header">
-    <a class="brand" href="/"><img src="/assets/mark.png" alt="">Block the Junk</a>
+    <a class="brand" href="/">
+      <img src="/assets/mark.png" alt="" width="44" height="44">
+      <span>Block the Junk<span class="byline">By SiteKings</span></span>
+    </a>
     <nav class="nav" aria-label="Pages">
-      <a href="/" aria-current="page">Home</a>
-      <a href="/how-the-data-works/">How the data works</a>
       <a href="/app/">The app</a>
       <a href="/data/">Data</a>
     </nav>
   </header>
-  <main id="main">
+  <main id="main" class="home">
     <div class="hero">
       <div class="wrap hero-grid">
-        <figure class="mark-wrap">
-          <svg class="doodle" viewBox="0 0 180 180" aria-hidden="true">
-            <path pathLength="100" d="M90 16c32 3 58 26 64 58 6 34-16 66-50 74-36 8-70-14-78-48C18 62 48 18 90 16z"/>
-            <path class="mint" pathLength="100" d="M28 150c18-8 22 10 40 4"/>
-          </svg>
-          <img class="mark" src="/assets/mark.png" alt="">
-        </figure>
-        <div>
-          <p class="kicker"><a href="https://sitekings.net" target="_blank" rel="noopener noreferrer">By SiteKings</a></p>
-          <h1>Block the junk.</h1>
+        <div class="hero-copy">
+          <h1>Less junk.<br>Fewer rings.</h1>
           <svg class="chalk-line" viewBox="0 0 320 18" aria-hidden="true">
             <path pathLength="100" d="M4 8 C 48 4, 70 14, 130 8 S 230 3, 316 10"/>
             <path class="soft" pathLength="100" d="M10 13 C 80 16, 160 8, 300 12"/>
           </svg>
-          <p class="lede">A call nobody reports is a call nobody can trace. Log one, and it starts counting.</p>
-          <a class="button store-button" href="https://apps.apple.com/us/app/block-the-junk/id6838997393" target="_blank" rel="noopener noreferrer"><span class="store-sub">Download on the</span><span class="store-main">App Store</span></a>
+          <p class="lede">Block unwanted calls. Keep a private log of calls, texts, and emails, and file reports when you choose.</p>
+          <div class="store-links">
+            <a class="button store-button" href="https://apps.apple.com/us/app/block-the-junk/id6838997393"><span class="store-sub">Download on the</span><span class="store-main">App Store</span></a>
+            <a class="button store-button" href="https://play.google.com/store/apps/details?id=net.sitekings.blockthejunk"><span class="store-sub">Get it on</span><span class="store-main">Google Play</span></a>
+          </div>
+          <p class="app-summary">Free and <a href="https://github.com/dmkjr/block-the-junk">open source</a>. No account or ads.</p>
         </div>
+        <figure class="mark-wrap" aria-hidden="true">
+          <svg class="doodle" viewBox="0 0 180 180">
+            <path pathLength="100" d="M90 16c32 3 58 26 64 58 6 34-16 66-50 74-36 8-70-14-78-48C18 62 48 18 90 16z"/>
+            <path class="mint" pathLength="100" d="M28 150c18-8 22 10 40 4"/>
+          </svg>
+          <img class="mark" src="/assets/mark.png" alt="" width="256" height="256">
+        </figure>
       </div>
     </div>
+
     <div class="wrap">
-      <section class="stats" aria-label="Counts">
-        <ol>
-          <li>
-            <p class="num" data-count="1878166">1,878,166</p>
-            <p class="label">complaint records in the FCC Unwanted Calls open data set</p>
-            <p class="source">FCC Unwanted Calls open data set. The FCC does not verify these complaints. <a href="https://opendata.fcc.gov/d/vakf-fz8e">opendata.fcc.gov/d/vakf-fz8e</a></p>
-            <p class="asof">as of Dec 7, 2026</p>
-          </li>
-          <li>
-            <p class="num phrase">Over 2.6 million</p>
-            <p class="label">Do Not Call complaints to the FTC in fiscal year 2025</p>
-            <p class="source">FTC National Do Not Call Registry Data Book FY2025. Complaints are unverified. <a href="https://www.ftc.gov/reports/national-do-not-call-registry-data-book-fiscal-year-2025">ftc.gov data book</a></p>
-            <p class="asof">as of Nov 30, 2026</p>
-          </li>
-          <li>
-            <p class="num" data-screening-count>16,709</p>
-            <p class="label">numbers in our screening feed</p>
-            <p class="source">Our feed, one row per number. <a href="https://junk.sitekings.net/v1/public/screening.csv">screening.csv</a></p>
-            <p class="asof" data-screening-date>as of Dec 7, 2026</p>
-          </li>
-        </ol>
+      <section class="home-choices" id="how-to" aria-labelledby="choices-title">
+        <h2 id="choices-title">You decide what happens next</h2>
+        <dl class="choices">
+          <div>
+            <dt>Save it privately</dt>
+            <dd>Keep a record of an unwanted call, text, or email on your device.</dd>
+          </div>
+          <div>
+            <dt>Share with the community</dt>
+            <dd>Opt in to share new reports with Block the Junk when you save them.</dd>
+          </div>
+          <div>
+            <dt>File an official complaint</dt>
+            <dd>Prepare a complaint, then review and submit it yourself through the agency.</dd>
+          </div>
+          <div>
+            <dt>Set up call protection</dt>
+            <dd>Turn it on to block numbers you choose. You can also opt in to block confirmed community spam.</dd>
+          </div>
+        </dl>
+        <a href="/app/">See how the app works</a>
       </section>
 
-      <section class="reveal" aria-labelledby="split-title">
-        <h2 id="split-title">What the FCC file contains</h2>
-        <p class="intro">The same open-data file splits those 1,878,166 records into three labels. The bars are shares of that total. They are complaint categories, not verified findings.</p>
-        <ol class="bars">
-          <li>
-            <span>Unwanted Calls</span>
-            <span class="bar"><span style="--w:83.3%"></span></span>
-            <span class="bar-n">1,564,672</span>
-          </li>
-          <li>
-            <span>Telemarketing, including do not call and spoofing</span>
-            <span class="bar"><span style="--w:11.2%"></span></span>
-            <span class="bar-n">210,892</span>
-          </li>
-          <li>
-            <span>Robocalls</span>
-            <span class="bar"><span style="--w:5.5%"></span></span>
-            <span class="bar-n">102,602</span>
-          </li>
-        </ol>
-        <p class="cite"><a href="https://opendata.fcc.gov/d/vakf-fz8e">FCC Unwanted Calls open data set</a>, view metadata, retrieved Dec 7, 2026. The set’s rowsUpdatedAt stamp is 2026-12-07T05:36:24Z. The three counts add up to the total.</p>
-      </section>
-
-      <section class="reveal">
-        <h2>Why this matters</h2>
-        <div class="cards">
-          <article class="card">
-            <svg class="icon" viewBox="0 0 64 64" aria-hidden="true">
-              <path pathLength="100" d="M16 14v34M26 14v34M36 14v34M46 14v34M12 44L52 16"/>
-            </svg>
-            <h3>Reports are how a pattern shows up.</h3>
-            <p>The FTC says it has sued hundreds of companies and people behind unwanted calls. Illegal callers have paid more than $290 million in judgments, and the FTC has stopped people responsible for billions of robocalls.</p>
-            <p class="cite">FTC National Do Not Call Registry FAQ, retrieved Nov 30, 2026. <a href="https://consumer.ftc.gov/national-do-not-call-registry-faqs">consumer.ftc.gov</a></p>
-          </article>
-          <article class="card">
-            <svg class="icon" viewBox="0 0 64 64" aria-hidden="true">
-              <path pathLength="100" d="M14 42c2-16 12-24 22-24 8 0 12 6 12 6l6-4-8 14s-6 12-16 12c-8 0-16-4-16-4"/>
-              <path pathLength="100" d="M44 12c8 6 10 16 4 22"/>
-            </svg>
-            <h3>The number on the screen is not the caller.</h3>
-            <p>Caller ID is easy to fake. One report proves nothing about a business or a person. We do not name companies. We publish numbers people reported, and how often.</p>
-            <p class="cite">Same FTC FAQ: caller ID can be spoofed. Retrieved Nov 30, 2026.</p>
-          </article>
-          <article class="card">
-            <svg class="icon" viewBox="0 0 64 64" aria-hidden="true">
-              <path pathLength="100" d="M32 12a20 20 0 1 1-14 6"/>
-              <path pathLength="100" d="M18 46 L46 18"/>
-            </svg>
-            <h3>The Registry does not block calls.</h3>
-            <p>DoNotCall.gov is free. The FTC says it is meant to stop sales calls from companies that follow the law. It does not block calls, and it does not stop illegal calls. The FTC releases reported numbers each weekday, by about noon Eastern, and carriers use them to block calls. Our feed is that idea at a smaller scale. The complaints are still unverified.</p>
-            <p class="cite">FTC FAQ and the <a href="https://www.ftc.gov/developer/api/v0/endpoints/do-not-call-dnc-reported-calls-data-api">Do Not Call reported-calls API</a>, retrieved Nov 30, 2026. That page says the file is typically updated each weekday by about noon Eastern, with weekend data on Monday.</p>
-          </article>
-        </div>
-      </section>
-
-      <section class="reveal">
-        <h2>How the data works</h2>
-        <p class="intro">You log a call. If you choose to, you file it with the FCC under your own name. The FCC and the FTC publish reports as open data. They are unverified on purpose. We read those public files and publish numbers that show up in them. The app can read that feed.</p>
-        <a href="/how-the-data-works/">Read the longer version</a>
-      </section>
-
-      <section class="reveal">
-        <h2>What we do not do</h2>
-        <ul class="plain">
-          <li>We do not treat a reported number as proof about a business or a person.</li>
-          <li>We do not listen to the call. The app logs what you save. If Call Protection is on, iOS can check the caller ID against the list. The app does not receive the call.</li>
-          <li>We do not file with the FCC unless you mean to send it. The declaration on the form stays yours.</li>
-          <li>We do not sell your log. Your name and contact details stay on your phone. If the community database is on, saving a report sends the sender, the message, and the time.</li>
-          <li>We do not promise the FCC will call you back.</li>
-        </ul>
-      </section>
-
-      <section class="reveal split">
+      <section class="home-data" aria-labelledby="screening-title">
         <div>
-          <h2>Report the Junk</h2>
-          <p>Report the Junk keeps a private log of unwanted phone calls. Share a number into the app, or run the Log junk call shortcut. Texts and emails can be logged the same way. When your name and address are filled in, you can file that report with the FCC. The declaration on the form stays yours.</p>
-          <p>The app is free. There are no ads and no data sales.</p>
-          <a class="button" href="/app/">About the app</a>
+          <p class="screening-number" data-screening-count>16,709</p>
+          <h2 id="screening-title">Phone numbers in the screening feed</h2>
+          <p class="asof" data-screening-date>As of Dec 7, 2026</p>
         </div>
-        <div class="card">
-          <p class="kicker"><a href="https://sitekings.net" target="_blank" rel="noopener noreferrer">By SiteKings</a></p>
-          <h3>Free on the App Store.</h3>
-          <p>The listing is live. <a href="https://apps.apple.com/us/app/block-the-junk/id6838997393" target="_blank" rel="noopener noreferrer">Download on the App Store</a> — free, no ads, no in-app purchases.</p>
-        </div>
-      </section>
-
-      <section class="reveal" id="how-to">
-        <h2>How to use it</h2>
-        <p class="intro">Three steps in Report the Junk. The pictures are sample screens. The numbers and messages in them are examples, not live reports, and they are not findings about anyone.</p>
-        <div class="use">
-          <figure>
-            <img src="/assets/use/log.png" alt="Report the Junk log screen with sample saved reports" width="506" height="1100">
-            <figcaption>The log keeps what you saved. A sample entry can show as shared, or waiting.</figcaption>
-          </figure>
-          <figure>
-            <img src="/assets/use/report.png" alt="Report the Junk form for a call, text, or email" width="506" height="1100">
-            <figcaption>Log a call, a text, or an email. Your name stays on the iPhone.</figcaption>
-          </figure>
-          <figure>
-            <img src="/assets/use/where.png" alt="Report the Junk screen for where reports go" width="506" height="1100">
-            <figcaption>Each destination has its own switch. The community database can send a saved report. An FCC or FTC complaint stays a step you send.</figcaption>
-          </figure>
+        <div>
+          <p>Recent FCC and FTC complaints help flag suspected spam. Those complaints are unverified, and a screening label alone won’t block a call.</p>
+          <a href="/how-the-data-works/">How the data works</a>
         </div>
       </section>
     </div>
   </main>
   <footer class="wrap site-footer">
     <div class="row">
-      <strong>Block the Junk</strong>
-      <p class="kicker"><a href="https://sitekings.net" target="_blank" rel="noopener noreferrer">By SiteKings</a></p>
+      <strong>Block the Junk <a class="byline" href="https://sitekings.net/">By SiteKings</a></strong>
+      <nav class="footer-links" aria-label="Site information">
+        <a href="/privacy/">Privacy</a>
+        <a href="https://github.com/dmkjr/block-the-junk">Source code</a>
+        <a href="https://sitekings.net/contact/">Contact</a>
+      </nav>
     </div>
-    <p><a href="/privacy/">Privacy</a> · <a href="https://junk.sitekings.net/v1/public/screening.csv">Screening feed</a> · <a href="https://junk.sitekings.net/v1/public/blocklist.csv">Community feed</a></p>
-    <p>Feed rows are reports, not proof about any business or person. Caller ID can be spoofed. Agency records are unverified.</p>
+    <nav class="footer-links" aria-label="Public data">
+      <a href="/how-the-data-works/">How the data works</a>
+      <a href="https://junk.sitekings.net/v1/public/screening.csv">Screening feed</a>
+      <a href="https://junk.sitekings.net/v1/public/blocklist.csv">Community feed</a>
+    </nav>
   </footer>
-  <script src="/assets/site.js?v=screening1"></script>
+  <script src="/assets/site.js?v=app-first"></script>
 </body>
 </html>

@@ -4,17 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Privacy — Block the Junk</title>
-  <meta name="description" content="What Block the Junk keeps on your iPhone, what a saved report can send, and how to turn sharing off or delete it.">
+  <meta name="description" content="What Block the Junk keeps on your device, what a saved report can send, and how to manage or delete shared information.">
   <link rel="canonical" href="https://blockthejunk.com/privacy/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Block the Junk">
   <meta property="og:url" content="https://blockthejunk.com/privacy/">
   <meta property="og:title" content="Privacy — Block the Junk">
-  <meta property="og:description" content="What Block the Junk keeps on your iPhone, what a saved report can send, and how to turn sharing off or delete it.">
+  <meta property="og:description" content="What Block the Junk keeps on your device, what a saved report can send, and how to manage or delete shared information.">
   <meta property="og:image" content="https://blockthejunk.com/assets/mark.png">
   <link rel="icon" href="/assets/mark.png">
-  <link rel="stylesheet" href="/assets/site.css?v=index1">
-  <script>document.documentElement.classList.add("js");</script>
+  <link rel="stylesheet" href="/assets/site.css?v=app-first">
 </head>
 <body>
   <svg class="filters" aria-hidden="true">
@@ -25,52 +24,52 @@
   </svg>
   <a class="skip" href="#main">Skip to content</a>
   <header class="wrap site-header">
-    <a class="brand" href="/"><img src="/assets/mark.png" alt="">Block the Junk</a>
+    <a class="brand" href="/">
+      <img src="/assets/mark.png" alt="" width="44" height="44">
+      <span>Block the Junk<span class="byline">By SiteKings</span></span>
+    </a>
     <nav class="nav" aria-label="Pages">
-      <a href="/">Home</a>
-      <a href="/how-the-data-works/">How the data works</a>
       <a href="/app/">The app</a>
       <a href="/data/">Data</a>
     </nav>
   </header>
   <main id="main" class="wrap prose">
     <section>
-      <p class="kicker"><a href="https://sitekings.net" target="_blank" rel="noopener noreferrer">By SiteKings</a></p>
       <h1>Privacy policy</h1>
-      <p class="asof">Last updated November 26, 2026.</p>
-      <p>Block The Junk is a free iPhone and iPad app from SiteKings that logs junk phone calls, texts, and emails and helps you report them. This policy explains what the app does with information.</p>
+      <p class="asof">Last updated December 11, 2026.</p>
+      <p>Block The Junk is a free app for iPhone, iPad, and Android from SiteKings that logs junk phone calls, texts, and emails and helps you report them. This policy explains what the app does with information.</p>
       <h2>What we do not collect</h2>
       <ul class="plain">
         <li>The app has no accounts. We do not collect an account email or password. You can add a contact email to your on-device complaint profile.</li>
-        <li>Your name, street address, and phone number in the app's profile stay on your device, in the iOS Keychain. They are only used to fill in complaint text that you choose to send yourself, for example to the FCC or FTC.</li>
-        <li>We do not read your call history, your messages, or your contacts. The app only sees what you share into it or type.</li>
-        <li>We do not store IP addresses or device identifiers with reports, and we do not track you across other apps or websites. There is no advertising in the app.</li>
+        <li>Your name, street address, and phone number in the app's profile stay on your device. The app uses the Keychain on iOS and Keystore-backed encryption on Android. The app uses these details to prepare complaints you choose to send, for example to the FCC or FTC.</li>
+        <li>We receive report content only when you share it with the community. iPhone’s optional text filter checks messages from unknown senders on your device. On Android, you can choose to paste or share a text into the app to check it.</li>
+        <li>We do not store IP addresses or hardware identifiers with reports, and we do not track you across other apps or websites. There is no advertising in the app.</li>
       </ul>
       <h2>What a report sends</h2>
-      <p>When the community database is turned on (it is on by default), each report you save sends the following to our server at junk.sitekings.net:</p>
+      <p>Community sharing is off until you turn it on. While it’s on, new reports you save send the following to junk.sitekings.net:</p>
       <ul class="plain">
         <li>The junk sender: the phone number or email address that contacted you</li>
         <li>The type (call, text, or email), the category you picked, and when it happened</li>
         <li>The message text you included, if any</li>
         <li>The app version and a random anonymous ID created on your device</li>
       </ul>
-      <p>The anonymous ID lets us count each install once per sender and lets you delete your reports. It is not connected to your name, your Apple ID, or your phone number. Please do not type your own personal details into the message or note fields.</p>
+      <p>The anonymous ID lets us count each install once per sender and lets you delete your reports. It is not connected to your name, your Apple or Google account, or your phone number. Please do not type your own personal details into the message or note fields.</p>
       <h2>Anonymous usage statistics</h2>
-      <p>With usage statistics turned on (on by default), the app sends simple events such as "report saved" or "Call Protection enabled", with the app and iOS versions. These events never include phone numbers, message text, or profile details. We use them to fix problems and improve the app.</p>
-      <p>We also count installations active over the last 30 days. This count uses a separate random token generated by the app. The server keeps its keyed hash and the last UTC day it was seen for up to 30 days. It does not keep the token itself, associate it with reports, or use device identifiers or profile details for this count. The dashboard shows only the total.</p>
+      <p>If you turn on usage statistics, the app sends simple events such as "report saved" or "Call Protection enabled", with the app and operating system versions. These events never include phone numbers, message text, or profile details. We use them to fix problems and improve the app.</p>
+      <p>When usage statistics are on, we also count installations active over the last 30 days. This count uses a separate random token generated by the app. The server keeps its keyed hash and the last UTC day it was seen for up to 30 days. It does not keep the token itself, associate it with reports, or use device identifiers or profile details for this count. The dashboard shows only the total.</p>
       <h2>How we use and share reports</h2>
       <ul class="plain">
-        <li>To build a shared database of junk senders. When enough installations report the same number, it can be added to the community blocklist for users who turn on Call Protection and use the community list. Only the number and report counts are shared with other users, never the message text or who sent the report.</li>
+        <li>To build a shared database of junk senders. Corroborated phone numbers may be added to the community blocklist after SiteKings review. Using the blocklist with Call Protection is a separate setting. Only the number and report counts are shared with other users, never the message text or who sent the report.</li>
         <li>To improve the product, for example to measure how often a number is reported and to catch false reports.</li>
         <li>To make approved, corroborated phone numbers and aggregate report counts available through a public feed. The public feed excludes email addresses, messages, and reporter identifiers. We do not sell personal information.</li>
       </ul>
       <h2>Places you send reports yourself</h2>
-      <p>The app can prepare a report for the FCC, the FTC, your carrier's 7726 spam service, the Anti-Phishing Working Group (APWG), and your state attorney general. Each one has its own switch under You &gt; Where reports go, and they are all on by default. These reports are sent by you, from your device, through the agency's website, Messages, or Mail. What you send them, including your name and address where the agency requires it, is covered by that organization's privacy policy, not ours.</p>
+      <p>The app can prepare a report for the FCC, the FTC, your carrier's 7726 spam service, the Anti-Phishing Working Group (APWG), and your state attorney general. Choose which destinations appear under You &gt; Where reports go. You review and send these reports through the agency’s official process, Messages, or Mail. The recipient’s privacy policy applies to the information you send, including any name or address it requires.</p>
       <h2>Your choices</h2>
       <ul class="plain">
-        <li>Turn off the community database, usage statistics, or any destination at any time under You &gt; Where reports go.</li>
-        <li>Use You &gt; Privacy &gt; Reset anonymous ID to delete every report and statistic tied to your install from our server and start with a new ID.</li>
-        <li>Your profile and anonymous ID are kept in the iOS Keychain on your device. Reset anonymous ID removes your data from our server; you can clear the profile fields yourself under You.</li>
+        <li>Manage community sharing and reporting destinations under You &gt; Where reports go. Manage usage statistics under You &gt; Privacy.</li>
+        <li>To delete reports and usage statistics tied to your install from our server, open You &gt; Privacy and select Reset anonymous ID on iOS or Delete shared data and reset on Android.</li>
+        <li>You can clear your on-device profile fields under You.</li>
         <li>Questions or requests: contact us through <a href="https://sitekings.net/contact/">sitekings.net/contact</a>.</li>
       </ul>
       <h2>Retention and security</h2>
@@ -81,12 +80,18 @@
   </main>
   <footer class="wrap site-footer">
     <div class="row">
-      <strong>Block the Junk</strong>
-      <p class="kicker"><a href="https://sitekings.net" target="_blank" rel="noopener noreferrer">By SiteKings</a></p>
+      <strong>Block the Junk <a class="byline" href="https://sitekings.net/">By SiteKings</a></strong>
+      <nav class="footer-links" aria-label="Site information">
+        <a href="/privacy/">Privacy</a>
+        <a href="https://github.com/dmkjr/block-the-junk">Source code</a>
+        <a href="https://sitekings.net/contact/">Contact</a>
+      </nav>
     </div>
-    <p><a href="/privacy/">Privacy</a> · <a href="https://junk.sitekings.net/v1/public/screening.csv">Screening feed</a> · <a href="https://junk.sitekings.net/v1/public/blocklist.csv">Community feed</a></p>
-    <p>Feed rows are reports, not proof about any business or person. Caller ID can be spoofed. Agency records are unverified.</p>
+    <nav class="footer-links" aria-label="Public data">
+      <a href="/how-the-data-works/">How the data works</a>
+      <a href="https://junk.sitekings.net/v1/public/screening.csv">Screening feed</a>
+      <a href="https://junk.sitekings.net/v1/public/blocklist.csv">Community feed</a>
+    </nav>
   </footer>
-  <script src="/assets/site.js?v=index1"></script>
 </body>
 </html>
