@@ -1,6 +1,11 @@
 package net.sitekings.blockthejunk
 
+import net.sitekings.blockthejunk.core.CommunityNotSharedReason
 import net.sitekings.blockthejunk.core.CommunityStatus
+import net.sitekings.blockthejunk.core.Vault
+import net.sitekings.blockthejunk.data.MemoryStore
+import net.sitekings.blockthejunk.net.QueuedSubmission
+import org.json.JSONArray
 import net.sitekings.blockthejunk.core.Numbers
 import net.sitekings.blockthejunk.data.Repository
 import net.sitekings.blockthejunk.net.CommunityClient
@@ -56,12 +61,13 @@ class ClientTest {
     @Test fun reportBodyMatchesTheContract() {
         val transport = FakeTransport.json(body = """{"id":5,"address":"+18435550100","kind":"call","reports":7,"distinct_reporters":4}""")
         val result = CommunityClient(transport, appVersion = "1.0.0").submit(
-            net.sitekings.blockthejunk.net.QueuedSubmission("A", "call", "+18435550100", "x".repeat(5000), NOW), "uuid",
+            QueuedSubmission("6F9619FF-8B86-4011-B42D-00C04FC964FF", "call", "+18435550100", "x".repeat(5000), NOW), "uuid",
         )
         assertEquals(5, result.id)
         val sent = JSONObject(transport.requests.single().body!!)
-        assertEquals(setOf("install_id", "kind", "address", "body", "occurred_at", "app_version"), sent.keys().asSequence().toSet())
+        assertEquals(setOf("install_id", "client_report_id", "kind", "address", "body", "occurred_at", "app_version"), sent.keys().asSequence().toSet())
         assertEquals(4000, sent.getString("body").length)
+        assertEquals("6f9619ff-8b86-4011-b42d-00c04fc964ff", sent.getString("client_report_id"))
         assertEquals("POST", transport.requests.single().method)
     }
 }
@@ -145,8 +151,9 @@ class SubmitterTest {
         val transport = FakeTransport.json(body = ok)
         val repo = repo(share = false)
         val saved = repo.addReport("8435550100", "call", "", "app")
-        val status = Submitter(repo, CommunityClient(transport)).reportSaved(saved)
-        assertEquals(CommunityStatus.NOT_SHARED, status)
+        Submitter(repo, CommunityClient(transport)).drain()
+        assertEquals(CommunityStatus.NOT_SHARED, repo.report(saved.id)?.community)
+        assertEquals(CommunityNotSharedReason.SHARING_OFF, repo.report(saved.id)?.communityNotSharedReason)
         assertTrue(transport.requests.isEmpty())
         assertNull("No anonymous ID until sharing is used", repo.existingInstallId())
     }
@@ -155,7 +162,8 @@ class SubmitterTest {
         val transport = FakeTransport.json(body = ok)
         val repo = repo(share = true)
         val saved = repo.addReport("8435550100", "call", "", "app")
-        assertEquals(CommunityStatus.SHARED, Submitter(repo, CommunityClient(transport)).reportSaved(saved))
+        Submitter(repo, CommunityClient(transport)).drain()
+        assertEquals(CommunityStatus.SHARED, repo.report(saved.id)?.community)
         assertEquals(9, repo.report(saved.id)!!.remoteId)
         assertNotNull(repo.existingInstallId())
         assertTrue(repo.queue().isEmpty())
@@ -165,7 +173,8 @@ class SubmitterTest {
         val repo = repo(share = true)
         val saved = repo.addReport("8435550100", "call", "", "app")
         val offline = Submitter(repo, CommunityClient(FakeTransport.offline()))
-        assertEquals(CommunityStatus.WAITING, offline.reportSaved(saved))
+        offline.drain()
+        assertEquals(CommunityStatus.WAITING, repo.report(saved.id)?.community)
         assertEquals(1, repo.queue().size)
         val back = FakeTransport.json(body = ok)
         Submitter(repo, CommunityClient(back)).drain()
@@ -176,8 +185,8 @@ class SubmitterTest {
     @Test fun turningSharingOffForgetsWhatWaits() {
         val repo = repo(share = true)
         val saved = repo.addReport("8435550100", "call", "", "app")
-        Submitter(repo, CommunityClient(FakeTransport.offline())).reportSaved(saved)
-        repo.updateSettings { it.copy(shareCommunityReports = false) }
+        Submitter(repo, CommunityClient(FakeTransport.offline())).drain()
+        repo.setCommunitySharing(false)
         val transport = FakeTransport.json(body = ok)
         Submitter(repo, CommunityClient(transport)).drain()
         assertTrue(transport.requests.isEmpty())
@@ -188,8 +197,9 @@ class SubmitterTest {
     @Test fun rejectedReportsAreDroppedAndNotRetried() {
         val repo = repo(share = true)
         val saved = repo.addReport("8435550100", "call", "", "app")
-        val status = Submitter(repo, CommunityClient(FakeTransport.json(400, """{"error":"No."}"""))).reportSaved(saved)
-        assertEquals(CommunityStatus.NOT_SHARED, status)
+        Submitter(repo, CommunityClient(FakeTransport.json(400, """{"error":"No."}"""))).drain()
+        assertEquals(CommunityStatus.NOT_SHARED, repo.report(saved.id)?.community)
+        assertEquals(CommunityNotSharedReason.REJECTED, repo.report(saved.id)?.communityNotSharedReason)
         assertTrue(repo.queue().isEmpty())
     }
 
@@ -197,14 +207,120 @@ class SubmitterTest {
         val repo = repo(share = true)
         val first = repo.addReport("8435550100", "call", "warranty", "app")
         val second = repo.addReport("8435550101", "text", "prize", "app")
-        repo.enqueue(first); repo.enqueue(second); repo.enqueue(first)
-        assertEquals(listOf(second.id, first.id), repo.queue().map { it.reportId })
+        assertFalse(repo.shareEarlierReport(first.id))
+        assertEquals(listOf(first.id, second.id), repo.queue().map { it.reportId })
         assertTrue(repo.recordFailure(second.id))
-        assertEquals(1, repo.queue().first().attempts)
+        assertEquals(1, repo.queue().last().attempts)
         repeat(Repository.MAX_ATTEMPTS - 2) { assertTrue(repo.recordFailure(second.id)) }
         assertFalse(repo.recordFailure(second.id))
         assertEquals(listOf(first.id), repo.queue().map { it.reportId })
+        assertEquals(CommunityNotSharedReason.RETRY_EXPIRED, repo.report(second.id)?.communityNotSharedReason)
     }
+
+    @Test fun enablingSharingNeverSubmitsOldPrivateReportsWithoutPerEntryConfirmation() {
+        val repo = repo(share = false)
+        val chosen = repo.addReport("8435550100", "call", "private note", "app")
+        val kept = repo.addReport("8435550101", "call", "", "app")
+        val transport = FakeTransport.json(body = ok)
+        val submitter = Submitter(repo, CommunityClient(transport))
+
+        repo.setCommunitySharing(true)
+        submitter.drain()
+        assertTrue(transport.requests.isEmpty())
+        assertTrue(repo.shareEarlierReport(chosen.id))
+        assertFalse(repo.shareEarlierReport(chosen.id))
+        submitter.drain()
+        assertFalse(repo.shareEarlierReport(chosen.id))
+        assertEquals(CommunityStatus.NOT_SHARED, repo.report(kept.id)?.community)
+        val submitted = JSONObject(transport.requests.single().body!!)
+        assertEquals(chosen.id.lowercase(), submitted.getString("client_report_id"))
+        assertFalse(submitted.toString().contains("private note"))
+    }
+
+    @Test fun sharingRevokedWhileOfflineNeedsFreshConfirmation() {
+        val repo = repo(share = false)
+        val report = repo.addReport("8435550100", "call", "", "app")
+        repo.setCommunitySharing(true)
+        assertTrue(repo.shareEarlierReport(report.id))
+        Submitter(repo, CommunityClient(FakeTransport.offline())).drain()
+        repo.setCommunitySharing(false)
+        assertEquals(CommunityNotSharedReason.SHARING_TURNED_OFF, repo.report(report.id)?.communityNotSharedReason)
+        repo.setCommunitySharing(true)
+        val transport = FakeTransport.json(body = ok)
+        Submitter(repo, CommunityClient(transport)).drain()
+        assertTrue(transport.requests.isEmpty())
+        assertTrue(repo.shareEarlierReport(report.id))
+    }
+
+    @Test fun unsupportedSenderAndMissingSenderStayLocal() {
+        val repo = repo(share = true)
+        val missing = repo.addReport("Just a voicemail", "call", "", "app")
+        val international = repo.addReport("+44 20 7123 4567", "call", "", "app")
+        assertEquals(CommunityNotSharedReason.NO_SENDER, missing.communityNotSharedReason)
+        assertEquals(CommunityNotSharedReason.UNSUPPORTED_SENDER, international.communityNotSharedReason)
+        assertTrue(repo.queue().isEmpty())
+    }
+
+    @Test fun confirmationCanQueueAtMostOneRequestAcrossRetries() {
+        val repo = repo(share = false)
+        val report = repo.addReport("8435550100", "call", "", "app")
+        repo.setCommunitySharing(true)
+        assertTrue(repo.shareEarlierReport(report.id))
+        val first = FakeTransport.json(503, "{}")
+        val second = FakeTransport.json(body = ok)
+        Submitter(repo, CommunityClient(first)).drain()
+        Submitter(repo, CommunityClient(second)).drain()
+        assertEquals(
+            JSONObject(first.requests.single().body!!).getString("client_report_id"),
+            JSONObject(second.requests.single().body!!).getString("client_report_id"),
+        )
+        assertEquals(CommunityStatus.SHARED, repo.report(report.id)?.community)
+    }
+    @Test fun privacyResetDropsQueuedReportsAndClearsReceipts() {
+        val repo = repo(share = true)
+        val shared = repo.addReport("8435550100", "call", "", "app")
+        val transport = FakeTransport { request ->
+            if (request.method == "DELETE") HttpResponse(200, "{}") else HttpResponse(200, ok)
+        }
+        val submitter = Submitter(repo, CommunityClient(transport))
+        submitter.drain()
+        val pending = repo.addReport("8435550101", "call", "", "app")
+        submitter.resetSharedData()
+        submitter.drain()
+        assertEquals(listOf("POST", "DELETE"), transport.requests.map { it.method })
+        assertNull(repo.existingInstallId())
+        assertTrue(repo.queue().isEmpty())
+        assertEquals(CommunityNotSharedReason.RESET, repo.report(shared.id)?.communityNotSharedReason)
+        assertEquals(CommunityNotSharedReason.RESET, repo.report(pending.id)?.communityNotSharedReason)
+    }
+
+    @Test fun legacyQueueMigratesOnlyEntriesWithRecordedConsent() {
+        val secure = MemoryStore()
+        val repo = Repository(secure, MemoryStore()) { NOW }
+        val consented = repo.addReport("8435550100", "call", "", "app")
+        val oldPrivate = repo.addReport("8435550101", "call", "", "app")
+        val abandoned = repo.addReport("8435550102", "call", "", "app")
+        repo.updateSettings { it.copy(shareCommunityReports = true) }
+        val oldVault = Vault(reports = listOf(
+            consented.copy(community = CommunityStatus.WAITING),
+            oldPrivate,
+            abandoned.copy(community = CommunityStatus.WAITING),
+        ))
+        secure.put(Repository.VAULT, oldVault.toJson().toString().toByteArray())
+        secure.put(
+            Repository.QUEUE,
+            JSONArray().put(QueuedSubmission(consented.id, consented.kind, consented.address, consented.body, NOW, 2).toJson()).toString().toByteArray(),
+        )
+
+        assertEquals(consented.id, repo.queue().single().reportId)
+        assertEquals(2, repo.queue().single().attempts)
+        assertEquals(CommunityStatus.NOT_SHARED, repo.report(oldPrivate.id)?.community)
+        assertEquals(CommunityNotSharedReason.RETRY_EXPIRED, repo.report(abandoned.id)?.communityNotSharedReason)
+        Submitter(repo, CommunityClient(FakeTransport.json(body = ok))).drain()
+        assertNull(secure.get(Repository.QUEUE))
+        assertEquals(CommunityStatus.SHARED, repo.report(consented.id)?.community)
+    }
+
 }
 
 class TelemetryTest {

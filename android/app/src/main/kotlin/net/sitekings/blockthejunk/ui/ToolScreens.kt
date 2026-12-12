@@ -123,7 +123,10 @@ fun DestinationsScreen(model: AppViewModel) {
     if (model.settings.communityEnabled) {
         JunkCard {
             Eyebrow("Community sharing is on")
-            Secondary("New reports send the sender, the message, its type and time, the app version, and your anonymous ID to junk.sitekings.net. Reports waiting for a connection: ${model.pendingCount}.")
+            Secondary("Eligible new reports share the sender, message, type, time, app version and your anonymous ID with junk.sitekings.net.")
+            Secondary("Earlier reports stay private until you approve them individually.")
+            if (model.pendingCount > 0) Secondary("${model.pendingCount} reports are waiting to share.")
+            LinkRow("Review private reports") { model.push(Screen.PrivateReportReview) }
         }
     }
 }

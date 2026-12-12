@@ -103,11 +103,12 @@ private fun ScreenContent(screen: Screen, model: AppViewModel, roleTick: Int, on
     when (screen) {
         is Screen.Report -> Page("Report junk", model) { ReportScreen(model, screen) }
         is Screen.PickNumber -> Page("Which number?", model) { PickNumberScreen(model, screen) }
-        is Screen.Detail -> Page("Evidence", model) { DetailScreen(model, screen.id) }
+        is Screen.Detail -> Page("Report receipt", model) { DetailScreen(model, screen.id, roleTick) }
         Screen.Calls -> Page("Screened calls", model) { CallsScreen(model) }
         is Screen.TextCheck -> Page("Check a text", model) { TextCheckScreen(model, screen.prefill) }
         Screen.Profile -> Page("Complaint details", model) { ProfileScreen(model) }
         Screen.Destinations -> Page("Where reports go", model) { DestinationsScreen(model) }
+        Screen.PrivateReportReview -> Page("Review private reports", model) { PrivateReportReviewScreen(model) }
         Screen.Privacy -> Page("Privacy", model) { PrivacyScreen(model) }
         Screen.Backup -> Page("Export and back up", model) { BackupScreen(model) }
         Screen.About -> Page("Why we built this", model) { AboutScreen(model) }

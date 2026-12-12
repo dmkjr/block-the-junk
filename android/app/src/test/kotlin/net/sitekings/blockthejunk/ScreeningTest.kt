@@ -4,7 +4,6 @@ import net.sitekings.blockthejunk.core.CommunitySettings
 import net.sitekings.blockthejunk.core.NumberSet
 import net.sitekings.blockthejunk.core.Outcome
 import net.sitekings.blockthejunk.core.ScreeningEngine
-import net.sitekings.blockthejunk.core.ScreeningEngine.Standing
 import net.sitekings.blockthejunk.core.ScreeningLists
 import net.sitekings.blockthejunk.core.Why
 import net.sitekings.blockthejunk.data.MemoryStore
@@ -113,16 +112,15 @@ class ScreeningTest {
         assertEquals(Outcome.ALLOWED, ScreeningEngine.decide(number, ScreeningLists()).outcome)
     }
 
-    @Test fun numberCheckStandingFollowsTheSameOrder() {
-        val s = CommunitySettings(blockedPrefixes = setOf(1843555L), allowedCallNumbers = setOf(18435550001L), personallyBlockedCallNumbers = setOf(18435550002L))
-        val l = lists(s, reported = listOf(18435550003L), community = listOf(18435550004L), suspected = listOf(18435560005L))
-        assertEquals(Standing.ALWAYS_ALLOWED, ScreeningEngine.standing(18435550001L, l))
-        assertEquals(Standing.PERSONALLY_BLOCKED, ScreeningEngine.standing(18435550002L, l))
-        assertEquals(Standing.REPORTED, ScreeningEngine.standing(18435550003L, l))
-        assertEquals(Standing.COMMUNITY_OFF, ScreeningEngine.standing(18435550004L, l))
-        assertEquals(Standing.IN_RANGE, ScreeningEngine.standing(18435550099L, l))
-        assertEquals(Standing.SUSPECTED, ScreeningEngine.standing(18435560005L, l))
-        assertEquals(Standing.NOT_LISTED, ScreeningEngine.standing(12125550100L, l))
+    @Test fun reportedCallCanBeAllowedWithoutRemovingEvidence() {
+        val repo = Repository.forTesting()
+        val reported = repo.addReport("8435550100", "call", "", "app")
+        assertEquals(Why.REPORTED, decide(number, repo.screeningLists()).why)
+        repo.updateSettings { it.copy(allowedCallNumbers = setOf(number)) }
+        assertEquals(Why.ALWAYS_ALLOW, decide(number, repo.screeningLists()).why)
+        assertEquals(reported.id, repo.vault().visibleReports.single().id)
+        repo.updateSettings { it.copy(allowedCallNumbers = emptySet()) }
+        assertEquals(Why.REPORTED, decide(number, repo.screeningLists()).why)
     }
 
     @Test fun repositoryLoadsListsFromLocalStorageOnly() {

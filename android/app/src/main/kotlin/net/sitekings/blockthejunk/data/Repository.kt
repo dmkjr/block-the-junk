@@ -3,6 +3,7 @@ package net.sitekings.blockthejunk.data
 import net.sitekings.blockthejunk.core.BlockedPrefixes
 import net.sitekings.blockthejunk.core.CommunityBlocklistCache
 import net.sitekings.blockthejunk.core.CommunitySettings
+import net.sitekings.blockthejunk.core.CommunityNotSharedReason
 import net.sitekings.blockthejunk.core.CommunityStatus
 import net.sitekings.blockthejunk.core.Corroboration
 import net.sitekings.blockthejunk.core.InstallIds
@@ -78,10 +79,31 @@ class Repository(private val secure: KeyValueStore, private val plain: KeyValueS
 
     fun vault(): Vault = synchronized(lock) { readVault() }
 
-    private fun readVault(): Vault =
-        secure.get(VAULT)?.let { runCatching { Vault.fromJson(JSONObject(String(it))) }.getOrNull() } ?: Vault()
+    private fun readVault(): Vault {
+        val vault = secure.get(VAULT)?.let { runCatching { Vault.fromJson(JSONObject(String(it))) }.getOrNull() } ?: Vault()
+        if (vault.reports.none { it.community == CommunityStatus.WAITING && it.communityQueueOrder == null }) return vault
 
-    private fun writeVault(vault: Vault) = secure.put(VAULT, vault.toJson().toString().toByteArray())
+        // Older installs kept pending submissions in a separate file. Preserve only entries that were actually queued.
+        val legacyQueue = secure.get(QUEUE)?.let { data ->
+            runCatching {
+                val array = JSONArray(String(data))
+                (0 until array.length()).map { QueuedSubmission.fromJson(array.getJSONObject(it)) }
+            }.getOrDefault(emptyList())
+        }.orEmpty()
+        val legacyById = legacyQueue.withIndex().associateBy { it.value.reportId }
+        return vault.copy(reports = vault.reports.map { report ->
+            if (report.community != CommunityStatus.WAITING || report.communityQueueOrder != null) return@map report
+            val queued = legacyById[report.id]
+            if (queued == null) report.notShared(CommunityNotSharedReason.RETRY_EXPIRED)
+            else report.copy(communityQueueOrder = queued.index.toLong(), communityAttempts = queued.value.attempts)
+        })
+    }
+
+    private fun writeVault(vault: Vault) {
+        secure.put(VAULT, vault.toJson().toString().toByteArray())
+        // Once the migrated vault is durable, the old retry file is redundant.
+        secure.put(QUEUE, null)
+    }
 
     fun saveProfile(profile: Profile) = synchronized(lock) { writeVault(readVault().copy(profile = profile)) }
 
@@ -92,8 +114,14 @@ class Repository(private val secure: KeyValueStore, private val plain: KeyValueS
             kind = parsed.kind, address = parsed.address, body = parsed.text, note = note, source = source,
         )
         val vault = readVault()
-        writeVault(vault.copy(reports = listOf(report) + vault.reports))
-        report
+        val senderProblem = report.communitySenderProblem
+        val saved = when {
+            senderProblem != null -> report.notShared(senderProblem)
+            !readSettings().communityEnabled -> report.notShared(CommunityNotSharedReason.SHARING_OFF)
+            else -> report.waiting(nextQueueOrder(vault))
+        }
+        writeVault(vault.copy(reports = boundedQueue(listOf(saved) + vault.reports)))
+        saved
     }
 
     fun report(id: String): JunkReport? = vault().reports.firstOrNull { it.id == id }
@@ -103,6 +131,21 @@ class Repository(private val secure: KeyValueStore, private val plain: KeyValueS
         val vault = readVault()
         if (vault.reports.none { it.id == id }) return
         writeVault(vault.copy(reports = vault.reports.map { if (it.id == id) change(it) else it }))
+    }
+
+    /** Only a specific visible, eligible report can be queued by the private-report review. */
+    fun shareEarlierReport(id: String): Boolean = synchronized(lock) {
+        if (!readSettings().communityEnabled) return false
+        val vault = readVault()
+        val report = vault.reports.firstOrNull { it.id == id && it.canReviewForSharing } ?: return false
+        val next = report.waiting(nextQueueOrder(vault))
+        writeVault(vault.copy(reports = boundedQueue(vault.reports.map { if (it.id == id) next else it })))
+        true
+    }
+
+    fun setCommunitySharing(enabled: Boolean) = synchronized(lock) {
+        updateSettings { it.copy(shareCommunityReports = enabled) }
+        if (!enabled) discardQueuedIfOptedOut()
     }
 
     /** Evidence that was shared or filed is hidden and kept; an unsubmitted entry is deleted. Returns true when it was deleted. */
@@ -222,46 +265,82 @@ class Repository(private val secure: KeyValueStore, private val plain: KeyValueS
 
     // region Retry queue
 
-    fun queue(): List<QueuedSubmission> = synchronized(lock) { readQueue() }
+    private fun JunkReport.notShared(reason: CommunityNotSharedReason) = copy(
+        community = CommunityStatus.NOT_SHARED, communityNotSharedReason = reason,
+        communityQueueOrder = null, communityAttempts = 0,
+    )
 
-    private fun readQueue(): List<QueuedSubmission> {
-        val data = secure.get(QUEUE) ?: return emptyList()
-        return runCatching {
-            val array = JSONArray(String(data))
-            (0 until array.length()).map { QueuedSubmission.fromJson(array.getJSONObject(it)) }
-        }.getOrDefault(emptyList())
+    private fun JunkReport.waiting(order: Long) = copy(
+        community = CommunityStatus.WAITING, communityNotSharedReason = null,
+        communityQueueOrder = order, communityAttempts = 0,
+    )
+
+    private fun nextQueueOrder(vault: Vault): Long = (vault.reports.maxOfOrNull { it.communityQueueOrder ?: 0L } ?: 0L) + 1
+
+    private fun boundedQueue(reports: List<JunkReport>): List<JunkReport> {
+        val overflow = reports.filter { it.community == CommunityStatus.WAITING }
+            .sortedByDescending { it.communityQueueOrder }.drop(MAX_QUEUE).map { it.id }.toSet()
+        return reports.map { if (it.id in overflow) it.notShared(CommunityNotSharedReason.RETRY_EXPIRED) else it }
     }
 
-    private fun mutateQueue(change: (MutableList<QueuedSubmission>) -> Unit) = synchronized(lock) {
-        val items = readQueue().toMutableList()
-        change(items)
-        secure.put(QUEUE, if (items.isEmpty()) null else JSONArray().also { a -> items.forEach { a.put(it.toJson()) } }.toString().toByteArray())
+    private fun JunkReport.submission() =
+        QueuedSubmission(id, kind.lowercase(), address, body, createdAt, communityAttempts)
+
+    fun queue(): List<QueuedSubmission> = synchronized(lock) {
+        readVault().reports.filter { it.community == CommunityStatus.WAITING && it.remoteId == null }
+            .sortedBy { it.communityQueueOrder }.map { it.submission() }
     }
 
-    fun enqueue(report: JunkReport) = mutateQueue { items ->
-        items.removeAll { it.reportId == report.id }
-        items += QueuedSubmission(report.id, report.kind.lowercase(), report.address, report.body, report.createdAt)
-        if (items.size > MAX_QUEUE) repeat(items.size - MAX_QUEUE) { items.removeAt(0) }
+    /** Recheck consent and queue membership immediately before dispatch. */
+    fun prepareSubmission(reportId: String): QueuedSubmission? = synchronized(lock) {
+        if (!readSettings().communityEnabled) return null
+        readVault().reports.firstOrNull {
+            it.id == reportId && it.community == CommunityStatus.WAITING && it.remoteId == null
+        }?.submission()
     }
 
-    fun dequeue(reportId: String) = mutateQueue { items -> items.removeAll { it.reportId == reportId } }
+    /** A success in flight may arrive after sharing is turned off. Keep its confirmed receipt. */
+    fun recordShared(reportId: String, remoteId: Int) = modifyReport(reportId) {
+        it.copy(community = CommunityStatus.SHARED, remoteId = remoteId, communityNotSharedReason = null,
+            communityQueueOrder = null, communityAttempts = 0)
+    }
 
-    /** Counts a failed attempt; returns false when the item was dropped for good. */
-    fun recordFailure(reportId: String): Boolean {
-        var kept = true
-        mutateQueue { items ->
-            val i = items.indexOfFirst { it.reportId == reportId }
-            if (i < 0) return@mutateQueue
-            items[i] = items[i].copy(attempts = items[i].attempts + 1)
-            if (items[i].attempts >= MAX_ATTEMPTS) {
-                items.removeAt(i)
-                kept = false
-            }
+    fun recordRejected(reportId: String) = modifyReport(reportId) {
+        if (it.community == CommunityStatus.WAITING) it.notShared(CommunityNotSharedReason.REJECTED) else it
+    }
+
+    /** Counts a retryable attempt. Returns true if this item is still queued. */
+    fun recordFailure(reportId: String): Boolean = synchronized(lock) {
+        var retry = false
+        modifyReport(reportId) {
+            if (it.community != CommunityStatus.WAITING) return@modifyReport it
+            val attempts = it.communityAttempts + 1
+            retry = attempts < MAX_ATTEMPTS
+            if (retry) it.copy(communityAttempts = attempts) else it.notShared(CommunityNotSharedReason.RETRY_EXPIRED)
         }
-        return kept
+        retry
     }
 
-    fun clearQueue() = mutateQueue { it.clear() }
+    fun discardQueuedIfOptedOut(): Boolean = synchronized(lock) {
+        if (readSettings().communityEnabled) return false
+        val vault = readVault()
+        if (vault.reports.any { it.community == CommunityStatus.WAITING }) {
+            writeVault(vault.copy(reports = vault.reports.map {
+                if (it.community == CommunityStatus.WAITING) it.notShared(CommunityNotSharedReason.SHARING_TURNED_OFF) else it
+            }))
+        } else {
+            secure.put(QUEUE, null)
+        }
+        true
+    }
+
+    fun clearCommunitySubmissions() = synchronized(lock) {
+        val vault = readVault()
+        writeVault(vault.copy(reports = vault.reports.map {
+            if (it.community == CommunityStatus.NOT_SHARED && it.remoteId == null) it
+            else it.notShared(CommunityNotSharedReason.RESET).copy(remoteId = null)
+        }))
+    }
 
     // endregion
 

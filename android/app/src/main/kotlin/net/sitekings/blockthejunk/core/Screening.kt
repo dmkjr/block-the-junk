@@ -62,17 +62,4 @@ object ScreeningEngine {
         }
         return Decision(Outcome.ALLOWED, Why.NOT_LISTED)
     }
-
-    /** Which list a number is in, for the number check. Same order as [decide], without hidden-number handling. */
-    fun standing(number: Long, lists: ScreeningLists): Standing = when {
-        number in lists.settings.allowedCallNumbers -> Standing.ALWAYS_ALLOWED
-        number in lists.settings.personallyBlockedCallNumbers -> Standing.PERSONALLY_BLOCKED
-        number in lists.reported -> Standing.REPORTED
-        number in lists.community -> if (lists.settings.blockCommunityNumbers) Standing.COMMUNITY_BLOCKED else Standing.COMMUNITY_OFF
-        BlockedPrefixes.prefixOf(number) in lists.settings.blockedPrefixes -> Standing.IN_RANGE
-        number in lists.suspected -> Standing.SUSPECTED
-        else -> Standing.NOT_LISTED
-    }
-
-    enum class Standing { ALWAYS_ALLOWED, PERSONALLY_BLOCKED, REPORTED, COMMUNITY_BLOCKED, COMMUNITY_OFF, IN_RANGE, SUSPECTED, NOT_LISTED }
 }

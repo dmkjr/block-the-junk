@@ -18,6 +18,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,15 +39,27 @@ import androidx.compose.ui.res.stringResource
 import net.sitekings.blockthejunk.R
 import net.sitekings.blockthejunk.core.BlockedPrefixes
 import net.sitekings.blockthejunk.core.Numbers
-import net.sitekings.blockthejunk.core.ScreeningEngine.Standing
+import kotlinx.coroutines.delay
+import net.sitekings.blockthejunk.core.Outcome
+import net.sitekings.blockthejunk.core.Why
+import java.time.Instant
 import net.sitekings.blockthejunk.screening.Notifier
 
 @Composable
 fun ProtectScreen(model: AppViewModel, roleTick: Int, onRoleChanged: () -> Unit) {
+    var now by remember { mutableStateOf(Instant.now().epochSecond) }
+    LaunchedEffect(roleTick) {
+        while (true) {
+            now = Instant.now().epochSecond
+            delay(30_000)
+        }
+    }
     Body {
         TabHeader("Block The Junk", "Stop junk before it rings.")
         ProtectionStatusCard(model, roleTick, onRoleChanged)
-        NumberCheckCard(model)
+        PrimaryButton("Report junk") { model.push(Screen.Report()) }
+        NumberCheckCard(model, roleTick, now)
+        FeedStatusCard(model, now)
         BlockOptionsCard(model)
         RangesCard(model)
         MyListsCard(model)
@@ -75,17 +88,17 @@ fun ProtectionStatusCard(model: AppViewModel, roleTick: Int, onRoleChanged: () -
 
     JunkCard {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Eyebrow("Call protection")
-            StatusPill(if (held) "On" else "Off", if (held) Junk.mint else Junk.amber)
+            Eyebrow("Phone setup")
+            StatusPill(if (held) "Call screening on" else "Call screening off", if (held) Junk.mint else Junk.amber)
         }
         Text(
-            if (held) "Block The Junk is screening your calls." else "Choose Block The Junk as your call screening app.",
+            if (held) "Block The Junk is your call screening app." else "Choose Block The Junk as your call screening app.",
             modifier = Modifier.heading(),
             style = MaterialTheme.typography.titleLarge,
         )
         Secondary(
-            if (held) "Each incoming call is checked on this phone against your lists. The app can't see your call history or contacts."
-            else "Android needs your OK before an app can screen calls. Nothing is blocked until you do this.",
+            if (held) "Android sends eligible incoming calls to Block The Junk for an on-device check."
+            else "Your rules are saved on this phone. Enable call screening so Android can apply them to eligible incoming calls.",
         )
         if (!held) {
             if (available) {
@@ -97,16 +110,16 @@ fun ProtectionStatusCard(model: AppViewModel, roleTick: Int, onRoleChanged: () -
             }
         }
         if (!canNotify) {
-            Secondary("Notifications are off, so you won't see which calls were blocked.")
+            Secondary("Screened-call notifications are off. You can still see activity in Screened calls.")
             SoftButton("Allow notifications") {
                 if (Build.VERSION.SDK_INT >= 33) notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
         // Three across breaks words at large text sizes, so stack them there.
         val stats = listOf(
-            Triple("Blocked", model.blockedCount, Junk.coral),
-            Triple("Ranges", model.settings.blockedPrefixes.size, Junk.sky),
-            Triple("Suspected", model.labelCount, Junk.amber),
+            Triple("Blocked numbers", model.blockedCount, Junk.coral),
+            Triple("Blocked ranges", model.settings.blockedPrefixes.size, Junk.sky),
+            Triple("Spam labels", model.labelCount, Junk.amber),
         )
         if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f) {
             stats.forEach { (label, count, color) -> Stat(label, count.toString(), color, Modifier.fillMaxWidth()) }
@@ -125,47 +138,53 @@ private fun Stat(label: String, value: String, color: Color, modifier: Modifier)
 }
 
 @Composable
-fun NumberCheckCard(model: AppViewModel) {
+fun NumberCheckCard(model: AppViewModel, roleTick: Int, now: Long) {
     var entry by remember { mutableStateOf("") }
-    var directory by remember { mutableStateOf<String?>(null) }
+    var directory by remember { mutableStateOf<Pair<Long, String>?>(null) }
     var asking by remember { mutableStateOf(false) }
     var working by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    val number = Numbers.phoneNumber(entry)?.takeIf { it >= Numbers.MINIMUM_BLOCKABLE }
+    val number = Numbers.phoneNumber(entry)?.takeIf(Numbers::isBlockable)
+    val screeningOn = remember(roleTick) { Device.isScreeningRoleHeld(context) }
 
     JunkCard {
         Text("Check a number", Modifier.heading(), style = MaterialTheme.typography.titleLarge)
-        Secondary("Checked against the lists on this phone. The number is not sent anywhere.")
+        Secondary("See what your rules would do with an incoming call. This check runs on your phone.")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 entry, { entry = it; directory = null }, Modifier.weight(1f), label = { Text("Phone number") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), colors = fieldColors(),
                 shape = RoundedCornerShape(14.dp),
             )
-            SoftButton("Paste") { Device.readClipboard(context)?.let { entry = it } }
+            SoftButton("Paste") { Device.readClipboard(context)?.let { entry = it; directory = null } }
         }
         if (number != null) {
-            val standing = model.standing(number)
-            val (title, color) = when (standing) {
-                Standing.ALWAYS_ALLOWED -> "On your Always Allow list" to Junk.mint
-                Standing.PERSONALLY_BLOCKED -> "You block this number" to Junk.coral
-                Standing.REPORTED -> "You reported this number, so it is blocked" to Junk.coral
-                Standing.COMMUNITY_BLOCKED -> "Confirmed spam from the community list" to Junk.coral
-                Standing.COMMUNITY_OFF -> "On the community list, which you haven't turned on" to Junk.amber
-                Standing.IN_RANGE -> "In a number range you block" to Junk.coral
-                Standing.SUSPECTED -> "Suspected spam: people recently complained about it" to Junk.amber
-                Standing.NOT_LISTED -> "Not on any list on this phone" to Junk.secondary
+            val decision = model.checkProtection(number, now)
+            val (title, color) = when (decision.outcome) {
+                Outcome.BLOCKED -> "Would block" to Junk.coral
+                Outcome.SILENCED -> "Would silence" to Junk.amber
+                Outcome.SUSPECTED -> "Would ring · suspected spam" to Junk.amber
+                Outcome.ALLOWED -> "Would ring" to Junk.mint
             }
             Text(title, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = color, fontWeight = FontWeight.SemiBold)
-            if (standing == Standing.NOT_LISTED) Secondary("A number that isn't listed can still be spam, and caller ID can be faked.")
-            if (standing == Standing.NOT_LISTED || standing == Standing.SUSPECTED || standing == Standing.COMMUNITY_OFF) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SoftButton("Block", color = Junk.coral) { model.setBlocked(number, true); entry = "" }
-                    SoftButton("Always allow") { model.setAllowed(number, true); entry = "" }
-                }
+            Secondary(decision.why.text)
+            if (!screeningOn) Secondary("Call screening is off. Turn it on to apply these rules.")
+            if (decision.why == Why.NOT_LISTED) Secondary("A number can be junk even when no rule matches it.")
+            when {
+                number in model.settings.personallyBlockedCallNumbers && decision.why != Why.ALWAYS_ALLOW ->
+                    SoftButton("Remove personal block") { model.setBlocked(number, false) }
+                decision.why != Why.REPORTED ->
+                    SoftButton("Block", color = Junk.coral) { model.setBlocked(number, true) }
             }
-            SoftButton("Look up in community directory", color = Junk.sky, enabled = !working) { asking = true }
-            directory?.let { Secondary(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+            if (decision.why == Why.ALWAYS_ALLOW) {
+                SoftButton("Undo Always Allow") { model.setAllowed(number, false) }
+            } else {
+                SoftButton("Always allow") { model.setAllowed(number, true) }
+            }
+            if (number.toString().let { it.length == 11 && it.startsWith("1") }) {
+                SoftButton("Look up in community directory", color = Junk.sky, enabled = !working) { asking = true }
+            }
+            directory?.takeIf { it.first == number }?.let { Secondary(it.second, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
         } else if (entry.isNotBlank()) {
             Secondary("Enter a 10-digit US number or a full international number.")
         }
@@ -177,8 +196,7 @@ fun NumberCheckCard(model: AppViewModel) {
             title = { Text("Look up this number online?") },
             text = {
                 Text(
-                    "This sends the number and a random anonymous ID to junk.sitekings.net, so it is no longer only on this phone. " +
-                        "The directory unlocks after you have reported 3 numbers that other people also reported.",
+                    "This sends the number and a random anonymous installation ID to junk.sitekings.net to check for an exact match in the published directory.",
                 )
             },
             confirmButton = {
@@ -187,11 +205,11 @@ fun NumberCheckCard(model: AppViewModel) {
                     working = true
                     model.lookup("+$number") { result ->
                         working = false
-                        directory = result.fold(
+                        directory = number to result.fold(
                             { d ->
                                 when {
-                                    !d.unlocked -> "Locked: ${d.validated} of ${d.required} confirmed reports so far."
-                                    d.results.isEmpty() -> "No reports in the community directory."
+                                    !d.unlocked -> "The server does not yet support free exact-number lookups."
+                                    d.results.isEmpty() -> "No match in the published directory."
                                     else -> d.results.first().let { "${it.reports} reports from ${it.distinctReporters} installations." }
                                 }
                             },
@@ -211,7 +229,7 @@ fun BlockOptionsCard(model: AppViewModel) {
     val s = model.settings
     JunkCard {
         Eyebrow("What to block")
-        Secondary("Always Allow wins over everything. Numbers you block or report are always blocked.")
+        Secondary("Always Allow wins over everything. Your personal blocks and reported call numbers come before community rules.")
         ToggleRow(
             "Confirmed community spam", "Block numbers reported by at least three installations and reviewed by a person. Downloads a list every 6 hours.",
             s.blockCommunityNumbers,
@@ -232,8 +250,17 @@ fun BlockOptionsCard(model: AppViewModel) {
             "Notify me about screened calls", "Show a notification when a call is blocked, silenced or looks like spam.",
             s.notifyScreenedCalls,
         ) { v -> model.update { it.copy(notifyScreenedCalls = v) } }
+    }
+}
+
+@Composable
+private fun FeedStatusCard(model: AppViewModel, now: Long) {
+    JunkCard {
+        Eyebrow("List freshness")
+        Secondary(model.communityFreshness(now))
+        Secondary(model.labelFreshness(now))
         SoftButton("Update lists now", enabled = !model.busy) { model.refreshNow() }
-        if (model.notice.isNotEmpty()) Secondary(model.notice)
+        if (model.notice.isNotEmpty()) Secondary(model.notice, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     }
 }
 
@@ -276,7 +303,7 @@ fun MyListsCard(model: AppViewModel) {
     val number = Numbers.phoneNumber(entry)?.takeIf { it >= Numbers.MINIMUM_BLOCKABLE }
     JunkCard {
         Text("Your lists", Modifier.heading(), style = MaterialTheme.typography.titleLarge)
-        Secondary("Always Allow numbers always ring. Blocked numbers are rejected before they ring.")
+        Secondary("Always Allow overrides your other rules. Call screening must be on to reject calls.")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 entry, { entry = it }, Modifier.weight(1f), label = { Text("Add a number") }, singleLine = true,

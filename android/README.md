@@ -18,10 +18,10 @@ Free, open source (MPL-2.0), privacy-first spam call blocker and junk reporter b
 
   Emergency numbers and anything shorter than 10 digits are never blocked. Any error means the call rings. The service answers first and writes history and notifications afterwards, well inside the system's five seconds.
 - **Screened-call history.** Only calls this app acted on, kept on the device, capped at 200, clearable, can be turned off.
-- **Report junk.** Type or paste a call, text or email, or share text to the app from any app (`text/plain` share target). Evidence log with notes. Entries that were shared or filed are hidden, the rest deleted, like iOS.
+- **Report junk.** Type or paste a call, text or email, or share text to the app from any app (`text/plain` share target). The receipt records personal protection, community sharing and agency or carrier filing. Notes stay on the phone. Entries that were shared or filed are hidden, the rest deleted, like iOS.
 - **File complaints.** FCC, FTC, state attorney general, 7726 and APWG, through the official sites in the browser (the complaint is copied to the clipboard), an SMS intent to 7726 and a mail intent. Opening a form never counts as filed. Only the user can record "I filed it".
-- **Community sharing and usage statistics** are off by default. The random UUID v4 install ID is created only the first time something is shared. Deleting what was shared forgets the ID. Reports that cannot be sent wait in an encrypted retry queue (WorkManager retries).
-- **Number check** runs on the device. The community directory lookup happens only on an explicit tap after a disclosure.
+- **Community sharing and usage statistics** are off by default. The random UUID v4 install ID is created only the first time something is shared. Deleting what was shared forgets the ID. Reports that cannot be sent wait in an encrypted retry queue (WorkManager retries). Earlier private reports can be reviewed and shared one at a time after opting in. Turning sharing off cancels the queue.
+- **Check a number** uses the same local rules as incoming call screening and offers Always Allow and personal block controls. An exact match in the published community directory is available after an explicit disclosure and confirmation.
 - **Lists refresh** every 6 hours with WorkManager: community blocklist (only if enabled, only lists tagged `policy: "confirmed"`) and suspected-spam labels (respecting their expiry).
 - **Check a text.** The iOS Message Filter classifier ported as a tool. Android only lets the default SMS app filter texts, so the app does not filter texts and never claims to.
 - **Export CSV** (formula injection neutralised) and **JSON backup and restore** in the same format as the iOS `ListBackup`, without the profile.
@@ -39,7 +39,7 @@ Network traffic the app can produce:
 | --- | --- |
 | `GET /v1/screening/labels` | "Label suspected spam" is on (default), at most when the labels expire or on "Update lists now" |
 | `GET /v1/blocklist` | "Confirmed community spam" is on (off by default) |
-| `POST /v1/reports` | Community sharing is on, after a report is saved |
+| `POST /v1/reports` | A new report is saved while community sharing is on, or the user confirms sharing an eligible private report |
 | `POST /v1/telemetry`, `POST /v1/device-presence` | Usage statistics are on |
 | `POST /v1/mobile/phone-directory` | The user taps "Look up in community directory" and agrees to the disclosure |
 | `DELETE /v1/installs/{id}`, `DELETE /v1/device-presence` | The user resets shared data |

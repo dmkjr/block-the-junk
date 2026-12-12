@@ -1,6 +1,8 @@
 package net.sitekings.blockthejunk.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -53,7 +55,7 @@ fun LogScreen(model: AppViewModel) {
         if (reports.isEmpty()) {
             JunkCard {
                 Text("Nothing logged yet", Modifier.heading(), style = MaterialTheme.typography.titleLarge)
-                Secondary("Report a call, text or email to keep evidence on this phone. Calls you report are blocked right away. You can also share a text or number from another app to Block The Junk.")
+                Secondary("Report a call, text or email to keep evidence on this phone. Reporting a call adds its number to your personal protection. You can also share a text or number from another app to Block The Junk.")
             }
         }
         reports.forEach { ReportRow(model, it) }
@@ -99,6 +101,8 @@ fun ReportScreen(model: AppViewModel, screen: Screen.Report) {
     var text by remember { mutableStateOf(screen.prefill) }
     var note by remember { mutableStateOf("") }
     var kind by remember { mutableStateOf(screen.kind) }
+    var saving by remember { mutableStateOf(false) }
+    var saveFailed by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
     screen.hint?.let { hint ->
@@ -123,11 +127,22 @@ fun ReportScreen(model: AppViewModel, screen: Screen.Report) {
             note, { note = it }, Modifier.fillMaxWidth(), label = { Text("Notes (optional)") }, minLines = 2, maxLines = 5,
             colors = fieldColors(), shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
         )
-        Secondary("Saved on this phone only. A reported call number is blocked. Nothing is shared unless you turned on community sharing.")
-        PrimaryButton("Save report", enabled = text.isNotBlank()) {
-            model.saveReport(text, kind, note, if (screen.source == "app") "app" else screen.source) { report ->
-                model.pop()
-                model.push(Screen.Detail(report.id))
+        Secondary("Your report is saved to your log. Reporting a call adds its number to your personal protection, subject to Always Allow.")
+        Secondary(
+            if (model.settings.communityEnabled) "Community sharing is on. Eligible new reports are queued to share. Your notes stay on this phone."
+            else "Community sharing is off. This report stays on this phone.",
+        )
+        if (saveFailed) Secondary("Couldn't save the report on this phone. Try again.")
+        PrimaryButton(if (saving) "Saving…" else "Save report", enabled = text.isNotBlank() && !saving) {
+            saving = true
+            saveFailed = false
+            model.saveReport(text, kind, note, screen.source) { report ->
+                saving = false
+                if (report == null) saveFailed = true
+                else if (model.stack.lastOrNull() == screen) {
+                    model.pop()
+                    model.push(Screen.Detail(report.id))
+                }
             }
         }
     }
@@ -149,7 +164,7 @@ fun PickNumberScreen(model: AppViewModel, screen: Screen.PickNumber) {
 }
 
 @Composable
-fun DetailScreen(model: AppViewModel, id: String) {
+fun DetailScreen(model: AppViewModel, id: String, roleTick: Int) {
     val report = model.vault.reports.firstOrNull { it.id == id }
     if (report == null) {
         JunkCard { Text("This entry was removed.") }
@@ -158,7 +173,7 @@ fun DetailScreen(model: AppViewModel, id: String) {
     val context = LocalContext.current
     var note by remember(report.id) { mutableStateOf(report.note) }
     var confirmRemove by remember { mutableStateOf(false) }
-    val number = Numbers.phoneNumber(report.address)
+    val screeningOn = remember(roleTick) { Device.isScreeningRoleHeld(context) }
 
     JunkCard {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -169,15 +184,12 @@ fun DetailScreen(model: AppViewModel, id: String) {
         Text(formatTime(report.createdAt), color = Junk.secondary)
         model.corroboration(report)?.let { Text(pluralStringResource(R.plurals.corroboration_row, it.reports, it.reports, it.distinctReporters), color = Junk.mint) }
         if (report.body.isNotBlank() && report.body != report.address) Text(report.body)
-        if (report.kind == "call" && number != null && number >= Numbers.MINIMUM_BLOCKABLE && report.source != Numbers.NATIVE_SOURCE) {
-            if (number in model.settings.allowedCallNumbers) {
-                Secondary("This number is on your Always Allow list, so it still rings.")
-            } else {
-                Secondary("This number is blocked because you reported it.")
-                SoftButton("Always allow this number") { model.setAllowed(number, true) }
-            }
-        }
     }
+
+    ProtectionReceipt(model, report, screeningOn)
+    CommunityReceipt(model, report)
+    FilingReceipt(report)
+    if (model.notice.isNotBlank()) Secondary(model.notice, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
 
     JunkCard {
         Eyebrow("Notes")
@@ -191,7 +203,7 @@ fun DetailScreen(model: AppViewModel, id: String) {
     val destinations = Destination.guided(report, model.settings, Device.canSendText(context))
     JunkCard {
         Eyebrow("Where to report it")
-        Secondary("You file complaints yourself on the official sites. Opening a form is not the same as filing it, so tap \"I filed it\" only after you submit.")
+        Secondary("File complaints yourself through the options below. After you submit, tap \"I filed it\" to record it in your log.")
         if (destinations.isEmpty()) Secondary("No filing destinations apply. Turn some on in Where reports go.")
     }
     destinations.forEach { FilingCard(model, report, it) }
@@ -214,9 +226,144 @@ fun DetailScreen(model: AppViewModel, id: String) {
 }
 
 @Composable
+private fun ProtectionReceipt(model: AppViewModel, report: JunkReport, screeningOn: Boolean) {
+    val number = Numbers.reportedCallNumber(report)
+    JunkCard {
+        Eyebrow("Personal protection")
+        if (number == null) {
+            Secondary(
+                when (report.kind) {
+                    "text" -> "Text report saved. Call blocking settings were not changed."
+                    "email" -> "Email report saved. Call blocking settings were not changed."
+                    else -> "No eligible call number was added to your protection."
+                },
+            )
+        } else {
+            val allowed = number in model.settings.allowedCallNumbers
+            val decision = model.checkProtection(number)
+            val message = when {
+                allowed -> "Always allowed. Calls from this number can ring."
+                decision.reject -> "This number is on your personal protection list."
+                else -> "The app could not confirm this number is blocked."
+            }
+            Secondary(message, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            if (!screeningOn) Secondary("Turn on call screening in Protect to apply your rules on this phone.")
+            if (allowed) {
+                SoftButton("Undo Always Allow", color = Junk.coral) { model.setAllowed(number, false) }
+            } else {
+                SoftButton("Always allow this number") { model.setAllowed(number, true) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CommunityReceipt(model: AppViewModel, report: JunkReport) {
+    var confirmShare by remember(report.id) { mutableStateOf(false) }
+    JunkCard {
+        Eyebrow("Community sharing")
+        val detail = when (report.community) {
+            CommunityStatus.SHARED -> "The community database acknowledged this report."
+            CommunityStatus.WAITING -> "Queued with your consent. The app will retry while sharing is on."
+            CommunityStatus.NOT_SHARED -> report.communitySenderProblem?.detail ?: report.communityNotSharedReason?.detail
+                ?: "This report is private. You can choose whether to share it."
+        }
+        Text(report.community.label, style = MaterialTheme.typography.titleMedium)
+        Secondary(detail, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        if (report.canReviewForSharing && model.settings.communityEnabled) {
+            SoftButton("Share this report") { confirmShare = true }
+        }
+    }
+    if (confirmShare) {
+        ShareReportDialog(report, onDismiss = { confirmShare = false }) {
+            confirmShare = false
+            model.shareEarlierReport(report.id)
+        }
+    }
+}
+
+@Composable
+private fun FilingReceipt(report: JunkReport) {
+    val verified = report.destinationsSent.toSet()
+    val userMarked = report.destinationsReportedFiled.toMutableSet()
+    if (report.carrierReportSentAt != null) userMarked += Destination.CARRIER_7726.raw
+    val opened = report.destinationsAwaitingReceipt.toSet()
+    val recorded = Destination.entries.filter { it != Destination.COMMUNITY && it.raw in (verified + userMarked + opened) }
+    JunkCard {
+        Eyebrow("Agency and carrier filing")
+        if (recorded.isEmpty()) {
+            Secondary("No filings recorded. Open a filing option below when you're ready.")
+        } else {
+            recorded.forEach { destination ->
+                val state = when (destination.raw) {
+                    in verified -> "Verified filing"
+                    in userMarked -> "You marked it as filed"
+                    else -> "Opened, awaiting your confirmation"
+                }
+                Secondary("$state · " + destination.shortTitle)
+            }
+        }
+    }
+}
+
+@Composable
+fun PrivateReportReviewScreen(model: AppViewModel) {
+    var selected by remember { mutableStateOf<JunkReport?>(null) }
+    JunkCard {
+        Secondary("Earlier reports stay private. Review each report and choose whether to share it with Block The Junk.")
+        if (!model.settings.communityEnabled) Secondary("Turn on community sharing in Where reports go to review your reports.")
+        else if (model.privateReportsForReview.isEmpty()) Secondary("There are no eligible private reports to review.")
+    }
+    if (model.settings.communityEnabled) {
+        model.privateReportsForReview.forEach { report ->
+            JunkCard {
+                Text(report.headline, Modifier.heading(), style = MaterialTheme.typography.titleMedium)
+                Secondary(formatTime(report.createdAt))
+                if (report.body.isNotBlank() && report.body != report.address) {
+                    Text(report.body, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                }
+                SoftButton("Review and share", Modifier.semantics { contentDescription = "Review and share " + report.headline }) {
+                    selected = report
+                }
+                SoftButton("Keep private", Modifier.semantics { contentDescription = "Keep private " + report.headline }) {
+                    model.keepPrivate(report.id)
+                }
+            }
+        }
+    }
+    if (model.notice.isNotBlank()) Secondary(model.notice, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+    selected?.let { report ->
+        ShareReportDialog(report, onDismiss = { selected = null }) {
+            selected = null
+            model.shareEarlierReport(report.id)
+        }
+    }
+}
+
+@Composable
+private fun ShareReportDialog(report: JunkReport, onDismiss: () -> Unit, onShare: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Share this report?") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Block The Junk receives the sender, type, time, content shown here, app version and your anonymous installation ID. Your notes and complaint details stay on this phone.")
+                Text(report.kind.replaceFirstChar { it.uppercase() } + " · " + report.headline)
+                Text(formatTime(report.createdAt))
+                if (report.body.isNotBlank() && report.body != report.address) Text(report.body.take(4000))
+            }
+        },
+        confirmButton = { TextButton(onShare) { Text("Share this report", color = Junk.mint) } },
+        dismissButton = { TextButton(onDismiss) { Text("Cancel", color = Junk.secondary) } },
+        containerColor = Junk.surface,
+    )
+}
+
+@Composable
 private fun FilingCard(model: AppViewModel, report: JunkReport, destination: Destination) {
     val context = LocalContext.current
     val profile = model.vault.profile
+    val verified = destination.raw in report.destinationsSent
     val filed = destination.raw in report.destinationsReportedFiled
     val opened = destination.raw in report.destinationsAwaitingReceipt
     val same = model.sameSenderCount(report)
@@ -300,13 +447,14 @@ private fun FilingCard(model: AppViewModel, report: JunkReport, destination: Des
             Destination.COMMUNITY -> Unit
         }
         when {
+            verified -> StatusPill("Verified filing", Junk.mint)
             filed -> {
                 StatusPill("You marked this as filed", Junk.mint)
                 TextButton({ model.markFiled(report.id, destination, false) }, Modifier.semantics { contentDescription = "Undo: ${destination.shortTitle} filed" }) { Text("Undo", color = Junk.secondary) }
             }
             opened -> {
                 StatusPill("Opened. Not confirmed.", Junk.amber)
-                SoftButton("I filed it", Modifier.semantics { contentDescription = "I filed it with ${destination.shortTitle}" }) { model.markFiled(report.id, destination, true); if (destination == Destination.CARRIER_7726) model.markCarrierSent(report.id) }
+                SoftButton("I filed it", Modifier.semantics { contentDescription = "I filed it with ${destination.shortTitle}" }) { model.markFiled(report.id, destination, true) }
             }
         }
     }

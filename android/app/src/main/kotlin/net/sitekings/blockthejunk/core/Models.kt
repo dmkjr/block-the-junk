@@ -61,6 +61,35 @@ enum class CommunityStatus(val raw: String, val label: String) {
     }
 }
 
+enum class CommunityNotSharedReason(val raw: String, val detail: String) {
+    SHARING_OFF("sharingOff", "Community sharing was off when you saved this report."),
+    NO_SENDER("noSender", "This report has no sender to share."),
+    UNSUPPORTED_SENDER("unsupportedSender", "The community service cannot accept this type of sender."),
+    REJECTED("rejected", "The community service declined this report."),
+    RETRY_EXPIRED("retryExpired", "The service did not confirm receipt before retries ended."),
+    SHARING_TURNED_OFF("sharingTurnedOff", "Community sharing was turned off while this report was waiting."),
+    RESTORED("restored", "This report was restored from a backup."),
+    PREVIOUSLY_SHARED("previouslyShared", "This report was previously shared from another installation."),
+    RESET("reset", "Shared data for this installation was reset.");
+
+    companion object {
+        fun from(raw: String?) = entries.firstOrNull { it.raw == raw }
+    }
+}
+
+private val communityPhoneChars = Regex("^\\+?[0-9 ().-]+$")
+private val communityEmail = Regex("^[^@\\s]+@[^@\\s.]+(?:\\.[^@\\s.]+)+$")
+
+private fun supportsCommunityPhone(address: String): Boolean {
+    if (!communityPhoneChars.matches(address)) return false
+    val digits = address.filter(Char::isDigit)
+    return when {
+        digits.length == 11 -> digits.startsWith("1")
+        address.startsWith("+") -> false
+        else -> digits.length in 5..6 || digits.length == 10
+    }
+}
+
 data class JunkReport(
     val id: String = UUID.randomUUID().toString().uppercase(),
     val remoteId: Int? = null,
@@ -81,7 +110,25 @@ data class JunkReport(
     /** Destinations the user said they filed. */
     val destinationsReportedFiled: List<String> = emptyList(),
     val hiddenFromLog: Boolean = false,
+    val communityNotSharedReason: CommunityNotSharedReason? = null,
+    val communityQueueOrder: Long? = null,
+    val communityAttempts: Int = 0,
+    val communityReviewDismissed: Boolean = false,
 ) {
+    val communitySenderProblem: CommunityNotSharedReason?
+        get() = when {
+            address.isBlank() || address.equals("unknown", ignoreCase = true) -> CommunityNotSharedReason.NO_SENDER
+            kind == "email" && address.length <= 254 && communityEmail.matches(address) -> null
+            (kind == "call" || kind == "text") && supportsCommunityPhone(address.trim()) -> null
+            else -> CommunityNotSharedReason.UNSUPPORTED_SENDER
+        }
+
+    val canReviewForSharing: Boolean
+        get() = !hiddenFromLog && community == CommunityStatus.NOT_SHARED && remoteId == null &&
+            communitySenderProblem == null && communityNotSharedReason !in setOf(
+                CommunityNotSharedReason.REJECTED, CommunityNotSharedReason.PREVIOUSLY_SHARED,
+            )
+
     val retainsSubmission: Boolean
         get() = community != CommunityStatus.NOT_SHARED || remoteId != null || destinationsSent.isNotEmpty() ||
             destinationsAwaitingReceipt.isNotEmpty() || destinationsReportedFiled.isNotEmpty()
@@ -111,6 +158,10 @@ data class JunkReport(
         put("destinationsAwaitingReceipt", destinationsAwaitingReceipt.toStringJson())
         put("destinationsReportedFiled", destinationsReportedFiled.toStringJson())
         put("hiddenFromLog", hiddenFromLog)
+        communityNotSharedReason?.let { put("communityNotSharedReason", it.raw) }
+        communityQueueOrder?.let { put("communityQueueOrder", it) }
+        if (communityAttempts > 0) put("communityAttempts", communityAttempts)
+        if (communityReviewDismissed) put("communityReviewDismissed", true)
     }
 
     companion object {
@@ -131,6 +182,10 @@ data class JunkReport(
             destinationsAwaitingReceipt = o.strings("destinationsAwaitingReceipt"),
             destinationsReportedFiled = o.strings("destinationsReportedFiled"),
             hiddenFromLog = o.optBoolean("hiddenFromLog", false),
+            communityNotSharedReason = CommunityNotSharedReason.from(o.optString("communityNotSharedReason")),
+            communityQueueOrder = if (o.has("communityQueueOrder") && !o.isNull("communityQueueOrder")) o.getLong("communityQueueOrder") else null,
+            communityAttempts = o.optInt("communityAttempts"),
+            communityReviewDismissed = o.optBoolean("communityReviewDismissed"),
         )
     }
 }
