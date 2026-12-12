@@ -228,7 +228,8 @@ extension BlocklistBuilder {
         }
         if settings.identifySuspectedSpam {
             guard let labels = ScreeningLabelsStore.load(ScreeningLabelsStore.sourceKey, backing: backing),
-                  labels.expiresAt > now else { return .unavailable }
+                  // NumberListCodec stores Unix seconds. Compare in that same time base.
+                  labels.expiresAt.timeIntervalSince1970 > now.timeIntervalSince1970 else { return .unavailable }
             if labels.numbers.contains(number) { return .suspected }
         }
         return .noMatch

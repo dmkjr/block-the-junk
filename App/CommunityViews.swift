@@ -984,6 +984,7 @@ struct ProtectionCoverageSummary: View {
 }
 
 struct RecentCallersLink: View {
+    var identifier = "recentCallers.open"
     var body: some View {
         NavigationLink {
             RecentCallersView()
@@ -998,7 +999,7 @@ struct RecentCallersLink: View {
             }
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier("recentCallers.open")
+        .accessibilityIdentifier(identifier)
     }
 }
 

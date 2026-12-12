@@ -67,7 +67,7 @@ final class FirstRunWizardUITests: XCTestCase {
         app.launchArguments = ["-demo-data", "--skip-onboarding"]
         app.launch()
         app.buttons["report.open"].tap()
-        let recent = app.buttons["recentCallers.open"]
+        let recent = app.buttons["report.recentCallers"]
         XCTAssertTrue(recent.waitForExistence(timeout: 4))
         recent.tap()
         let review = app.buttons["recentCallers.review.18035550123"]

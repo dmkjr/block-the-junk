@@ -482,7 +482,7 @@ private struct ProtectView: View {
                             .accessibilityIdentifier("protect.numberCheck")
                         }
                         MessageFilterLink()
-                        RecentCallersLink()
+                        RecentCallersLink(identifier: "protect.recentCallers")
                         SiteKingsMark()
                     }
                     .padding(18)
@@ -858,7 +858,7 @@ struct AddView: View {
                         VStack(alignment: .leading, spacing: 18) {
                             typePicker
                             if kind == "call", !opensFromRecentCallers {
-                                RecentCallersLink()
+                                RecentCallersLink(identifier: "report.recentCallers")
                             }
                             reportFields
                             evidenceTip

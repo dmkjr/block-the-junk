@@ -563,7 +563,7 @@ final class ReportConsentTests: XCTestCase {
         let number: Int64 = 18435550100
         let backing = MemoryBacking()
         var settings = CommunitySettings()
-        let now = Date()
+        let now = Date(timeIntervalSinceReferenceDate: 800000000.0000001)
         func check() -> CallDecision {
             BlocklistBuilder.decision(for: number, reports: [], settings: settings, backing: backing, now: now)
         }
