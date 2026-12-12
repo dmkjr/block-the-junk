@@ -6,6 +6,25 @@ import Security
 protocol KeyValueBacking: AnyObject {
     func data(for key: String) -> Data?
     func set(_ data: Data?, for key: String)
+    func remove(_ key: String) throws
+}
+
+extension KeyValueBacking {
+    func remove(_ key: String) throws { set(nil, for: key) }
+}
+
+enum LocalEraseError: Error {
+    case inProgress, storageChanged, keychain(OSStatus)
+}
+
+enum LocalFiles {
+    static func remove(_ url: URL) throws {
+        do {
+            try FileManager.default.removeItem(at: url)
+        } catch let error as NSError where error.domain == NSCocoaErrorDomain && error.code == NSFileNoSuchFileError {
+            // The file has already been removed.
+        }
+    }
 }
 
 final class MemoryBacking: KeyValueBacking {
@@ -71,6 +90,16 @@ final class KeychainBacking: KeyValueBacking {
         } else {
             try? data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         }
+    }
+
+    func remove(_ key: String) throws {
+        lock.lock()
+        defer { lock.unlock() }
+        let status = SecItemDelete(baseQuery(key) as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else {
+            throw LocalEraseError.keychain(status)
+        }
+        try LocalFiles.remove(fallbackDirectory.appendingPathComponent(key))
     }
 
     private func baseQuery(_ key: String) -> [String: Any] {

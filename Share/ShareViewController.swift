@@ -194,29 +194,13 @@ final class ShareViewController: UIViewController {
     }
 
     private func save(_ report: JunkReport) async {
-        await MainActor.run { label.text = report.community == .waiting ? "Saved. Sharing…" : "Saved on this iPhone." }
-        // The report is queued before any network call, so a slow or offline send is retried by the app later.
-        let status = await withTaskGroup(of: CommunityStatus?.self) { group -> CommunityStatus in
-            group.addTask {
-                await Telemetry.shared.record("report_saved", ["kind": report.kind, "source": "share"])
-                let status = await CommunitySubmitter.shared.reportSaved(report)
-                await Telemetry.shared.flush()
-                return status
-            }
-            group.addTask {
-                try? await Task.sleep(nanoseconds: 4_000_000_000)
-                return nil
-            }
-            let first = await group.next() ?? nil
-            group.cancelAll()
-            return first ?? JunkStore.report(id: report.id)?.community ?? .notShared
+        guard JunkStore.report(id: report.id) != nil else {
+            await finish(message: "Couldn’t save this item. Open Block The Junk or try sharing it again.")
+            return
         }
-        let suffix: String
-        switch status {
-        case .shared: suffix = "Shared with the community."
-        case .waiting: suffix = "It will be shared when you're online."
-        case .notShared: suffix = JunkStore.report(id: report.id)?.communityLabel ?? "Sharing history unavailable"
-        }
+        let suffix = report.community == .waiting
+            ? "Open Block The Junk to send it when you’re online."
+            : report.communityLabel
         await finish(message: "Logged \(report.kind) from \(report.address). \(suffix)")
     }
 

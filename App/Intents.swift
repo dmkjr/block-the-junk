@@ -29,7 +29,9 @@ struct LogJunkIntent: AppIntent {
             throw $content.needsValueError("Paste the message or the number")
         }
         let report = JunkStore.add(raw: trimmed, hint: kind.rawValue, note: "", source: "shortcut")
-        await ShortcutSubmission.share(report)
+        guard JunkStore.report(id: report.id) != nil else {
+            return .result(dialog: "Couldn’t save this item. Open Block The Junk and try again.")
+        }
         return .result(dialog: "Logged \(report.kind) from \(report.address)")
     }
 }
@@ -51,17 +53,10 @@ struct LogJunkCallIntent: AppIntent {
             throw $number.needsValueError("Enter the number that called")
         }
         let report = JunkStore.add(raw: trimmed, hint: "call", note: note, source: "shortcut")
-        await ShortcutSubmission.share(report)
+        guard JunkStore.report(id: report.id) != nil else {
+            return .result(dialog: "Couldn’t save this item. Open Block The Junk and try again.")
+        }
         return .result(dialog: "Logged a call from \(report.address)")
-    }
-}
-
-enum ShortcutSubmission {
-    /// Sends to the community database if it is on; anything that cannot be sent now stays queued for the next launch.
-    static func share(_ report: JunkReport) async {
-        await Telemetry.shared.record("report_saved", ["kind": report.kind, "source": "shortcut"])
-        await CommunitySubmitter.shared.reportSaved(report)
-        await Telemetry.shared.flush()
     }
 }
 

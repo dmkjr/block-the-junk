@@ -1,5 +1,6 @@
 package net.sitekings.blockthejunk.net
 
+import net.sitekings.blockthejunk.core.Destination
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 
@@ -49,21 +50,32 @@ class Telemetry(
     private val installId: () -> String,
 ) {
     private val lock = Any()
+    private val flushLock = Any()
     private val buffer = mutableListOf<TelemetryEvent>()
 
     val pending get() = synchronized(lock) { buffer.size }
 
     fun record(name: String, props: Map<String, String> = emptyMap()) {
-        if (!isEnabled()) return
         val event = TelemetryPolicy.sanitize(name, props) ?: return
         synchronized(lock) {
+            if (!isEnabled()) return
             buffer += event
             if (buffer.size > MAX_BUFFERED) buffer.subList(0, buffer.size - MAX_BUFFERED).clear()
         }
     }
 
+    fun recordUserFilingConfirmation(destination: Destination) {
+        when (destination) {
+            Destination.FCC, Destination.FTC, Destination.STATE_AG -> record(
+                "agency_filing_recorded",
+                mapOf("destination" to destination.raw, "receipt" to "user_confirmed"),
+            )
+            Destination.COMMUNITY, Destination.CARRIER_7726, Destination.APWG -> Unit
+        }
+    }
+
     /** Sends what is buffered. Keeps the events for the next try if the network fails. */
-    fun flush() {
+    fun flush() = synchronized(flushLock) {
         if (!isEnabled()) {
             discard()
             return
@@ -76,6 +88,12 @@ class Telemetry(
         } catch (_: CommunityFailure) {
             // Kept for the next flush; the buffer is capped.
         }
+    }
+
+    /** Keep a flush on the same side of an identity change as its buffered events. */
+    internal fun clearAfter(change: () -> Unit) = synchronized(flushLock) {
+        change()
+        discard()
     }
 
     fun discard() = synchronized(lock) { buffer.clear() }

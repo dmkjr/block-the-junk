@@ -780,6 +780,7 @@ struct DestinationsView: View {
 struct PrivacyView: View {
     @EnvironmentObject private var model: AppModel
     @State private var confirmReset = false
+    @State private var confirmErase = false
     @State private var resetting = false
     @State private var installID = ""
 
@@ -801,6 +802,7 @@ struct PrivacyView: View {
                                 }
                             }
                             .tint(JunkTheme.mint)
+                            .disabled(model.erasingLocalData)
                             .accessibilityIdentifier("toggle.usage")
                         }
                     }
@@ -822,7 +824,7 @@ struct PrivacyView: View {
                             }
                             .buttonStyle(.bordered)
                             .tint(JunkTheme.coral)
-                            .disabled(resetting)
+                            .disabled(resetting || model.erasingLocalData)
                             .accessibilityIdentifier("privacy.resetID")
                             if !model.notice.isEmpty {
                                 Label(model.notice, systemImage: "info.circle.fill")
@@ -830,6 +832,25 @@ struct PrivacyView: View {
                                     .foregroundStyle(JunkTheme.secondaryText)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
+                        }
+                    }
+                    JunkCard {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Eyebrow(text: "On this iPhone")
+                            Text("Delete your log, profile, preferences and downloaded protection lists from this iPhone.")
+                                .font(.subheadline)
+                                .foregroundStyle(JunkTheme.secondaryText)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Button(role: .destructive) {
+                                confirmErase = true
+                            } label: {
+                                Label(model.erasingLocalData ? "Deleting…" : "Delete local data", systemImage: "trash")
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(JunkTheme.coral)
+                            .disabled(resetting || model.erasingLocalData)
+                            .accessibilityIdentifier("privacy.eraseLocalData")
                         }
                     }
                     Link(destination: ServiceEndpoint.privacyPolicy) {
@@ -850,7 +871,7 @@ struct PrivacyView: View {
         .junkNavigationStyle()
         .onAppear {
             model.notice = ""
-            installID = InstallIDStore().current()
+            installID = InstallIDStore().existing() ?? ""
         }
         .confirmationDialog("Reset anonymous ID?", isPresented: $confirmReset, titleVisibility: .visible) {
             Button("Delete shared data and reset", role: .destructive) {
@@ -864,6 +885,17 @@ struct PrivacyView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("This deletes the reports and usage statistics this iPhone shared, then makes a new ID. Your log on this iPhone stays.")
+        }
+        .alert("Delete local data?", isPresented: $confirmErase) {
+            Button("Delete from this iPhone", role: .destructive) {
+                Task {
+                    await model.eraseLocalData()
+                    installID = InstallIDStore().existing() ?? ""
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This permanently erases your data on this iPhone, including the anonymous ID. Previously shared data stays on the server. To delete it, cancel and use Reset anonymous ID first. Once the ID is erased, this app can no longer delete data it shared under that ID.")
         }
     }
 }

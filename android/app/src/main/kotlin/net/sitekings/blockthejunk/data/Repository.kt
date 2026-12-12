@@ -6,6 +6,7 @@ import net.sitekings.blockthejunk.core.CommunitySettings
 import net.sitekings.blockthejunk.core.CommunityNotSharedReason
 import net.sitekings.blockthejunk.core.CommunityStatus
 import net.sitekings.blockthejunk.core.Corroboration
+import net.sitekings.blockthejunk.core.Destination
 import net.sitekings.blockthejunk.core.InstallIds
 import net.sitekings.blockthejunk.core.Intake
 import net.sitekings.blockthejunk.core.JunkReport
@@ -131,6 +132,31 @@ class Repository(private val secure: KeyValueStore, private val plain: KeyValueS
         val vault = readVault()
         if (vault.reports.none { it.id == id }) return
         writeVault(vault.copy(reports = vault.reports.map { if (it.id == id) change(it) else it }))
+    }
+
+    /** Returns true only when the user's confirmation was newly recorded. */
+    fun setFilingConfirmation(id: String, destination: Destination, filed: Boolean): Boolean {
+        var confirmed = false
+        modifyReport(id) { report ->
+            val key = destination.raw
+            if (key in report.destinationsSent || filed == (key in report.destinationsReportedFiled)) {
+                return@modifyReport report
+            }
+            confirmed = filed
+            val carrierSentAt = when {
+                destination != Destination.CARRIER_7726 -> report.carrierReportSentAt
+                filed -> clock()
+                else -> null
+            }
+            report.copy(
+                destinationsAwaitingReceipt = if (filed) report.destinationsAwaitingReceipt - key
+                    else (report.destinationsAwaitingReceipt + key).distinct(),
+                destinationsReportedFiled = if (filed) report.destinationsReportedFiled + key
+                    else report.destinationsReportedFiled - key,
+                carrierReportSentAt = carrierSentAt,
+            )
+        }
+        return confirmed
     }
 
     /** Only a specific visible, eligible report can be queued by the private-report review. */

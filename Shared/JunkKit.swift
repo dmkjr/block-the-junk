@@ -229,6 +229,7 @@ extension JunkReport {
 struct Vault: Codable {
     var profile = Profile()
     var reports: [JunkReport] = []
+    fileprivate var storageRevision: Data?
     var visibleReports: [JunkReport] { reports.filter { !$0.hiddenFromLog } }
 
     private enum CodingKeys: String, CodingKey { case profile, reports }
@@ -452,37 +453,52 @@ enum JunkStore {
         lock.lock()
         defer { lock.unlock() }
         if let memoryVault { return memoryVault }
-        if let data = keychainRead(), let vault = try? JSONDecoder.iso.decode(Vault.self, from: data) {
+        let stored = keychainRead()
+        if let stored, var vault = try? JSONDecoder.iso.decode(Vault.self, from: stored.data) {
+            vault.storageRevision = stored.revision
             // Earlier builds also kept a readable copy on disk.
-            try? FileManager.default.removeItem(at: fileURL)
+            try? LocalFiles.remove(fileURL)
             return vault
         }
         guard let data = try? Data(contentsOf: fileURL),
-              let vault = try? JSONDecoder.iso.decode(Vault.self, from: data) else {
+              var vault = try? JSONDecoder.iso.decode(Vault.self, from: data) else {
             return Vault()
         }
-        if keychainWrite(data) { try? FileManager.default.removeItem(at: fileURL) }
+        // Migrate only when no Keychain item exists. A concurrent erase may create an empty vault.
+        if stored == nil, writeVault(data, replacing: nil) == errSecSuccess {
+            try? LocalFiles.remove(fileURL)
+            return load()
+        }
+        vault.storageRevision = stored?.revision
         return vault
     }
 
-    static func save(_ vault: Vault) {
+    @discardableResult
+    private static func save(_ vault: Vault, rotateRevision: Bool = false) -> Bool {
         lock.lock()
         defer { lock.unlock() }
         if memoryVault != nil {
             memoryVault = vault
-            return
+            return true
         }
-        let data = (try? JSONEncoder.iso.encode(vault)) ?? Data()
-        // The Keychain copy is encrypted and stays on this device. A file would be copied into iCloud and
-        // computer backups, so one exists only where the Keychain group is unavailable (unsigned builds).
-        if keychainWrite(data) {
-            try? FileManager.default.removeItem(at: fileURL)
-        } else {
-            try? data.write(to: fileURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        guard let data = try? JSONEncoder.iso.encode(vault) else { return false }
+        let status = writeVault(data, replacing: vault.storageRevision, rotateRevision: rotateRevision)
+        if status == errSecSuccess {
+            try? LocalFiles.remove(fileURL)
+            return true
+        }
+        // A revision mismatch means an erase or reset won the race. Only unsigned builds
+        // without Keychain access may save to a private fallback file.
+        guard status == errSecMissingEntitlement else { return false }
+        do {
+            try data.write(to: fileURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
             var url = fileURL
             var values = URLResourceValues()
             values.isExcludedFromBackup = true
-            try? url.setResourceValues(values)
+            try url.setResourceValues(values)
+            return true
+        } catch {
+            return false
         }
     }
 
@@ -495,28 +511,41 @@ enum JunkStore {
         ]
     }
 
-    private static func keychainRead() -> Data? {
+    private static func keychainRead(migrateLegacy: Bool = true) -> (data: Data, revision: Data)? {
         var query = keychainQuery()
         query[kSecReturnData as String] = true
+        query[kSecReturnAttributes as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess else { return nil }
-        return item as? Data
+        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
+              let attributes = item as? [String: Any],
+              let data = attributes[kSecValueData as String] as? Data else { return nil }
+        if let revision = attributes[kSecAttrGeneric as String] as? Data, !revision.isEmpty {
+            return (data, revision)
+        }
+        guard migrateLegacy else { return nil }
+        // Upgrade old items in place without writing any report data.
+        let identity = keychainQuery()
+        let revision = [kSecAttrGeneric as String: revisionToken()]
+        guard SecItemUpdate(identity as CFDictionary, revision as CFDictionary) == errSecSuccess else { return nil }
+        return keychainRead(migrateLegacy: false)
     }
 
-    @discardableResult
-    private static func keychainWrite(_ data: Data) -> Bool {
-        let query = keychainQuery()
-        let status = SecItemUpdate(query as CFDictionary, [
+    private static func revisionToken() -> Data { Data(UUID().uuidString.utf8) }
+
+    private static func writeVault(_ data: Data, replacing revision: Data?, rotateRevision: Bool = false) -> OSStatus {
+        var query = keychainQuery()
+        let attributes: [String: Any] = [
             kSecValueData as String: data,
             kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
-        ] as CFDictionary)
-        if status == errSecSuccess { return true }
-        guard status == errSecItemNotFound else { return false }
-        var add = query
-        add[kSecValueData as String] = data
-        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
+            kSecAttrGeneric as String: rotateRevision ? revisionToken() : (revision ?? revisionToken()),
+        ]
+        guard let revision else {
+            query.merge(attributes) { _, new in new }
+            return SecItemAdd(query as CFDictionary, nil)
+        }
+        query[kSecAttrGeneric as String] = revision
+        return SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
     }
 
     /// The system's classification extension saves evidence locally. Agency filing takes place in the app.
@@ -543,7 +572,7 @@ enum JunkStore {
             return true
         }
         guard let data = try? JSONEncoder.iso.encode(vault) else { return false }
-        return keychainWrite(data)
+        return writeVault(data, replacing: vault.storageRevision) == errSecSuccess
     }
 
     @discardableResult
@@ -599,8 +628,7 @@ enum JunkStore {
         let added = reports.filter { !known.contains($0.id) }
         guard !added.isEmpty else { return 0 }
         vault.reports = (vault.reports + added).sorted { $0.createdAt > $1.createdAt }
-        save(vault)
-        return added.count
+        return save(vault) ? added.count : 0
     }
 
     static func saveProfile(_ profile: Profile) {
@@ -611,7 +639,34 @@ enum JunkStore {
         save(vault)
     }
 
-    static func resetSharingHistory() {
+    static func eraseVault() throws {
+        lock.lock()
+        defer { lock.unlock() }
+        if memoryVault != nil {
+            memoryVault = Vault()
+            return
+        }
+        try LocalFiles.remove(fileURL)
+        let data = try JSONEncoder.iso.encode(Vault())
+        // Keep an empty item with a new revision. A suspended extension holding an old
+        // snapshot cannot write it back over this item or recreate it with SecItemAdd.
+        let query = keychainQuery()
+        let replacement: [String: Any] = [
+            kSecValueData as String: data,
+            kSecAttrGeneric as String: revisionToken(),
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+        ]
+        var status = SecItemUpdate(query as CFDictionary, replacement as CFDictionary)
+        if status == errSecItemNotFound {
+            status = writeVault(data, replacing: nil)
+            if status == errSecDuplicateItem {
+                status = SecItemUpdate(query as CFDictionary, replacement as CFDictionary)
+            }
+        }
+        guard status == errSecSuccess else { throw LocalEraseError.keychain(status) }
+    }
+
+    static func resetSharingHistory() throws {
         lock.lock()
         defer { lock.unlock() }
         var vault = load()
@@ -621,7 +676,7 @@ enum JunkStore {
             vault.reports[i].sharingAttempts = nil
             vault.reports[i].sharingReason = .reset
         }
-        save(vault)
+        guard save(vault, rotateRevision: true) else { throw LocalEraseError.storageChanged }
     }
 
     static func stopPendingShares() {

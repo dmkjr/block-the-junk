@@ -61,6 +61,7 @@ actor Telemetry {
     private let backing: KeyValueBacking
     private(set) var buffer: [TelemetryEvent] = []
     private var flushing = false
+    private var suspended = false
 
     init(client: CommunityClient = .shared, backing: KeyValueBacking = SharedStorage.backing) {
         self.client = client
@@ -70,14 +71,14 @@ actor Telemetry {
     var isEnabled: Bool { SettingsStore.load(backing: backing).shareUsage }
 
     func record(_ name: String, _ props: [String: String] = [:]) async {
-        guard isEnabled, let event = TelemetryPolicy.sanitize(name: name, props: props) else { return }
+        guard !suspended, isEnabled, let event = TelemetryPolicy.sanitize(name: name, props: props) else { return }
         buffer.append(event)
         if buffer.count > Self.maxBuffered { buffer.removeFirst(buffer.count - Self.maxBuffered) }
         if buffer.count >= Self.flushThreshold { await flush() }
     }
 
     func flush() async {
-        guard !flushing, !buffer.isEmpty else { return }
+        guard !suspended, !flushing, !buffer.isEmpty else { return }
         guard isEnabled else {
             buffer.removeAll()
             return
@@ -91,6 +92,16 @@ actor Telemetry {
         } catch {
             // Keep the events for the next flush; the buffer is capped.
         }
+    }
+
+    func suspendForDataChange() throws {
+        guard !flushing, !suspended else { throw LocalEraseError.inProgress }
+        suspended = true
+    }
+
+    func resumeAfterDataChange(discard: Bool) {
+        if discard { buffer.removeAll() }
+        suspended = false
     }
 
     func discard() {

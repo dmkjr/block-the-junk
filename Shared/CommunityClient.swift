@@ -93,7 +93,7 @@ final class CommunityClient {
     private let session: URLSession
     private let demo: Bool
 
-    init(baseURL: URL = ServiceEndpoint.baseURL, demo: Bool = AppEnvironment.isOffline) {
+    init(baseURL: URL = ServiceEndpoint.baseURL, demo: Bool = AppEnvironment.isOffline, session: URLSession? = nil) {
         self.baseURL = baseURL
         self.demo = demo
         let config = URLSessionConfiguration.ephemeral
@@ -102,7 +102,7 @@ final class CommunityClient {
         config.httpCookieStorage = nil
         config.urlCache = nil
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
-        session = URLSession(configuration: config, delegate: NoRedirects(), delegateQueue: nil)
+        self.session = session ?? URLSession(configuration: config, delegate: NoRedirects(), delegateQueue: nil)
     }
 
     private final class NoRedirects: NSObject, URLSessionTaskDelegate {
@@ -251,6 +251,7 @@ final class CommunityClient {
 /// The report itself holds consent and retry state. Never rebuild the queue from private history.
 actor CommunitySubmitter {
     static let shared = CommunitySubmitter()
+    private static let retiredQueueKey = "submission_queue"
 
     private let client: CommunityClient
     private let backing: KeyValueBacking
@@ -283,6 +284,8 @@ actor CommunitySubmitter {
     }
 
     func drain() async {
+        guard !resetting else { return }
+        backing.set(nil, for: Self.retiredQueueKey)
         requested.formUnion(JunkStore.load().reports.lazy.filter { $0.community == .waiting }.map(\.id))
         await sendPending()
     }
@@ -318,18 +321,51 @@ actor CommunitySubmitter {
         }
     }
 
-    func resetReports() async throws {
-        guard !resetting, !draining else { throw CommunityClient.Failure.rejected("Sharing in progress") }
+    func resetReports(telemetry: Telemetry = .shared) async throws {
+        guard !resetting, !draining else { throw LocalEraseError.inProgress }
         resetting = true
         defer { resetting = false }
-        let store = InstallIDStore(backing: backing)
-        try await client.deleteInstall(store.current())
-        requested.removeAll()
-        JunkStore.resetSharingHistory()
-        store.regenerate()
+        try await telemetry.suspendForDataChange()
+        do {
+            let store = InstallIDStore(backing: backing)
+            try await client.deleteInstall(store.current())
+            backing.set(nil, for: Self.retiredQueueKey)
+            requested.removeAll()
+            try JunkStore.resetSharingHistory()
+            store.regenerate()
+        } catch {
+            await telemetry.resumeAfterDataChange(discard: false)
+            throw error
+        }
+        await telemetry.resumeAfterDataChange(discard: true)
+    }
+
+    func eraseLocalData(telemetry: Telemetry = .shared, exports: URL? = nil) async throws {
+        guard !resetting, !draining else { throw LocalEraseError.inProgress }
+        resetting = true
+        defer { resetting = false }
+        try await telemetry.suspendForDataChange()
+        do {
+            if let exports { try LocalFiles.remove(exports) }
+            requested.removeAll()
+            try backing.remove(SettingsStore.key)
+            try JunkStore.eraseVault()
+            let localKeys = [
+                Self.retiredQueueKey, MessageFilterSettings.key, BlocklistStore.key,
+                "community-blocklist.v1", CommunityBlocklistStore.key,
+                ScreeningLabelsStore.sourceKey, ScreeningLabelsStore.directoryKey,
+                InstallIDStore.devicePresenceKey, InstallIDStore.key,
+            ]
+            for key in localKeys { try backing.remove(key) }
+        } catch {
+            await telemetry.resumeAfterDataChange(discard: false)
+            throw error
+        }
+        await telemetry.resumeAfterDataChange(discard: true)
     }
 
     func optOut() {
+        guard !resetting else { return }
         requested.removeAll()
         JunkStore.stopPendingShares()
     }

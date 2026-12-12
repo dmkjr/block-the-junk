@@ -112,6 +112,36 @@ final class LaunchFeatureUITests: XCTestCase {
         wait(for: [shared], timeout: 4)
     }
 
+    func testLocalEraseCanBeCancelledAndClearsDemoLogOnlyAfterConfirmation() {
+        let app = launch()
+        app.tab("Log").tap()
+        XCTAssertTrue(app.buttons["reports.privateReview"].waitForExistence(timeout: 4))
+        app.tab("You").tap()
+        let privacy = app.buttons["settings.privacy"]
+        app.scrollTo(privacy)
+        privacy.tap()
+        let erase = app.buttons["privacy.eraseLocalData"]
+        app.scrollTo(erase)
+        erase.tap()
+        let confirm = app.buttons["Delete from this iPhone"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 4))
+        app.buttons["Cancel"].firstMatch.tap()
+        app.tab("Log").tap()
+        XCTAssertTrue(app.buttons["reports.privateReview"].waitForExistence(timeout: 4))
+
+        app.tab("You").tap()
+        if privacy.isHittable { privacy.tap() }
+        app.scrollTo(erase)
+        erase.tap()
+        XCTAssertTrue(confirm.waitForExistence(timeout: 4))
+        confirm.tap()
+        let notice = app.staticTexts["Local data was deleted from this iPhone."]
+        app.scrollTo(notice)
+        XCTAssertTrue(notice.waitForExistence(timeout: 4))
+        app.tab("Log").tap()
+        XCTAssertFalse(app.buttons["reports.privateReview"].exists)
+    }
+
     func testBackupScreenOffersExport() {
         let app = launch()
         app.tab("You").tap()

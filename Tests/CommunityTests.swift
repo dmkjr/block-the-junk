@@ -512,8 +512,139 @@ final class ReportConsentTests: XCTestCase {
         XCTAssertFalse(try XCTUnwrap(JunkStore.report(id: first.id)).canShare)
     }
 
+    func testEraseLocalDataClearsVaultAndIdentifiersWithoutCallingServer() async throws {
+        let backing = MemoryBacking()
+        // The client has networking enabled and a URLProtocol that rejects every outbound request.
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [RejectEraseRequest.self]
+        let client = CommunityClient(demo: false, session: URLSession(configuration: config))
+        let telemetry = Telemetry(client: client, backing: backing)
+        let sender = CommunitySubmitter(client: client, backing: backing)
+        let dataKeys = [InstallIDStore.key, InstallIDStore.devicePresenceKey, SettingsStore.key,
+                        BlocklistStore.key, "community-blocklist.v1", CommunityBlocklistStore.key,
+                        ScreeningLabelsStore.sourceKey, ScreeningLabelsStore.directoryKey,
+                        MessageFilterSettings.key, "submission_queue"]
+        for key in dataKeys { backing.set(Data([1]), for: key) }
+        var settings = CommunitySettings()
+        settings.shareCommunityReports = true
+        settings.shareUsage = true
+        SettingsStore.save(settings, backing: backing)
+        await telemetry.record("app_open")
+
+        var vault = Vault()
+        vault.profile.first = "Example"
+        var pending = report(kind: "call")
+        pending.prepareSharing(enabled: true)
+        vault.reports = [pending]
+        JunkStore.useMemory(vault)
+        defer { JunkStore.useMemory(Vault()) }
+
+        try await sender.eraseLocalData(telemetry: telemetry)
+
+        XCTAssertTrue(JunkStore.load().reports.isEmpty)
+        XCTAssertEqual(JunkStore.load().profile, Profile())
+        let events = await telemetry.buffer
+        XCTAssertTrue(events.isEmpty)
+        for key in dataKeys { XCTAssertNil(backing.data(for: key), key) }
+        XCTAssertEqual(SettingsStore.load(backing: backing), CommunitySettings())
+    }
+
+    func testEraseLeavesLocalDataWhileTelemetryIsBusy() async throws {
+        let backing = MemoryBacking()
+        let telemetry = Telemetry(client: CommunityClient(demo: true), backing: backing)
+        let sender = CommunitySubmitter(client: CommunityClient(demo: true), backing: backing)
+        let install = InstallIDStore(backing: backing).current()
+        var vault = Vault()
+        vault.reports = [report(kind: "call")]
+        JunkStore.useMemory(vault)
+        defer { JunkStore.useMemory(Vault()) }
+
+        try await telemetry.suspendForDataChange()
+        do {
+            try await sender.eraseLocalData(telemetry: telemetry)
+            XCTFail("Concurrent erase must be rejected")
+        } catch LocalEraseError.inProgress {
+            XCTAssertEqual(JunkStore.load().reports, vault.reports)
+            XCTAssertEqual(InstallIDStore(backing: backing).existing(), install)
+        }
+        await telemetry.resumeAfterDataChange(discard: false)
+    }
+
+    func testFailedRemoteResetKeepsBufferedTelemetryAndInstallID() async throws {
+        let backing = MemoryBacking()
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [FailedResetRequest.self]
+        let client = CommunityClient(demo: false, session: URLSession(configuration: config))
+        let telemetry = Telemetry(client: client, backing: backing)
+        let sender = CommunitySubmitter(client: client, backing: backing)
+        let store = InstallIDStore(backing: backing)
+        let id = store.current()
+        var settings = CommunitySettings()
+        settings.shareUsage = true
+        SettingsStore.save(settings, backing: backing)
+        await telemetry.record("app_open")
+
+        do {
+            try await sender.resetReports(telemetry: telemetry)
+            XCTFail("Offline reset must fail")
+        } catch CommunityClient.Failure.offline {
+            XCTAssertEqual(store.existing(), id)
+            await telemetry.record("app_open")
+            let events = await telemetry.buffer
+            XCTAssertEqual(events.map(\.name), ["app_open", "app_open"])
+        }
+    }
+
+    private final class FailedResetRequest: URLProtocol {
+        override class func canInit(with request: URLRequest) -> Bool { true }
+        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+        override func startLoading() {
+            XCTAssertEqual(request.httpMethod, "DELETE")
+            client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+        }
+        override func stopLoading() {}
+    }
+
+    private final class RejectEraseRequest: URLProtocol {
+        override class func canInit(with request: URLRequest) -> Bool { true }
+        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+        override func startLoading() {
+            XCTFail("Local erase must not make a server request")
+            client?.urlProtocol(self, didFailWithError: URLError(.unsupportedURL))
+        }
+        override func stopLoading() {}
+    }
+
+    func testActivationPurgesRetiredQueueAndDrainsOnlyConsentedReports() async throws {
+        let backing = MemoryBacking()
+        backing.set(Data("retired copy of report evidence".utf8), for: "submission_queue")
+        var settings = CommunitySettings()
+        settings.shareCommunityReports = true
+        SettingsStore.save(settings, backing: backing)
+
+        var legacy = report(kind: "call")
+        legacy.community = .waiting
+        legacy = try JSONDecoder.iso.decode(JunkReport.self, from: JSONEncoder.iso.encode(legacy))
+        var pending = report(kind: "call", address: "+18435550101")
+        pending.source = "share"
+        pending.prepareSharing(enabled: true)
+        var vault = Vault()
+        vault.reports = [legacy, pending]
+        JunkStore.useMemory(vault)
+        defer { JunkStore.useMemory(Vault()) }
+
+        let sender = CommunitySubmitter(client: CommunityClient(demo: true), backing: backing)
+        await sender.drain()
+
+        XCTAssertNil(backing.data(for: "submission_queue"))
+        XCTAssertEqual(JunkStore.report(id: legacy.id)?.community, .notShared)
+        XCTAssertTrue(try XCTUnwrap(JunkStore.report(id: legacy.id)).offerReview)
+        XCTAssertEqual(JunkStore.report(id: pending.id)?.community, .shared)
+    }
+
     func testResetStopsPendingSharesAndClearsReceipts() async throws {
         let backing = MemoryBacking()
+        backing.set(Data("retired copy of report evidence".utf8), for: "submission_queue")
         let store = InstallIDStore(backing: backing)
         let before = store.current()
         var pending = report(kind: "call")
@@ -527,6 +658,7 @@ final class ReportConsentTests: XCTestCase {
         defer { JunkStore.useMemory(Vault()) }
         let sender = CommunitySubmitter(client: CommunityClient(demo: true), backing: backing)
         try await sender.resetReports()
+        XCTAssertNil(backing.data(for: "submission_queue"))
         await sender.drain()
         XCTAssertNotEqual(before, store.current())
         XCTAssertEqual(JunkStore.load().reports.count, 2)

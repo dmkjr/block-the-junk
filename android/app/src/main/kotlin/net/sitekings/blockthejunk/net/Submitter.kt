@@ -32,10 +32,16 @@ class Submitter(private val repo: Repository, private val client: CommunityClien
     }
 
     /** Prevent a send from racing a successful server-side reset of the same install. */
-    fun resetSharedData() = synchronized(drainLock) {
+    fun resetSharedData() = changeStoredData {
         repo.existingInstallId()?.let(client::deleteInstall)
         repo.clearCommunitySubmissions()
         repo.clearCorroboration()
         repo.clearInstallId()
+    }
+
+    fun eraseAll() = changeStoredData { repo.eraseAll() }
+
+    private fun changeStoredData(change: () -> Unit) = synchronized(drainLock) {
+        if (telemetry == null) change() else telemetry.clearAfter(change)
     }
 }
