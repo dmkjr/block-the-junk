@@ -15,6 +15,10 @@ namespace_id = "7701"
 
 [vars]
 BLOCK_THRESHOLD = "1"
+# DelfinIQ screening origin (PHP on web27). A plain var must live in this tracked
+# config or every `wrangler deploy` drops it and /v1/screening/* 503s (2026-12-13
+# outage: Dec 12 deploy used a config without this var). Token stays a wrangler secret.
+SCREENING_ORIGIN = "https://blockthejunk.com/_screening/index.php"
 
 [[d1_databases]]
 binding = "DB"
