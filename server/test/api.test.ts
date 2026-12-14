@@ -6,6 +6,11 @@ import { normalizeAddress, normalizeAny } from "../src/normalize";
 const U = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const call = (method: string, path: string, body?: unknown, raw?: string) =>
   worker.fetch(new Request("https://junk.test" + path, { method, body: raw ?? (body === undefined ? undefined : JSON.stringify(body)) }), env as any);
+// wrangler.toml now carries SCREENING_ORIGIN for deploys; tests that exercise the D1
+// fallback feed must run with the origin vars stripped, like prod configs without them.
+const envNoOrigin = { ...env, SCREENING_ORIGIN: undefined, SCREENING_ORIGIN_TOKEN: undefined } as any;
+const callNoOrigin = (method: string, path: string, body?: unknown, raw?: string) =>
+  worker.fetch(new Request("https://junk.test" + path, { method, body: raw ?? (body === undefined ? undefined : JSON.stringify(body)) }), envNoOrigin);
 const report = (n: number, address: string, kind = "call", extra: object = {}) =>
   call("POST", "/v1/reports", { install_id: U(n), kind, address, ...extra });
 const confirm = (number: string, reviewedAt = Math.floor(Date.now() / 1000)) =>
@@ -122,7 +127,7 @@ describe("blocklist", () => {
     expect((await blocklist()).numbers).toEqual([]);
     await report(3, "8435551234", "text");
     expect((await blocklist()).numbers).toEqual([]);
-    expect(await (await call("GET", "/v1/screening/labels")).json()).toMatchObject({ numbers: ["+18435551234"] });
+    expect(await (await callNoOrigin("GET", "/v1/screening/labels")).json()).toMatchObject({ numbers: ["+18435551234"] });
     await confirm("+18435551234");
     const b = await blocklist("3");
     expect(b).toMatchObject({ policy: "confirmed", threshold: 3, count: 1, numbers: ["+18435551234"] });
@@ -648,9 +653,9 @@ describe("external screening snapshots", () => {
         JSON.stringify([candidate("+18435550186", 3, now - 3 * 86400)])).run();
       const response = await worker.fetch(new Request("https://junk.test/v1/screening/labels"), config);
       expect(await response.json()).toMatchObject({ numbers: [] });
-      const feed = await call("GET", "/v1/public/screening.csv");
+      const feed = await callNoOrigin("GET", "/v1/public/screening.csv");
       expect((await feed.text()).trim().split("\n")).toHaveLength(1);
-      expect(await (await call("GET", "/v1/public/screening-count")).json()).toEqual({ count: 0 });
+      expect(await (await callNoOrigin("GET", "/v1/public/screening-count")).json()).toEqual({ count: 0 });
     } finally {
       await env.DB.prepare("DELETE FROM protected_numbers WHERE number = ?").bind(protectedNumber).run();
     }
@@ -717,15 +722,15 @@ describe("phone review queue", () => {
     expect((await review("suppressed", agencyNumber)).status).toBe(200);
     expect((await review("approved")).status).toBe(409);
     expect((await blocklist()).numbers).not.toContain(number);
-    expect(await (await call("GET", "/v1/screening/labels")).json()).toMatchObject({ numbers: [] });
-    expect((await (await call("GET", "/v1/public/screening.csv")).text()).trim().split("\n")).toHaveLength(1);
+    expect(await (await callNoOrigin("GET", "/v1/screening/labels")).json()).toMatchObject({ numbers: [] });
+    expect((await (await callNoOrigin("GET", "/v1/public/screening.csv")).text()).trim().split("\n")).toHaveLength(1);
     expect(await (await call("GET", "/v1/public/phone-search?q=8435550180")).json()).toMatchObject({ results: [] });
     expect((await review("pending")).status).toBe(409);
     expect((await blocklist()).numbers).not.toContain(number);
     expect((await review("restore")).status).toBe(200);
     expect(await (await review()).json()).toMatchObject({ pending: [{ number, decision: "pending" }] });
     expect((await blocklist()).numbers).not.toContain(number);
-    expect(await (await call("GET", "/v1/screening/labels")).json()).toMatchObject({ numbers: [number] });
+    expect(await (await callNoOrigin("GET", "/v1/screening/labels")).json()).toMatchObject({ numbers: [number] });
     const audit = await env.DB.prepare("SELECT decision FROM phone_review_events WHERE number = ? ORDER BY id").bind(number).all();
     expect(audit.results).toEqual([{ decision: "approved" }, { decision: "reassigned" }, { decision: "pending" }]);
   });
