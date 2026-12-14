@@ -48,7 +48,7 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object
 
 function threshold(env: Env): number {
   const n = parseInt(env.BLOCK_THRESHOLD ?? "3", 10);
-  return Number.isFinite(n) && n > 0 ? n : 3;
+  return Number.isFinite(n) && n >= 1 && n <= 1000 ? n : 3;
 }
 
 async function readJson(req: Request, maxBytes = MAX_BODY_BYTES): Promise<Record<string, unknown>> {
@@ -235,7 +235,7 @@ async function mobileDirectory(req: Request, env: Env): Promise<Response> {
     "SELECT DISTINCT r.address FROM reports r JOIN address_stats s USING (address) " +
     "WHERE r.install_id = ? AND r.kind IN ('call','text') AND s.distinct_reporters >= ? AND " + BLOCKABLE_SQL +
     " LIMIT 3)",
-  ).bind(body.install_id.toLowerCase(), threshold(env)).first<{ count: number }>();
+  ).bind(body.install_id.toLowerCase(), Math.max(3, threshold(env))).first<{ count: number }>();
   const validated = qualified?.count ?? 0;
   const access = { validated, required: 3 };
   if (body.mode === "access" || validated < access.required) {
@@ -467,7 +467,7 @@ async function screeningLabels(env: Env): Promise<Response> {
       WHERE distinct_reporters >= ? AND last_reported_at > ? AND ${BLOCKABLE_SQL}
       ORDER BY distinct_reporters DESC, last_reported_at DESC, address
       LIMIT ?`
-    ).bind(threshold(env), timestamp - COMPLAINT_MAX_AGE, SCREENING_IMPORT_MAX)
+    ).bind(Math.max(3, threshold(env)), timestamp - COMPLAINT_MAX_AGE, SCREENING_IMPORT_MAX)
     .all<{ address: string; last_reported_at: number }>();
   if (env.SCREENING_ORIGIN || env.SCREENING_ORIGIN_TOKEN) {
     return hostedScreening(env, "labels", community.results.map(row => [row.address, row.last_reported_at]));
