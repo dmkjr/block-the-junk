@@ -150,7 +150,7 @@ async function submitReport(req: Request, env: Env): Promise<Response> {
 
 async function blocklist(req: Request, env: Env): Promise<Response> {
   const url = new URL(req.url);
-  const th = Math.max(3, threshold(env));
+  const th = threshold(env);
   const sinceRaw = url.searchParams.get("since");
   let since = 0;
   if (sinceRaw !== null && sinceRaw !== "") {
@@ -184,7 +184,7 @@ async function publishedNumbers(env: Env, prefix = "", limit = -1): Promise<Publ
       AND (address IN (SELECT number FROM phone_reviews WHERE decision = 'approved')
         OR (address IN (SELECT value FROM json_each(?)) AND address NOT IN (SELECT number FROM phone_reviews)))
     ORDER BY address LIMIT ?`
-  ).bind(Math.max(3, threshold(env)), prefix + "%", JSON.stringify(legacyApprovals(env)), limit).all<PublishedNumber>();
+  ).bind(threshold(env), prefix + "%", JSON.stringify(legacyApprovals(env)), limit).all<PublishedNumber>();
   return result.results;
 }
 
@@ -235,7 +235,7 @@ async function mobileDirectory(req: Request, env: Env): Promise<Response> {
     "SELECT DISTINCT r.address FROM reports r JOIN address_stats s USING (address) " +
     "WHERE r.install_id = ? AND r.kind IN ('call','text') AND s.distinct_reporters >= ? AND " + BLOCKABLE_SQL +
     " LIMIT 3)",
-  ).bind(body.install_id.toLowerCase(), Math.max(3, threshold(env))).first<{ count: number }>();
+  ).bind(body.install_id.toLowerCase(), threshold(env)).first<{ count: number }>();
   const validated = qualified?.count ?? 0;
   const access = { validated, required: 3 };
   if (body.mode === "access" || validated < access.required) {
@@ -260,7 +260,7 @@ async function mobileDirectory(req: Request, env: Env): Promise<Response> {
 }
 
 async function publicFeed(env: Env, csv: boolean): Promise<Response> {
-  const minimum = Math.max(3, threshold(env));
+  const minimum = threshold(env);
   const rows = await publishedNumbers(env);
 
   if (!csv) return json({ count: rows.length, minimum_reporters: minimum }, 200, PUBLIC_HEADERS);
@@ -467,7 +467,7 @@ async function screeningLabels(env: Env): Promise<Response> {
       WHERE distinct_reporters >= ? AND last_reported_at > ? AND ${BLOCKABLE_SQL}
       ORDER BY distinct_reporters DESC, last_reported_at DESC, address
       LIMIT ?`
-    ).bind(Math.max(3, threshold(env)), timestamp - COMPLAINT_MAX_AGE, SCREENING_IMPORT_MAX)
+    ).bind(threshold(env), timestamp - COMPLAINT_MAX_AGE, SCREENING_IMPORT_MAX)
     .all<{ address: string; last_reported_at: number }>();
   if (env.SCREENING_ORIGIN || env.SCREENING_ORIGIN_TOKEN) {
     return hostedScreening(env, "labels", community.results.map(row => [row.address, row.last_reported_at]));
@@ -550,13 +550,13 @@ async function phoneReviews(req: Request, env: Env): Promise<Response> {
         reviewed_at = CASE WHEN phone_reviews.decision <> excluded.decision
           THEN excluded.reviewed_at ELSE phone_reviews.reviewed_at END
       RETURNING number, decision, reviewed_at`
-    ).bind(number, decision, now(), decision, Number(restore), number, decision, number, Math.max(3, threshold(env))).first();
+    ).bind(number, decision, now(), decision, Number(restore), number, decision, number, threshold(env)).first();
     if (!row) throw new HttpError(409, "The current review state or community corroboration does not allow that action.", PRIVATE_HEADERS);
     return json(row, 200, PRIVATE_HEADERS);
   }
 
   const input = new URL(req.url).searchParams.get("number");
-  const minimum = Math.max(3, threshold(env));
+  const minimum = threshold(env);
   const legacy = JSON.stringify(legacyApprovals(env));
   const fields = `COALESCE(s.reports, 0) AS reports,
     COALESCE(s.distinct_reporters, 0) AS distinct_reporters, s.last_reported_at,
@@ -607,7 +607,7 @@ async function dashboard(req: Request, env: Env): Promise<Response> {
     db.prepare("SELECT COUNT(*) AS count FROM device_presence WHERE last_seen_day >= ?").bind(presenceCutoff(timestamp)),
     db.prepare("SELECT COUNT(*) AS count FROM address_stats"),
     db.prepare(`SELECT COUNT(*) AS count FROM address_stats JOIN phone_reviews review ON review.number = address
-      WHERE distinct_reporters >= ? AND ${CONFIRMED_BLOCK_SQL}`).bind(Math.max(3, threshold(env))),
+      WHERE distinct_reporters >= ? AND ${CONFIRMED_BLOCK_SQL}`).bind(threshold(env)),
     db.prepare(`SELECT json_extract(props, '$.destination') AS destination,
                        json_extract(props, '$.receipt') AS receipt, COUNT(*) AS count
                 FROM telemetry_events WHERE name = 'agency_filing_recorded' GROUP BY destination, receipt`),
@@ -681,7 +681,7 @@ type AdminBlocklistRow = {
 /** Owner-dashboard blocklist management: evidence-backed list plus approve/suppress/restore actions. */
 async function adminBlocklist(req: Request, env: Env): Promise<Response> {
   await requireServiceToken(req, env.DASHBOARD_TOKEN);
-  const minimum = Math.max(3, threshold(env));
+  const minimum = threshold(env);
   if (req.method === "POST") {
     const body = await readJson(req);
     const number = normalizeAddress("call", body.number);
@@ -751,7 +751,7 @@ async function lookup(req: Request, env: Env): Promise<Response> {
   if (!s) return json({ address, reports: 0, distinct_reporters: 0, first_reported_at: null, last_reported_at: null, blocked: false });
   const ok = await env.DB.prepare(`SELECT 1 AS ok FROM address_stats JOIN phone_reviews review ON review.number = address
     WHERE address = ? AND distinct_reporters >= ? AND ${CONFIRMED_BLOCK_SQL}`)
-    .bind(address, Math.max(3, threshold(env))).first();
+    .bind(address, threshold(env)).first();
   return json({
     address, reports: s.reports, distinct_reporters: s.distinct_reporters,
     first_reported_at: iso(s.first_reported_at), last_reported_at: iso(s.last_reported_at), blocked: !!ok,

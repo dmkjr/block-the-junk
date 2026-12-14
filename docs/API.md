@@ -38,8 +38,8 @@ A repeat of the same install + address + kind within 10 minutes is deduplicated 
 ## GET /v1/blocklist?since=<unix seconds, optional>
 
 The iOS Call Directory blocklist contains US numbers with an approved human review
-and corroboration from at least three installations. A higher `BLOCK_THRESHOLD` increases that
-minimum. Protected, suppressed and reassigned numbers are excluded. When supplied, `since`
+and corroboration from at least `BLOCK_THRESHOLD` distinct installations (default 3;
+currently lowered to 1 while the community is small). Protected, suppressed and reassigned numbers are excluded. When supplied, `since`
 filters current matches by the most recent aggregate update or review.
 
 200:

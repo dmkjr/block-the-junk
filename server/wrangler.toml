@@ -14,7 +14,7 @@ namespace_id = "7701"
   period = 60
 
 [vars]
-BLOCK_THRESHOLD = "3"
+BLOCK_THRESHOLD = "1"
 
 [[d1_databases]]
 binding = "DB"

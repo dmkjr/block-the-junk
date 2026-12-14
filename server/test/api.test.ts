@@ -11,8 +11,9 @@ const report = (n: number, address: string, kind = "call", extra: object = {}) =
 const confirm = (number: string, reviewedAt = Math.floor(Date.now() / 1000)) =>
   env.DB.prepare("INSERT INTO phone_reviews VALUES (?, 'approved', ?)").bind(number, reviewedAt).run();
 
-async function blocklist() {
-  return (await (await call("GET", "/v1/blocklist")).json()) as any;
+async function blocklist(th?: string) {
+  const envx = th === undefined ? env : { ...env, BLOCK_THRESHOLD: th };
+  return (await (await worker.fetch(new Request("https://junk.test/v1/blocklist"), envx as any)).json()) as any;
 }
 
 describe("native iOS reporting", () => {
@@ -123,7 +124,7 @@ describe("blocklist", () => {
     expect((await blocklist()).numbers).toEqual([]);
     expect(await (await call("GET", "/v1/screening/labels")).json()).toMatchObject({ numbers: ["+18435551234"] });
     await confirm("+18435551234");
-    const b = await blocklist();
+    const b = await blocklist("3");
     expect(b).toMatchObject({ policy: "confirmed", threshold: 3, count: 1, numbers: ["+18435551234"] });
     expect(typeof b.generated_at).toBe("number");
     const r = await call("GET", "/v1/blocklist");
@@ -154,11 +155,13 @@ describe("blocklist", () => {
     const r = await env.DB.prepare("SELECT number FROM protected_numbers").all<{ number: string }>();
     expect(r.results.map((x) => x.number)).toEqual(expect.arrayContaining(["911", "988", "411", "311", "211", "511", "611", "711", "811"]));
   });
-  it("uses the higher of three corroborators and BLOCK_THRESHOLD", async () => {
+  it("honors BLOCK_THRESHOLD below three and above the corroborator count", async () => {
     for (const n of [1, 2, 3]) await report(n, "8435551234");
     await confirm("+18435551234");
-    const r = await worker.fetch(new Request("https://junk.test/v1/blocklist"), { DB: env.DB, BLOCK_THRESHOLD: "4" });
-    expect(await r.json()).toMatchObject({ threshold: 4, numbers: [] });
+    const low = await worker.fetch(new Request("https://junk.test/v1/blocklist"), { DB: env.DB, BLOCK_THRESHOLD: "2" });
+    expect(await low.json()).toMatchObject({ threshold: 2, count: 1, numbers: ["+18435551234"] });
+    const high = await worker.fetch(new Request("https://junk.test/v1/blocklist"), { DB: env.DB, BLOCK_THRESHOLD: "4" });
+    expect(await high.json()).toMatchObject({ threshold: 4, numbers: [] });
   });
 });
 
@@ -211,13 +214,13 @@ describe("DELETE /v1/installs/{id}", () => {
     await confirm("+18435551234");
     await report(1, "8005550000");
     await call("POST", "/v1/telemetry", { install_id: U(1), events: [{ name: "app_open" }, { name: "app_open" }] });
-    expect((await blocklist()).numbers).toEqual(["+18435551234"]);
+    expect((await blocklist("3")).numbers).toEqual(["+18435551234"]);
 
     const r = await call("DELETE", `/v1/installs/${U(1)}`);
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual({ deleted: { reports: 2, telemetry: 2 } });
-    expect((await blocklist()).numbers).toEqual([]);
-    const j = (await (await call("GET", "/v1/lookup?address=8435551234")).json()) as any;
+    expect((await blocklist("3")).numbers).toEqual([]);
+    const j = (await (await worker.fetch(new Request("https://junk.test/v1/lookup?address=8435551234"), { ...env, BLOCK_THRESHOLD: "3" } as any)).json()) as any;
     expect(j).toMatchObject({ reports: 2, distinct_reporters: 2, blocked: false });
     // address with no remaining reports disappears from stats
     const k = (await (await call("GET", "/v1/lookup?address=8005550000")).json()) as any;
