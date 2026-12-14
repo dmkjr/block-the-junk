@@ -44,9 +44,11 @@ filters current matches by the most recent aggregate update or review.
 
 200:
 ```json
-{"generated_at": 1764100000, "threshold": 3, "policy": "confirmed", "count": 2, "numbers": ["+18005550000", "+18435551234"]}
+{"generated_at": 1764100000, "threshold": 1, "policy": "confirmed", "count": 2, "numbers": ["+18005550000", "+18435551234"]}
 ```
-Sorted ascending numerically. Cache-Control: `public, max-age=900`.
+Sorted ascending numerically. Cache-Control: `public, max-age=900`. The code default is
+`BLOCK_THRESHOLD=3`; production currently sets 1 while the user base grows (owner decision
+2026-12-13). Publication still requires human review approval.
 
 Use full downloads to apply removals. Older clients can ignore the policy field.
 Current iOS clients accept lists tagged `confirmed` and discard previously cached community blocks.
