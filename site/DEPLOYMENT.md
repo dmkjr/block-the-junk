@@ -13,3 +13,5 @@ Verify HTTP 200 for `/`, `/how-the-data-works/`, `/app/`, `/data/`, `/privacy/`,
 Release the screening-count API in the Block The Junk public Worker before publishing the site. Verify that `https://junk.sitekings.net/v1/public/screening-count` returns the number of data rows in `screening.csv` with a CORS header allowing the site to read it. Check the homepage, How the data works, and Data in a browser. All three show a dated saved figure if the count request fails. The saved sources and retrieval dates are listed in `assets/claims.json`.
 
 The iOS community API remains at junk.sitekings.net. This website is its own deployment. Never copy the API database, source environment, secrets, or private branding files into the web root.
+
+The confirmed-count and confirmed.txt routes and the community feed-status CORS header must be live before the Data page changes. Check the confirmed count against the full /v1/blocklist response and verify a zero displays as zero.

@@ -39,11 +39,19 @@
       <svg class="chalk-line" viewBox="0 0 320 18" aria-hidden="true">
         <path pathLength="100" d="M4 8 C 40 13, 70 4, 120 9 S 180 14, 220 8"/>
       </svg>
-      <p class="lede">Download two public CSV feeds without an API key. When refreshing a feed, replace your previous copy.</p>
+      <p class="lede">Download the confirmed blocklist used by the apps or explore the separate screening feeds. No API key is required.</p>
     </section>
 
     <section>
-      <h2>Feeds</h2>
+      <h2>Confirmed community blocklist</h2>
+      <p>Confirmed numbers <strong data-confirmed-count>Unavailable</strong></p>
+      <p><a href="https://junk.sitekings.net/v1/blocklist">Download JSON</a> · <a href="https://junk.sitekings.net/v1/public/confirmed.txt">Download plain text</a> · <a href="https://github.com/dmkjr/stop-the-junk-feed">Downloader and license</a></p>
+      <p>Each number requires human approval and the minimum number of reporting installations shown in the JSON. One report can qualify for review. The downloads contain no messages or reporter IDs. Replace the entire list after each successful refresh, even when the confirmed count is zero.</p>
+      <p>Credit Block The Junk by SiteKings under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> and identify any changes. For a correction or removal, <a href="https://sitekings.net/contact/">contact us privately</a>.</p>
+    </section>
+
+    <section>
+      <h2>Other screening feeds</h2>
       <div class="table-wrap">
         <table>
           <thead>
@@ -57,8 +65,8 @@
             </tr>
             <tr>
               <td><a href="https://junk.sitekings.net/v1/public/blocklist.csv">blocklist.csv</a></td>
-              <td>Corroborated community numbers approved by SiteKings. Call Protection can use this feed if you enable community blocking.</td>
-              <td class="num">0<br><span class="asof">as of Dec 7, 2026</span></td>
+              <td>Approved community numbers and aggregate counts. Older approvals can appear here without qualifying for the confirmed blocklist.</td>
+              <td class="num"><span data-community-count>0</span><span class="asof" data-community-date><br>as of Dec 7, 2026</span></td>
             </tr>
           </tbody>
         </table>
@@ -75,7 +83,7 @@
 
     <section class="prose">
       <h2>How often this site refreshes</h2>
-      <p>The screening count refreshes when you open the page. If it can’t be retrieved, you’ll see the latest count saved with the site and the date it was recorded. Sources and dates for the saved figures are in <a href="/assets/claims.json">claims.json</a>.</p>
+      <p>Each count refreshes independently when you open the page. If a request fails, the page shows a dated figure or marks the count unavailable. Sources and dates for the saved figures are in <a href="/assets/claims.json">claims.json</a>.</p>
     </section>
 
     <section class="prose">
