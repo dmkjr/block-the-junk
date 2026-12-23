@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>net.sitekings.block-the-junk-screening</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/usr/bin/python3</string>
+        <string>/Users/dmkjr/.local/lib/block-the-junk/screening/run_screening_imports.py</string>
+        <string>--secrets</string>
+        <string>/Users/dmkjr/private_keys/block-the-junk-screening.json</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>StartInterval</key>
+    <integer>86400</integer>
+    <key>StandardOutPath</key>
+    <string>/Users/dmkjr/Library/Logs/block-the-junk-screening.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/dmkjr/Library/Logs/block-the-junk-screening-error.log</string>
+</dict>
+</plist>
