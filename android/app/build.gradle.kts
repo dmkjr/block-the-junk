@@ -12,8 +12,8 @@ android {
         applicationId = "net.sitekings.blockthejunk"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 7
+        versionName = "1.0.3"
     }
 
     // The upload key stays outside the repository. Without these variables the release build is unsigned.

@@ -36,8 +36,10 @@ class App : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        Notifier.createChannel(this)
-        RefreshWorker.schedule(this)
+        // Hardening: a system-service failure here (notification channel, WorkManager init)
+        // must never take down cold start. Each step fails quietly; the app still opens.
+        runCatching { Notifier.createChannel(this) }
+        runCatching { RefreshWorker.schedule(this) }
     }
 }
 
