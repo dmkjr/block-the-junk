@@ -329,6 +329,29 @@ final class AppModel: ObservableObject {
         Task { await refreshCallProtection(force: false) }
     }
 
+    /// Blocks several numbers at once — the screenshot import and the observed-calls review both
+    /// use this. Numbers already on Always Allow are skipped. Returns how many were added.
+    @discardableResult
+    func setPersonalBlocks(_ numbers: [Int64], blocked: Bool) -> Int {
+        var current = SettingsStore.load()
+        var changed = 0
+        for number in Set(numbers) {
+            guard number >= BlocklistBuilder.minimumBlockable else { continue }
+            if blocked {
+                guard !current.allowedCallNumbers.contains(number) else { continue }
+                if current.personallyBlockedCallNumbers.insert(number).inserted { changed += 1 }
+            } else if current.personallyBlockedCallNumbers.remove(number) != nil {
+                changed += 1
+            }
+        }
+        guard changed > 0 else { return 0 }
+        SettingsStore.save(current)
+        settings = current
+        protection.markListChanged()
+        Task { await refreshCallProtection(force: false) }
+        return changed
+    }
+
     /// Foreground: retry queued submissions and refresh the community list if it is older than 6 hours.
     func becameActive() async {
         guard !erasingLocalData else { return }
@@ -418,6 +441,12 @@ private enum AppTab: Hashable {
     case protect, log, profile
 }
 
+/// Wraps pending screenshot-import numbers so the sheet can use `.sheet(item:)`.
+private struct ImportSheet: Identifiable {
+    let numbers: [String]
+    var id: String { numbers.joined(separator: "|") }
+}
+
 struct RootView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
@@ -425,6 +454,7 @@ struct RootView: View {
     @State private var selection: AppTab = .protect
     @State private var showSetupWizard = false
     @State private var showReport = false
+    @State private var importNumbers: [String]?
 
     var body: some View {
         TabView(selection: $selection) {
@@ -445,6 +475,9 @@ struct RootView: View {
                 selection = .log
             })
         }
+        .sheet(item: Binding(get: { importNumbers.map { ImportSheet(numbers: $0) } }, set: { importNumbers = $0?.numbers })) { sheet in
+            ScreenshotImportView(numbers: sheet.numbers) { importNumbers = nil }
+        }
         .fullScreenCover(isPresented: $showSetupWizard) {
             SetupWizard(
                 onComplete: {
@@ -460,6 +493,9 @@ struct RootView: View {
             .environmentObject(model.protection)
         }
         .onAppear {
+            if let pending = ScreenshotImport.take() {
+                importNumbers = pending
+            }
             let arguments = ProcessInfo.processInfo.arguments
             guard !arguments.contains("--skip-onboarding") else { return }
             if arguments.contains("--force-onboarding")
@@ -470,6 +506,10 @@ struct RootView: View {
         .onChange(of: scenePhase, initial: true) { _, phase in
             switch phase {
             case .active:
+                // Pick up screenshot numbers shared while the app was suspended.
+                if let pending = ScreenshotImport.take() {
+                    importNumbers = pending
+                }
                 Task { await model.becameActive() }
             case .background:
                 guard !model.erasingLocalData else { return }

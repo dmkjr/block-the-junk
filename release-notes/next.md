@@ -2,6 +2,8 @@
 
 ## Changelog
 
+- (iOS) Share a screenshot of your call list to Block The Junk, open the app, and pick which numbers to block. The image is read on your phone.
+- (Android) Sharing an image now asks you to enter the caller number, since images are not read on Android.
 - Delete local data on either phone. To remove shared reports too, reset the anonymous ID before clearing this device.
 - (iOS) Share and Shortcuts save locally. Open Block The Junk to send reports you chose to share.
 - (Android) Filing counts now include newly confirmed agency filings when usage statistics are on. One background job handles the initial send and retries.

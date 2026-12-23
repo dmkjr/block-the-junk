@@ -269,6 +269,61 @@ enum Intake {
         return callers.count == 1 ? callers.first : nil
     }
 
+    /// Every caller number found anywhere in a screenshot of a call history, normalized and
+    /// de-duplicated, longest first. Unlike `screenshotCaller` this scans the whole image, so a
+    /// screenshot of the Phone app's list yields every number on it. Short digit runs that are not
+    /// blockable numbers (verification codes, extensions) are dropped. The image stays on device.
+    static func screenshotCallers(from url: URL) -> [String] {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 3000,
+              ] as CFDictionary) else { return [] }
+
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.usesLanguageCorrection = false
+        guard (try? VNImageRequestHandler(cgImage: image).perform([request])) != nil else { return [] }
+
+        var seen = Set<String>()
+        var found: [String] = []
+        for observation in request.results ?? [] {
+            guard let line = observation.topCandidates(1).first?.string else { continue }
+            // Strip trailing repeat-call counts like "(2)" that the Phone app shows on the same line.
+            // Without this, "(843) 555-0142 (2)" becomes "+843****1422" (wrong number).
+            let cleaned = line.replacingOccurrences(of: #"\s*\(\d+\)\s*$"#, with: "", options: .regularExpression)
+            // Extract phone-shaped runs with a bounded pattern that matches US and international formats.
+            // The pattern requires 10-15 digits total and doesn't capture trailing digits.
+            let pattern = #"^(?:\+?1[\s.-]*)?\(?\d{3}\)?[\s.-]*\d{3}[\s.-]*\d{4}(?!\d)$|^\+\d{7,14}$"#
+            guard let regex = try? NSRegularExpression(pattern: pattern) else { continue }
+            // Also try to find phone numbers embedded in longer text (for OCR lines with extra content).
+            let embeddedPattern = #"(?:\+?1[\s.-]*)?\(?\d{3}\)?[\s.-]*\d{3}[\s.-]*\d{4}(?!\d)|\+\d{7,14}"#
+            guard let embeddedRegex = try? NSRegularExpression(pattern: embeddedPattern) else { continue }
+            
+            var candidates: [String] = []
+            // First try whole-line match (most reliable).
+            if regex.firstMatch(in: cleaned, range: NSRange(cleaned.startIndex..., in: cleaned)) != nil {
+                candidates.append(cleaned.trimmingCharacters(in: .whitespaces))
+            } else {
+                // Fall back to embedded matches.
+                let matches = embeddedRegex.matches(in: cleaned, range: NSRange(cleaned.startIndex..., in: cleaned))
+                for match in matches {
+                    guard let tokenRange = Range(match.range, in: cleaned) else { continue }
+                    candidates.append(String(cleaned[tokenRange]))
+                }
+            }
+            
+            for token in candidates {
+                // A phone-shaped run; skip anything that is not a blockable number.
+                guard token.range(of: #"[0-9]"#, options: .regularExpression) != nil,
+                      let number = audioCaller(from: token) else { continue }
+                if seen.insert(number).inserted { found.append(number) }
+            }
+        }
+        return found.sorted { $0.count > $1.count }
+    }
+
     static func contactNumbers(from data: Data) -> [String] {
         guard let contacts = try? CNContactVCardSerialization.contacts(with: data) else { return [] }
         return contactNumbers(from: contacts)

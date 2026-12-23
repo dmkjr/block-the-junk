@@ -76,7 +76,7 @@ class MainActivity : ComponentActivity() {
                 model.open(QuickReport.sharedContact(cards, getString(R.string.share_no_number)))
             }
             (action == Intent.ACTION_SEND || action == Intent.ACTION_SEND_MULTIPLE) && QuickReport.isImage(type) ->
-                model.open(QuickReport.sharedImage(getString(R.string.share_image_note)))
+                model.sharedImage(sharedImageUris(intent), getString(R.string.share_image_note))
             action == Intent.ACTION_SEND && type?.startsWith("text/") == true ->
                 QuickReport.sharedText(intent.getStringExtra(Intent.EXTRA_TEXT))?.let { model.open(it) }
             intent?.getStringExtra(Notifier.EXTRA_OPEN) == Notifier.OPEN_CALLS -> {
@@ -91,15 +91,7 @@ class MainActivity : ComponentActivity() {
     private fun sharedCards(intent: Intent): List<String> {
         val cards = mutableListOf<String>()
         intent.getStringExtra(Intent.EXTRA_TEXT)?.let { cards += it }
-        val uris = buildList<android.net.Uri> {
-            if (Build.VERSION.SDK_INT >= 33) {
-                intent.getParcelableExtra(Intent.EXTRA_STREAM, android.net.Uri::class.java)?.let { add(it) }
-                intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, android.net.Uri::class.java)?.let { addAll(it) }
-            } else {
-                (intent.getParcelableExtra<android.os.Parcelable>(Intent.EXTRA_STREAM) as? android.net.Uri)?.let { add(it) }
-                intent.getParcelableArrayListExtra<android.os.Parcelable>(Intent.EXTRA_STREAM)?.filterIsInstance<android.net.Uri>()?.let { addAll(it) }
-            }
-        }
+        val uris = sharedImageUris(intent)
         uris.take(10).forEach { uri ->
             runCatching {
                 contentResolver.openInputStream(uri)?.use { stream ->
@@ -110,6 +102,18 @@ class MainActivity : ComponentActivity() {
         }
         return cards
     }
+
+    /** Image URIs from a share, oldest Android included. Capped so one share cannot open a thousand images. */
+    @Suppress("DEPRECATION")
+    private fun sharedImageUris(intent: Intent): List<android.net.Uri> = buildList {
+        if (Build.VERSION.SDK_INT >= 33) {
+            intent.getParcelableExtra(Intent.EXTRA_STREAM, android.net.Uri::class.java)?.let { add(it) }
+            intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, android.net.Uri::class.java)?.let { addAll(it) }
+        } else {
+            (intent.getParcelableExtra<android.os.Parcelable>(Intent.EXTRA_STREAM) as? android.net.Uri)?.let { add(it) }
+            intent.getParcelableArrayListExtra<android.os.Parcelable>(Intent.EXTRA_STREAM)?.filterIsInstance<android.net.Uri>()?.let { addAll(it) }
+        }
+    }.take(10)
 
     companion object {
         val notificationPermission: String? = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.POST_NOTIFICATIONS else null

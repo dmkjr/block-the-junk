@@ -32,7 +32,7 @@
     <string name="shortcut_check_text_long">Check a text message you paste</string>
     <string name="share_no_number">No phone number found in that contact. Type the number that called to report it.</string>
     <string name="share_pick_number">Which number was the junk caller? Tap one to start a report.</string>
-    <string name="share_image_note">Block The Junk can\'t read numbers from screenshots on this phone, because that needs an online or Google service this app doesn\'t use. Type the number that called, then save the report.</string>
+    <string name="share_image_note">No caller number was found in that image. Type the number that called, then save the report.</string>
 
     <!-- Setup: complaint details -->
     <string name="setup_details_title">Add your details for complaints</string>

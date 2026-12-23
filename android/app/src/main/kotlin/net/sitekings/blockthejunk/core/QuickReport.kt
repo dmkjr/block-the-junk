@@ -45,13 +45,6 @@ object QuickReport {
             else -> QuickRoute.PickNumber(numbers)
         }
     }
-
-    /**
-     * A shared screenshot. The iPhone app reads the caller from it with Apple's on-device text recognition. Android has no
-     * equivalent that works without Google services or a proprietary library, so the image is not read or kept: the report form
-     * opens for a call and says so.
-     */
-    fun sharedImage(hint: String) = QuickRoute.Report(kind = "call", source = "share", hint = hint)
 }
 
 /** Phone numbers out of a vCard (RFC 6350 and 2426 style). Never throws; garbage in gives an empty list. */
