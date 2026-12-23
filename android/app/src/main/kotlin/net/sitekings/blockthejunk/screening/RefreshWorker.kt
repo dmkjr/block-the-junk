@@ -43,8 +43,12 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
 
         /** Soon, once there is a connection. Used after a report waits for the network. */
         fun runSoon(context: Context) {
-            val request = OneTimeWorkRequestBuilder<RefreshWorker>().setConstraints(online).build()
-            WorkManager.getInstance(context).enqueueUniqueWork(RETRY, ExistingWorkPolicy.REPLACE, request)
+            // Same hardening as App.onCreate: callers run inside viewModelScope coroutines,
+            // so a WorkManager init failure here would crash the app. Fail quietly instead.
+            runCatching {
+                val request = OneTimeWorkRequestBuilder<RefreshWorker>().setConstraints(online).build()
+                WorkManager.getInstance(context).enqueueUniqueWork(RETRY, ExistingWorkPolicy.REPLACE, request)
+            }
         }
     }
 }

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0a1518">
+<meta name="description" content="Search approved numbers in the Block The Junk public spam directory.">
+<title>Search numbers · Block The Junk</title>
+<link rel="icon" type="image/svg+xml" href="assets/mark.svg">
+<link rel="stylesheet" href="style.css">
+<script src="directory.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="frame masthead">
+ <a href="./"><img src="assets/wordmark.svg" width="217" height="53" alt="Block The Junk by SiteKings"></a>
+ <nav aria-label="Main"><a href="./">Home</a><a href="privacy.html">Privacy</a></nav>
+</header>
+<main class="frame reading directory" id="main">
+ <p class="eyebrow">Public spam directory</p>
+ <h1>Search numbers.</h1>
+ <p>Check a US number against approved community reports. Enter the full number or start with its area code.</p>
+ <form id="phone-search" action="https://junk.sitekings.net/v1/public/phone-search" method="get" role="search">
+  <label for="phone-query">US phone number or prefix</label>
+  <div class="query">
+   <input id="phone-query" name="q" type="tel" placeholder="843 or (843) 555-0123" maxlength="32" autocomplete="off" required>
+   <button class="button" type="submit">Search</button>
+  </div>
+ </form>
+ <p id="search-status" class="search-status" role="status"></p>
+ <div id="result-region" hidden>
+  <table>
+   <caption>Matching numbers</caption>
+   <thead><tr><th scope="col">Phone number</th><th scope="col">Reports</th><th scope="col">Installations</th></tr></thead>
+   <tbody id="number-results"></tbody>
+  </table>
+ </div>
+ <p>Caller ID can be spoofed. A match shows that the displayed number was reported. No match is no guarantee that a call is safe.</p>
+ <p class="directory-links"><a href="https://junk.sitekings.net/v1/public/blocklist.csv">Download CSV</a><a href="https://github.com/dmkjr/stop-the-junk-feed">Browse the GitHub feed project</a></p>
+</main>
+<footer class="frame footer"><a href="./">Block The Junk by SiteKings</a><a href="privacy.html">Privacy policy</a></footer>
+</body>
+</html>
