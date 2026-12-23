@@ -1210,12 +1210,18 @@ struct ReportDetail: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
-                    if let caller, caller >= BlocklistBuilder.minimumBlockable,
-                       !model.settings.allowedCallNumbers.contains(caller) {
-                        Button("Always allow this caller", systemImage: "checkmark.shield") {
-                            model.setAllowedNumber(caller, allowed: true)
+                    if let caller, caller >= BlocklistBuilder.minimumBlockable {
+                        if model.settings.allowedCallNumbers.contains(caller) {
+                            Button("Remove from Always Allow", systemImage: "xmark.shield", role: .destructive) {
+                                model.setAllowedNumber(caller, allowed: false)
+                            }
+                            .accessibilityIdentifier("detail.removeAllowedCaller")
+                        } else {
+                            Button("Always allow this caller", systemImage: "checkmark.shield") {
+                                model.setAllowedNumber(caller, allowed: true)
+                            }
+                            .accessibilityIdentifier("detail.allowCaller")
                         }
-                        .accessibilityIdentifier("detail.allowCaller")
                     }
                     Button(current.logRemovalTitle, systemImage: current.retainsSubmission ? "eye.slash" : "trash", role: .destructive) {
                         noteFocused = false
