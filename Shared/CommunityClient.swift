@@ -355,6 +355,7 @@ actor CommunitySubmitter {
                 "community-blocklist.v1", CommunityBlocklistStore.key,
                 ScreeningLabelsStore.sourceKey, ScreeningLabelsStore.directoryKey,
                 InstallIDStore.devicePresenceKey, InstallIDStore.key,
+                ScreenshotImport.key,
             ]
             for key in localKeys { try backing.remove(key) }
         } catch {

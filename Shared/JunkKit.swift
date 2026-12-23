@@ -290,18 +290,33 @@ enum Intake {
         var found: [String] = []
         for observation in request.results ?? [] {
             guard let line = observation.topCandidates(1).first?.string else { continue }
-            // Extract phone-shaped runs from the whole line with a regex that allows spaces,
-            // so formatted numbers like "(843) 555-0142" or "+1 (843) 555-0142" are found.
-            // Splitting on whitespace breaks these into fragments that fail audioCaller.
-            let pattern = #"[0-9+().\-\s]{7,}"#
+            // Strip trailing repeat-call counts like "(2)" that the Phone app shows on the same line.
+            // Without this, "(843) 555-0142 (2)" becomes "+843****1422" (wrong number).
+            let cleaned = line.replacingOccurrences(of: #"\s*\(\d+\)\s*$"#, with: "", options: .regularExpression)
+            // Extract phone-shaped runs with a bounded pattern that matches US and international formats.
+            // The pattern requires 10-15 digits total and doesn't capture trailing digits.
+            let pattern = #"^(?:\+?1[\s.-]*)?\(?\d{3}\)?[\s.-]*\d{3}[\s.-]*\d{4}(?!\d)$|^\+\d{7,14}$"#
             guard let regex = try? NSRegularExpression(pattern: pattern) else { continue }
-            let matches = regex.matches(in: line, range: NSRange(line.startIndex..., in: line))
-            for match in matches {
-                guard let tokenRange = Range(match.range, in: line) else { continue }
-                let token = String(line[tokenRange])
+            // Also try to find phone numbers embedded in longer text (for OCR lines with extra content).
+            let embeddedPattern = #"(?:\+?1[\s.-]*)?\(?\d{3}\)?[\s.-]*\d{3}[\s.-]*\d{4}(?!\d)|\+\d{7,14}"#
+            guard let embeddedRegex = try? NSRegularExpression(pattern: embeddedPattern) else { continue }
+            
+            var candidates: [String] = []
+            // First try whole-line match (most reliable).
+            if regex.firstMatch(in: cleaned, range: NSRange(cleaned.startIndex..., in: cleaned)) != nil {
+                candidates.append(cleaned.trimmingCharacters(in: .whitespaces))
+            } else {
+                // Fall back to embedded matches.
+                let matches = embeddedRegex.matches(in: cleaned, range: NSRange(cleaned.startIndex..., in: cleaned))
+                for match in matches {
+                    guard let tokenRange = Range(match.range, in: cleaned) else { continue }
+                    candidates.append(String(cleaned[tokenRange]))
+                }
+            }
+            
+            for token in candidates {
                 // A phone-shaped run; skip anything that is not a blockable number.
                 guard token.range(of: #"[0-9]"#, options: .regularExpression) != nil,
-                      token.range(of: #"^[+0-9().\-\s]+$"#, options: .regularExpression) != nil,
                       let number = audioCaller(from: token) else { continue }
                 if seen.insert(number).inserted { found.append(number) }
             }
@@ -449,9 +464,6 @@ enum ComplaintText {
         return lines.joined(separator: "\n")
     }
 }
-
-/// A call recorded by CallKit while the app was running, logged to the shared vault.
-let ObservedCallSource = "observed-call"
 
 struct NativeCommunication: Hashable {
     static let source = "native-report"
@@ -638,25 +650,6 @@ enum JunkStore {
     static func addSharedScreenshot(caller: String) -> JunkReport {
         insert(kind: "call", address: caller,
                body: "Caller number confirmed from a shared screenshot.", note: "", source: "share")
-    }
-
-    /// Logs a call recorded by CallKit while the app was running. The address is already a
-    /// normalized number; `source` marks it so the block list can tell observed calls from
-    /// reports the user submitted.
-    static func logObservedCall(number: Int64, body: String, receivedAt: Date) -> JunkReport {
-        lock.lock()
-        defer { lock.unlock() }
-        var vault = load()
-        let address = "+\(number)"
-        var report = JunkReport(
-            id: UUID(), remoteID: nil, createdAt: receivedAt, kind: "call",
-            address: address, body: body, note: "", status: "new", confirmation: "",
-            source: ObservedCallSource
-        )
-        report.prepareSharing(enabled: SettingsStore.load().communityEnabled)
-        vault.reports.insert(report, at: 0)
-        save(vault)
-        return report
     }
 
     private static func insert(kind: String, address: String, body: String, note: String, source: String) -> JunkReport {
