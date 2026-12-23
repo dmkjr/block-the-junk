@@ -66,7 +66,6 @@ class QuickReportTest {
         )
     }
 
-    @Test fun sharedImageOpensTheCallFormWithAnExplanation() {
-        assertEquals(QuickRoute.Report(kind = "call", source = "share", hint = "type it"), QuickReport.sharedImage("type it"))
-    }
+    // Shared screenshots go straight to the on-device OCR review screen (Screen.ScreenshotImport),
+    // not through QuickRoute; the fallback note is handed to that screen.
 }

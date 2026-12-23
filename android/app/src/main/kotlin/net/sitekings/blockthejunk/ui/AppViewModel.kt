@@ -42,6 +42,8 @@ sealed interface Screen {
     data class PickNumber(val numbers: List<String>) : Screen
     data class Detail(val id: String) : Screen
     data object Calls : Screen
+    data object PhoneCalls : Screen
+    data class ScreenshotImport(val uris: List<android.net.Uri>, val fallbackNote: String = "") : Screen
     data class TextCheck(val prefill: String = "") : Screen
     data object Profile : Screen
     data object Destinations : Screen
@@ -117,6 +119,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openShared(text: String) = open(QuickRoute.CheckText(text))
+
+    /** A shared screenshot: the screen OCRs it on-device, then opens the review list. */
+    fun sharedImage(uris: List<android.net.Uri>, fallbackNote: String) {
+        stack.clear()
+        stack.add(Screen.ScreenshotImport(uris, fallbackNote))
+    }
 
     /** A launcher shortcut or a share lands here. Replaces whatever was open so the user sees the new request. */
     fun open(route: QuickRoute) {

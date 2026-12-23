@@ -17,12 +17,15 @@
 		24E931B54DDA6358C4E605B5 /* ProtectionToolsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 230CAF021A832601DD1A16B9 /* ProtectionToolsTests.swift */; };
 		273E782513744BEE64551DCD /* Destinations.swift in Sources */ = {isa = PBXBuildFile; fileRef = A75234334B25DABC720D2001 /* Destinations.swift */; };
 		35986000E2C52AC733846508 /* SharedStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0607C72E736C082CF53D43C3 /* SharedStorage.swift */; };
+		386D81B2B67350C3EF737010 /* ScreenshotImportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33E1071578F451726BAF7889 /* ScreenshotImportView.swift */; };
 		3BCAD919F8A5A154D4AC3579 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1D3CDF4F2490A767F9E2540D /* Assets.xcassets */; };
 		4298D1A50F8C8EBC1264E9DB /* SharedStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0607C72E736C082CF53D43C3 /* SharedStorage.swift */; };
 		44DB21AF731442EABE1CEC01 /* JunkKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 927F5D7D39627461B5F35C53 /* JunkKit.swift */; };
+		492CB5A95EEBA5FF1DFD0AEE /* CallObserver.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAD9CA135286CE3324F60EDE /* CallObserver.swift */; };
 		4A14030A07D384B430F57192 /* MessageFilterExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE49E00282EC75CE4BF34D2A /* MessageFilterExtension.swift */; };
 		4DF32621CF6322100B3077B9 /* JunkKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 927F5D7D39627461B5F35C53 /* JunkKit.swift */; };
 		4F4FDD2D19DD6FA1A49C90CC /* ReportTheJunkApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBAF182E6365E9603A1F0CB7 /* ReportTheJunkApp.swift */; };
+		59D509F981FE0449627B6096 /* ScreenshotImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A584BE9AEDEBA950FF027302 /* ScreenshotImport.swift */; };
 		5A600D6A5ACA5509FA068B51 /* SharedStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0607C72E736C082CF53D43C3 /* SharedStorage.swift */; };
 		5E9A1166F79F6516F7CEF574 /* CallDirectoryHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21F8A7FC05F734D912B993E3 /* CallDirectoryHandler.swift */; };
 		602E5C04112A9217F416336E /* CommunityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DB81428DCCD040FDC63AA0C /* CommunityTests.swift */; };
@@ -57,7 +60,9 @@
 		DCC7803843BCA4E231DF7CAA /* Intents.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD6366CAFBF4823464A9F269 /* Intents.swift */; };
 		DCD917F4858509D014D130A8 /* BlocklistKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EB3B30F7AC805651859105E /* BlocklistKit.swift */; };
 		E332FF51EAB7E44467BA3CD2 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 906F676402AA75361B57972A /* ShareViewController.swift */; };
+		E5B08199B1255D04B0651E91 /* ObservedCallsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64C549DD86739854F948F75C /* ObservedCallsView.swift */; };
 		E8AD378F198C30AFA9763E43 /* MessageFilterKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64F7980A6BF500D28247C167 /* MessageFilterKit.swift */; };
+		EB69AD11CAD280986EB86DD4 /* ScreenshotImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A584BE9AEDEBA950FF027302 /* ScreenshotImport.swift */; };
 		ED5E2F65BAB8B7D4DCD3031E /* ProtectionTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A50BD8B79E2C544C0F5B194 /* ProtectionTools.swift */; };
 		ED95DFB0CB1376DC00B63460 /* UITestHelpers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 092A52E0AE6A56DFCE9D1290 /* UITestHelpers.swift */; };
 		EE807E29CA09D155B1B65916 /* CommunityClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 332F66A90AB42C4025FF58B0 /* CommunityClient.swift */; };
@@ -143,6 +148,7 @@
 		30D420B413CB6CB5235B066A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		31BD473180AAAE37DE1A4EC3 /* Share.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Share.entitlements; sourceTree = "<group>"; };
 		332F66A90AB42C4025FF58B0 /* CommunityClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommunityClient.swift; sourceTree = "<group>"; };
+		33E1071578F451726BAF7889 /* ScreenshotImportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotImportView.swift; sourceTree = "<group>"; };
 		387B7058C72B906D5ED08DD9 /* ReportTheJunk.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = ReportTheJunk.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		3DB81428DCCD040FDC63AA0C /* CommunityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommunityTests.swift; sourceTree = "<group>"; };
 		3DB965A937CBAF8CBB0602BE /* CommunityViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommunityViews.swift; sourceTree = "<group>"; };
@@ -151,6 +157,7 @@
 		5E3538E72E4850BB510FDF97 /* ReportTheJunkTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = ReportTheJunkTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		5F01E5FE121DA6E13C546101 /* MainInterface.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = MainInterface.storyboard; sourceTree = "<group>"; };
 		5F502C0F9E739038A06AEFD5 /* ReportTheJunk.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ReportTheJunk.entitlements; sourceTree = "<group>"; };
+		64C549DD86739854F948F75C /* ObservedCallsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ObservedCallsView.swift; sourceTree = "<group>"; };
 		64F7980A6BF500D28247C167 /* MessageFilterKit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageFilterKit.swift; sourceTree = "<group>"; };
 		8A64B6DD7E989DEBF5C60619 /* AppStoreScreenshotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStoreScreenshotTests.swift; sourceTree = "<group>"; };
 		8B9D660F3BD7FA87E0ADB0FF /* FirstRunWizardUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstRunWizardUITests.swift; sourceTree = "<group>"; };
@@ -160,6 +167,7 @@
 		93E43C344D9AAFD6EEA0368E /* IntakeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntakeTests.swift; sourceTree = "<group>"; };
 		9656BCACF4173EBCA224AC93 /* Telemetry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Telemetry.swift; sourceTree = "<group>"; };
 		975F5666ED3E2686AB0C09F1 /* CommunityBackfillTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommunityBackfillTests.swift; sourceTree = "<group>"; };
+		A584BE9AEDEBA950FF027302 /* ScreenshotImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotImport.swift; sourceTree = "<group>"; };
 		A58B4994AB29DE0637BE881D /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		A75234334B25DABC720D2001 /* Destinations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Destinations.swift; sourceTree = "<group>"; };
 		AE49E00282EC75CE4BF34D2A /* MessageFilterExtension.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageFilterExtension.swift; sourceTree = "<group>"; };
@@ -172,6 +180,7 @@
 		D9587AF34E02398879C20BED /* FCCFiling.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FCCFiling.swift; sourceTree = "<group>"; };
 		EBAF182E6365E9603A1F0CB7 /* ReportTheJunkApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReportTheJunkApp.swift; sourceTree = "<group>"; };
 		F1A32B840B03A9362D6495F0 /* ClassificationViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClassificationViewController.swift; sourceTree = "<group>"; };
+		FAD9CA135286CE3324F60EDE /* CallObserver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallObserver.swift; sourceTree = "<group>"; };
 		FD6366CAFBF4823464A9F269 /* Intents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Intents.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -260,6 +269,7 @@
 				A75234334B25DABC720D2001 /* Destinations.swift */,
 				927F5D7D39627461B5F35C53 /* JunkKit.swift */,
 				64F7980A6BF500D28247C167 /* MessageFilterKit.swift */,
+				A584BE9AEDEBA950FF027302 /* ScreenshotImport.swift */,
 				0607C72E736C082CF53D43C3 /* SharedStorage.swift */,
 				9656BCACF4173EBCA224AC93 /* Telemetry.swift */,
 			);
@@ -282,6 +292,7 @@
 			children = (
 				BB114CE413631B256C471832 /* AboutView.swift */,
 				1D3CDF4F2490A767F9E2540D /* Assets.xcassets */,
+				FAD9CA135286CE3324F60EDE /* CallObserver.swift */,
 				08DDE67035D78229018C375D /* CallProtection.swift */,
 				3DB965A937CBAF8CBB0602BE /* CommunityViews.swift */,
 				13D6395309B83894E5AD2EBA /* DemoData.swift */,
@@ -289,10 +300,12 @@
 				D9587AF34E02398879C20BED /* FCCFiling.swift */,
 				4A6F4E7B8B71CA0FFC13DE92 /* Info.plist */,
 				FD6366CAFBF4823464A9F269 /* Intents.swift */,
+				64C549DD86739854F948F75C /* ObservedCallsView.swift */,
 				A58B4994AB29DE0637BE881D /* PrivacyInfo.xcprivacy */,
 				5A50BD8B79E2C544C0F5B194 /* ProtectionTools.swift */,
 				5F502C0F9E739038A06AEFD5 /* ReportTheJunk.entitlements */,
 				EBAF182E6365E9603A1F0CB7 /* ReportTheJunkApp.swift */,
+				33E1071578F451726BAF7889 /* ScreenshotImportView.swift */,
 				CE5A2D56ED1C1B6029328A75 /* SetupWizard.swift */,
 			);
 			path = App;
@@ -538,6 +551,7 @@
 			files = (
 				03F94E29B6C1E56F78BEB2FB /* AboutView.swift in Sources */,
 				A6834553EC5413142A59AEC7 /* BlocklistKit.swift in Sources */,
+				492CB5A95EEBA5FF1DFD0AEE /* CallObserver.swift in Sources */,
 				759CE8F2F27D999A0D708AAA /* CallProtection.swift in Sources */,
 				B69943C4B003D9BEB7D7D9C0 /* CommunityClient.swift in Sources */,
 				87CE8B72D2E728327D2DC47E /* CommunityViews.swift in Sources */,
@@ -548,8 +562,11 @@
 				DCC7803843BCA4E231DF7CAA /* Intents.swift in Sources */,
 				44DB21AF731442EABE1CEC01 /* JunkKit.swift in Sources */,
 				101768E95B0248D2975FA9D0 /* MessageFilterKit.swift in Sources */,
+				E5B08199B1255D04B0651E91 /* ObservedCallsView.swift in Sources */,
 				ED5E2F65BAB8B7D4DCD3031E /* ProtectionTools.swift in Sources */,
 				4F4FDD2D19DD6FA1A49C90CC /* ReportTheJunkApp.swift in Sources */,
+				EB69AD11CAD280986EB86DD4 /* ScreenshotImport.swift in Sources */,
+				386D81B2B67350C3EF737010 /* ScreenshotImportView.swift in Sources */,
 				FC8E7C848100EE6362B08D68 /* SetupWizard.swift in Sources */,
 				5A600D6A5ACA5509FA068B51 /* SharedStorage.swift in Sources */,
 				FA43DC8054CFD9E3D862C152 /* Telemetry.swift in Sources */,
@@ -601,6 +618,7 @@
 				159CFE8FA1A37BFBA3CD5A00 /* Destinations.swift in Sources */,
 				4DF32621CF6322100B3077B9 /* JunkKit.swift in Sources */,
 				BE35F52C5030554639661882 /* MessageFilterKit.swift in Sources */,
+				59D509F981FE0449627B6096 /* ScreenshotImport.swift in Sources */,
 				E332FF51EAB7E44467BA3CD2 /* ShareViewController.swift in Sources */,
 				B18EC4EDACDB6EF099202643 /* SharedStorage.swift in Sources */,
 				A1015BF561A096A9AD9A52F0 /* Telemetry.swift in Sources */,
@@ -725,7 +743,7 @@
 				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "Apple Distribution: David Kornahrens (37Y7346V62)";
 				CODE_SIGN_STYLE = Manual;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 24;
+				CURRENT_PROJECT_VERSION = 25;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = 37Y7346V62;
 				ENABLE_NS_ASSERTIONS = NO;
@@ -739,7 +757,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.0.3;
+				MARKETING_VERSION = 1.0.5;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -846,7 +864,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 24;
+				CURRENT_PROJECT_VERSION = 25;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = 37Y7346V62;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -866,7 +884,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.0.3;
+				MARKETING_VERSION = 1.0.5;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;

@@ -177,4 +177,34 @@ final class IntakeTests: XCTestCase {
             confirmation: "", source: "test"
         )
     }
+
+    func testScreenshotCallersReturnsNothingForAnImageWithNoNumbers() throws {
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 300, height: 300)).image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 300, height: 300))
+            let style: [NSAttributedString.Key: Any] = [
+                .font: UIFont.systemFont(ofSize: 28, weight: .semibold),
+                .foregroundColor: UIColor.black,
+            ]
+            ("No phone numbers here" as NSString).draw(at: CGPoint(x: 20, y: 130), withAttributes: style)
+        }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".png")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try XCTUnwrap(image.pngData()).write(to: file)
+        XCTAssertEqual(Intake.screenshotCallers(from: file), [])
+    }
+
+    func testScreenshotImportHandsNumbersToTheAppAndClearsAfterPickup() {
+        ScreenshotImport.clear()
+        defer { ScreenshotImport.clear() }
+        XCTAssertNil(ScreenshotImport.take(), "Nothing pending before a share")
+
+        ScreenshotImport.pending(numbers: ["+147****0145", "", "+184****0199"])
+        let taken = ScreenshotImport.take()
+        XCTAssertEqual(taken, ["+147****0145", "+184****0199"], "Blank entries are dropped and all numbers survive")
+        XCTAssertNil(ScreenshotImport.take(), "Pickup consumes the pending list so a sheet cannot show twice")
+
+        ScreenshotImport.pending(numbers: [])
+        XCTAssertNil(ScreenshotImport.take(), "An empty share parks nothing")
+    }
 }

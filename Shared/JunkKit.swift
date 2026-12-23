@@ -269,6 +269,38 @@ enum Intake {
         return callers.count == 1 ? callers.first : nil
     }
 
+    /// Every caller number found anywhere in a screenshot of a call history, normalized and
+    /// de-duplicated, longest first. Unlike `screenshotCaller` this scans the whole image, so a
+    /// screenshot of the Phone app's list yields every number on it. Short digit runs that are not
+    /// blockable numbers (verification codes, extensions) are dropped. The image stays on device.
+    static func screenshotCallers(from url: URL) -> [String] {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 3000,
+              ] as CFDictionary) else { return [] }
+
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.usesLanguageCorrection = false
+        guard (try? VNImageRequestHandler(cgImage: image).perform([request])) != nil else { return [] }
+
+        var seen = Set<String>()
+        var found: [String] = []
+        for observation in request.results ?? [] {
+            guard let line = observation.topCandidates(1).first?.string else { continue }
+            for token in line.split(whereSeparator: \.isWhitespace) {
+                // A phone-shaped run; skip anything that is not a blockable number.
+                guard token.range(of: #"[0-9]"#, options: .regularExpression) != nil,
+                      token.range(of: #"^[+0-9().\-\s]+$"#, options: .regularExpression) != nil,
+                      let number = audioCaller(from: String(token)) else { continue }
+                if seen.insert(number).inserted { found.append(number) }
+            }
+        }
+        return found.sorted { $0.count > $1.count }
+    }
+
     static func contactNumbers(from data: Data) -> [String] {
         guard let contacts = try? CNContactVCardSerialization.contacts(with: data) else { return [] }
         return contactNumbers(from: contacts)
@@ -409,6 +441,9 @@ enum ComplaintText {
         return lines.joined(separator: "\n")
     }
 }
+
+/// A call recorded by CallKit while the app was running, logged to the shared vault.
+let ObservedCallSource = "observed-call"
 
 struct NativeCommunication: Hashable {
     static let source = "native-report"
@@ -595,6 +630,25 @@ enum JunkStore {
     static func addSharedScreenshot(caller: String) -> JunkReport {
         insert(kind: "call", address: caller,
                body: "Caller number confirmed from a shared screenshot.", note: "", source: "share")
+    }
+
+    /// Logs a call recorded by CallKit while the app was running. The address is already a
+    /// normalized number; `source` marks it so the block list can tell observed calls from
+    /// reports the user submitted.
+    static func logObservedCall(number: Int64, body: String, receivedAt: Date) -> JunkReport {
+        lock.lock()
+        defer { lock.unlock() }
+        var vault = load()
+        let address = "+\(number)"
+        var report = JunkReport(
+            id: UUID(), remoteID: nil, createdAt: receivedAt, kind: "call",
+            address: address, body: body, note: "", status: "new", confirmation: "",
+            source: ObservedCallSource
+        )
+        report.prepareSharing(enabled: SettingsStore.load().communityEnabled)
+        vault.reports.insert(report, at: 0)
+        save(vault)
+        return report
     }
 
     private static func insert(kind: String, address: String, body: String, note: String, source: String) -> JunkReport {

@@ -1,9 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Only these two. No call log, SMS, contacts or phone-state access, by design. -->
+    <!-- Only these three. No SMS, contacts or phone-state access, by design.
+         READ_CALL_LOG is optional: it powers the "Recent calls" review, which the user
+         enables explicitly from that screen. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.READ_CALL_LOG" />
+
+    <!-- ML Kit text recognition runs fully on-device for the screenshot import. -->
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
 
     <application
         android:name=".App"
