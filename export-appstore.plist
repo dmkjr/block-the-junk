@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>method</key>
+	<string>app-store-connect</string>
+	<key>teamID</key>
+	<string>37Y7346V62</string>
+	<key>signingStyle</key>
+	<string>manual</string>
+	<key>provisioningProfiles</key>
+	<dict>
+		<key>net.sitekings.reportthejunk</key>
+		<string>Block The Junk SK App Store</string>
+		<key>net.sitekings.reportthejunk.share</key>
+		<string>Block The Junk Share SK App Store</string>
+		<key>net.sitekings.reportthejunk.blocker</key>
+		<string>Block The Junk Blocker SK App Store</string>
+		<key>net.sitekings.reportthejunk.native-report</key>
+		<string>Block The Junk Native Report SK App Store</string>
+		<key>net.sitekings.reportthejunk.message-filter</key>
+		<string>Block The Junk Message Filter SK App Store</string>
+	</dict>
+	<key>uploadSymbols</key>
+	<true/>
+	<key>destination</key>
+	<string>export</string>
+</dict>
+</plist>
