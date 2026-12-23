@@ -120,9 +120,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     /** A shared screenshot: handled by the iOS app only (Android has no on-device OCR without Google SDK). */
     fun sharedImage(uris: List<android.net.Uri>, fallbackNote: String) {
-        // Screenshot import is iOS-only. On Android, show the report screen with the fallback note.
-        stack.clear()
-        stack.add(Screen.Report(prefill = fallbackNote, kind = "auto", source = "share", hint = null))
+        // Screenshot import is iOS-only. On Android, show the report screen with the fallback note as hint.
+        open(QuickRoute.Report(kind = "call", source = "share", hint = fallbackNote))
     }
 
     /** A launcher shortcut or a share lands here. Replaces whatever was open so the user sees the new request. */
