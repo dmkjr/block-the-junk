@@ -105,7 +105,6 @@ private fun ScreenContent(screen: Screen, model: AppViewModel, roleTick: Int, on
         is Screen.PickNumber -> Page("Which number?", model) { PickNumberScreen(model, screen) }
         is Screen.Detail -> Page("Report receipt", model) { DetailScreen(model, screen.id, roleTick) }
         Screen.Calls -> Page("Screened calls", model) { CallsScreen(model) }
-        is Screen.ScreenshotImport -> Page("Numbers from the image", model) { ScreenshotImportScreen(model, screen) }
         is Screen.TextCheck -> Page("Check a text", model) { TextCheckScreen(model, screen.prefill) }
         Screen.Profile -> Page("Complaint details", model) { ProfileScreen(model) }
         Screen.Destinations -> Page("Where reports go", model) { DestinationsScreen(model) }

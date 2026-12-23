@@ -506,6 +506,10 @@ struct RootView: View {
         .onChange(of: scenePhase, initial: true) { _, phase in
             switch phase {
             case .active:
+                // Pick up screenshot numbers shared while the app was suspended.
+                if let pending = ScreenshotImport.take() {
+                    importNumbers = pending
+                }
                 Task { await model.becameActive() }
             case .background:
                 guard !model.erasingLocalData else { return }

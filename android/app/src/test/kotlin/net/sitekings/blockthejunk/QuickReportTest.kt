@@ -66,6 +66,6 @@ class QuickReportTest {
         )
     }
 
-    // Shared screenshots go straight to the on-device OCR review screen (Screen.ScreenshotImport),
-    // not through QuickRoute; the fallback note is handed to that screen.
+    // Shared screenshots on Android open the report screen with the fallback note (no on-device OCR
+    // without Google SDK; screenshot import is iOS-only).
 }
