@@ -70,9 +70,9 @@ Block The Junk is not affiliated with the FCC, the FTC or any carrier. No ads an
 
 No account or sign-in is needed, and every feature is free.
 
-Call Protection (Call Directory): Reports > Call Protection > Open Call Blocking & Identification, then enable Junk Call Protection. The app never sees calls. The community blocklist contains only reviewed numbers and can be empty.
+Call Protection (Call Directory): Protect > Call Protection > Open Call Blocking & Identification, then enable Junk Call Protection. The app never sees calls. The community blocklist contains only reviewed numbers and can be empty.
 
-Text filter (Message Filter extension): Settings > Apps > Messages > Text Message Filter > Block The Junk. Classification is entirely on device. The extension has no network report URL and no texts leave the device. Reports > Call Protection > Text message filter > Try it shows the decision for pasted text, for example: USPS package on hold https://usps-fix.top/a
+Text filter (Message Filter extension): Settings > Apps > Messages > Text Message Filter > Block The Junk. Classification is entirely on device. The extension has no network report URL and no texts leave the device. Protect > Call Protection > Text message filter > Try it shows the decision for pasted text, for example: USPS package on hold https://usps-fix.top/a
 
 Report & Block (Classification UI): Settings > Apps > Phone > SMS/Call Reporting > Block The Junk.
 

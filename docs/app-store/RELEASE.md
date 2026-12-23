@@ -11,7 +11,7 @@ Use the existing App Store Connect record for bundle ID `net.sitekings.reportthe
 
 ## Verify and submit
 
-Use an internal TestFlight iPhone to open Call Protection from Reports, enable the extension, refresh, and compare the block, label and combined counts in both views. Confirm a controlled personal block and an Always Allow override. Confirm community sharing and usage statistics start off on a fresh install. Open the 7726 composer with synthetic evidence and cancel. Use a real SMS send only with a carrier-approved test case.
+Use an internal TestFlight iPhone to open Call Protection from Protect, enable the extension, refresh, and compare the block, label and combined counts in both views. Confirm a controlled personal block and an Always Allow override. Confirm community sharing and usage statistics start off on a fresh install. Open the 7726 composer with synthetic evidence and cancel. Use a real SMS send only with a carrier-approved test case.
 
 After device verification, attach the candidate and send 1.0.0 to App Review. Re-read the Apple submission and version state to distinguish a prepared draft from a submitted release. Record any remaining Apple or device blocker in the release receipt.
 
