@@ -1209,9 +1209,27 @@ private struct RecentCallersView: View {
     @ViewBuilder
     private func blockAction(_ number: Int64) -> some View {
         if model.settings.allowedCallNumbers.contains(number) {
-            Label("On Always Allow", systemImage: "checkmark.shield")
-                .font(.subheadline)
-                .foregroundStyle(JunkTheme.secondaryText)
+            VStack(alignment: .leading, spacing: 8) {
+                Label("On Always Allow", systemImage: "checkmark.shield")
+                    .font(.subheadline)
+                    .foregroundStyle(JunkTheme.secondaryText)
+                HStack {
+                    Button("Remove from Always Allow", systemImage: "xmark.circle", role: .destructive) {
+                        model.setAllowedNumber(number, allowed: false)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("recentCallers.removeAllowed.\(number)")
+                    Button("Block caller", systemImage: "hand.raised.fill") {
+                        numberFocused = false
+                        model.setAllowedNumber(number, allowed: false)
+                        model.setPersonalBlock(number, blocked: true)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(JunkTheme.coral)
+                    .foregroundStyle(JunkTheme.ink)
+                    .accessibilityIdentifier("recentCallers.blockAfterRemove.\(number)")
+                }
+            }
         } else if model.settings.personallyBlockedCallNumbers.contains(number) {
             Label("On your personal block list", systemImage: "hand.raised.fill")
                 .font(.subheadline)
