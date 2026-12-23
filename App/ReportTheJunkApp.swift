@@ -820,6 +820,13 @@ private extension View {
     private func hidesRowChevron() -> some View { navigationLinkIndicatorVisibility(.hidden) }
 }
 
+/// Text for the community-confirmed indicator on a log row. Nil until the
+/// community database confirms the sender into the shared blocklist, so the
+/// row never claims more than the server said.
+func communityConfirmedBadge(lookup: CommunityClient.Lookup?) -> String? {
+    lookup?.blocked == true ? "Community-confirmed" : nil
+}
+
 private struct ReportRow: View {
     let report: JunkReport
     let lookup: CommunityClient.Lookup?
@@ -856,6 +863,12 @@ private struct ReportRow: View {
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(JunkTheme.mint)
                             .accessibilityIdentifier("report.communityCount")
+                    }
+                    if let badge = communityConfirmedBadge(lookup: lookup) {
+                        Label(badge, systemImage: "checkmark.seal.fill")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(JunkTheme.mint)
+                            .accessibilityIdentifier("report.confirmed")
                     }
                     Spacer(minLength: 0)
                     Text(report.createdAt, style: .relative).font(.caption).foregroundStyle(JunkTheme.secondaryText)

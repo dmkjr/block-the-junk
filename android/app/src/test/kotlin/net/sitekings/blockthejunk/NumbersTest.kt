@@ -5,6 +5,7 @@ import net.sitekings.blockthejunk.core.CommunityBlocklistCache
 import net.sitekings.blockthejunk.core.NumberListCodec
 import net.sitekings.blockthejunk.core.NumberSet
 import net.sitekings.blockthejunk.core.Numbers
+import net.sitekings.blockthejunk.core.communityConfirmed
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -116,3 +117,12 @@ class BlockedPrefixTest {
         assertEquals(1843555L, BlockedPrefixes.prefixOf(18435550123L))
     }
 }
+
+    @Test fun communityConfirmedMatchesNormalizedNumbers() {
+        val cache = CommunityBlocklistCache(listOf(18435551234L), 1)
+        assertTrue(communityConfirmed("(843) 555-1234", cache))
+        assertTrue(communityConfirmed("+1 843-555-1234", cache))
+        assertFalse(communityConfirmed("(843) 555-9999", cache))
+        assertFalse(communityConfirmed("not-a-number", cache))
+        assertFalse(communityConfirmed("(843) 555-1234", CommunityBlocklistCache.EMPTY))
+    }

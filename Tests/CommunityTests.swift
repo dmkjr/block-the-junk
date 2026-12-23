@@ -712,3 +712,21 @@ final class ReportConsentTests: XCTestCase {
         XCTAssertEqual(check(), .allowed)
     }
 }
+
+final class CommunityConfirmedTests: XCTestCase {
+    private func decode(_ json: String) throws -> CommunityClient.Lookup {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return try decoder.decode(CommunityClient.Lookup.self, from: Data(json.utf8))
+    }
+
+    func testLookupDecodesBlockedAndBadgeFollowsIt() throws {
+        let blocked = try decode(#"{"address":"+18435551234","reports":10,"distinct_reporters":4,"blocked":true}"#)
+        XCTAssertTrue(blocked.blocked)
+        XCTAssertEqual(communityConfirmedBadge(lookup: blocked), "Community-confirmed")
+
+        let notBlocked = try decode(#"{"address":"+18435555234","reports":10,"distinct_reporters":4,"blocked":false}"#)
+        XCTAssertNil(communityConfirmedBadge(lookup: notBlocked))
+        XCTAssertNil(communityConfirmedBadge(lookup: nil))
+    }
+}

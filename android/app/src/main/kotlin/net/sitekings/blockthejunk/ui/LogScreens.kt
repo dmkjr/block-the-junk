@@ -86,10 +86,12 @@ private fun ReportRow(model: AppViewModel, report: JunkReport) {
         else -> ""
     }
     val corroborationText = corroboration?.let { pluralStringResource(R.plurals.corroboration_row, it.reports, it.reports, it.distinctReporters) }
+    val confirmedText = if (model.isCommunityConfirmed(report)) "Community-confirmed: in the shared block list." else null
     val spoken = listOfNotNull(
         stringResource(R.string.cd_report_row, kindLabel, report.headline, formatTime(report.createdAt)),
         communityLabel.ifEmpty { null },
         corroborationText,
+        confirmedText,
         report.displayBody,
     ).joinToString(" ")
     val openLabel = stringResource(R.string.cd_report_row_open)
@@ -103,6 +105,7 @@ private fun ReportRow(model: AppViewModel, report: JunkReport) {
         Text(report.headline, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         report.displayBody?.let { Text(it, color = Junk.secondary, maxLines = 2, overflow = TextOverflow.Ellipsis) }
         corroborationText?.let { Text(it, color = Junk.mint, style = MaterialTheme.typography.bodySmall) }
+        confirmedText?.let { Text(it, color = Junk.mint, style = MaterialTheme.typography.bodySmall) }
         Text(formatTime(report.createdAt), color = Junk.secondary, style = MaterialTheme.typography.bodySmall)
     }
 }

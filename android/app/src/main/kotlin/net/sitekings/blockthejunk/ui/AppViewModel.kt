@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.sitekings.blockthejunk.App
+import net.sitekings.blockthejunk.core.communityConfirmed
 import net.sitekings.blockthejunk.core.BackupException
 import net.sitekings.blockthejunk.core.BlockedPrefixes
 import net.sitekings.blockthejunk.core.CommunityBlocklistCache
@@ -335,6 +336,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     /** What the community database recorded about this sender, when the user shares and more than one installation reported it. */
     fun corroboration(report: JunkReport): Corroboration? =
         if (report.community == CommunityStatus.SHARED) corroboration[report.address]?.takeIf { it.isCorroborated } else null
+
+    /** Community-confirmed state for a log row, from the cached confirmed blocklist. */
+    fun isCommunityConfirmed(report: JunkReport): Boolean =
+        communityConfirmed(report.address, repo.communityBlocklist())
 
     fun saveProfile(profile: Profile) = io { repo.saveProfile(profile) }
 
