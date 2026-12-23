@@ -5,6 +5,7 @@ import net.sitekings.blockthejunk.core.CommunityBlocklistCache
 import net.sitekings.blockthejunk.core.NumberListCodec
 import net.sitekings.blockthejunk.core.NumberSet
 import net.sitekings.blockthejunk.core.Numbers
+import net.sitekings.blockthejunk.core.communityConfirmed
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -84,6 +85,15 @@ class NumbersTest {
         assertNull(NumberListCodec.decode(byteArrayOf(1, 2, 3)))
         assertNull(NumberListCodec.decode(ByteArray(12)))
         assertNotNull(NumberListCodec.decode(ByteArray(8)))
+    }
+
+    @Test fun communityConfirmedMatchesNormalizedNumbers() {
+        val confirmed = NumberSet(listOf(18435551234L))
+        assertTrue(communityConfirmed("(843) 555-1234", confirmed))
+        assertTrue(communityConfirmed("+1 843-555-1234", confirmed))
+        assertFalse(communityConfirmed("(843) 555-9999", confirmed))
+        assertFalse(communityConfirmed("not-a-number", confirmed))
+        assertFalse(communityConfirmed("(843) 555-1234", NumberSet.EMPTY))
     }
 
     @Test fun numberSetFindsMembers() {

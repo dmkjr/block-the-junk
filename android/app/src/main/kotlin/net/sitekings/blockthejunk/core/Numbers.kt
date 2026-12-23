@@ -129,6 +129,12 @@ class NumberSet(numbers: Collection<Long>) {
     }
 }
 
+/** True when the community database confirmed this sender into the shared blocklist. */
+fun communityConfirmed(address: String, confirmed: NumberSet): Boolean {
+    val number = Numbers.phoneNumber(address) ?: return false
+    return number in confirmed
+}
+
 /** The community blocklist last fetched from /v1/blocklist. */
 data class CommunityBlocklistCache(val numbers: List<Long>, val fetchedAt: Long) {
     fun isStale(now: Long) = now - fetchedAt >= MAX_AGE_SECONDS
