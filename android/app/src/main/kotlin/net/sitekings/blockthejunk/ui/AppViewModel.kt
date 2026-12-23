@@ -11,7 +11,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.sitekings.blockthejunk.App
-import net.sitekings.blockthejunk.core.communityConfirmed
 import net.sitekings.blockthejunk.core.BackupException
 import net.sitekings.blockthejunk.core.BlockedPrefixes
 import net.sitekings.blockthejunk.core.CommunityBlocklistCache
@@ -30,6 +29,7 @@ import net.sitekings.blockthejunk.core.ScreenedCall
 import net.sitekings.blockthejunk.core.ScreeningEngine
 import net.sitekings.blockthejunk.core.ScreeningLists
 import net.sitekings.blockthejunk.core.Vault
+import net.sitekings.blockthejunk.core.communityConfirmed
 import net.sitekings.blockthejunk.data.Repository
 import net.sitekings.blockthejunk.net.CommunityClient
 import net.sitekings.blockthejunk.net.CommunityFailure
@@ -76,6 +76,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         private set
     var labelsExpireAt by mutableStateOf(0L)
         private set
+    private var confirmedNumbers by mutableStateOf(NumberSet.EMPTY)
     var corroboration by mutableStateOf<Map<String, Corroboration>>(emptyMap())
         private set
     var pendingCount by mutableStateOf(0)
@@ -140,10 +141,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val snapshot = withContext(Dispatchers.IO) {
             runCatching {
                 val lists = repo.screeningLists()
+                val community = repo.communityBlocklist()
                 Snapshot(
                     lists.settings, repo.vault(), repo.callHistory(), repo.filterSettings(), lists,
                     ScreeningEngine.warningCount(lists), repo.queue().size, repo.existingInstallId(), repo.setupDone, repo.corroboration(),
-                    repo.communityBlocklist().fetchedAt, repo.labels()?.second ?: 0L,
+                    community.fetchedAt, repo.labels()?.second ?: 0L, NumberSet(community.numbers),
                 )
             }.getOrNull()
         } ?: return
@@ -160,6 +162,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         corroboration = snapshot.corroboration
         communityFetchedAt = snapshot.communityFetchedAt
         labelsExpireAt = snapshot.labelsExpireAt
+        confirmedNumbers = snapshot.confirmedNumbers
         loaded = true
     }
 
@@ -167,6 +170,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val settings: CommunitySettings, val vault: Vault, val history: List<ScreenedCall>, val filter: MessageFilterSettings,
         val lists: ScreeningLists, val labels: Int, val pending: Int, val installId: String?, val setupDone: Boolean,
         val corroboration: Map<String, Corroboration>, val communityFetchedAt: Long, val labelsExpireAt: Long,
+        val confirmedNumbers: NumberSet,
     )
 
     private fun io(after: () -> Unit = {}, work: () -> Unit) {
@@ -339,7 +343,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Community-confirmed state for a log row, from the cached confirmed blocklist. */
     fun isCommunityConfirmed(report: JunkReport): Boolean =
-        communityConfirmed(report.address, repo.communityBlocklist())
+        communityConfirmed(report.address, confirmedNumbers)
 
     fun saveProfile(profile: Profile) = io { repo.saveProfile(profile) }
 

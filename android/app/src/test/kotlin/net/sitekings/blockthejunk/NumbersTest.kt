@@ -87,6 +87,15 @@ class NumbersTest {
         assertNotNull(NumberListCodec.decode(ByteArray(8)))
     }
 
+    @Test fun communityConfirmedMatchesNormalizedNumbers() {
+        val confirmed = NumberSet(listOf(18435551234L))
+        assertTrue(communityConfirmed("(843) 555-1234", confirmed))
+        assertTrue(communityConfirmed("+1 843-555-1234", confirmed))
+        assertFalse(communityConfirmed("(843) 555-9999", confirmed))
+        assertFalse(communityConfirmed("not-a-number", confirmed))
+        assertFalse(communityConfirmed("(843) 555-1234", NumberSet.EMPTY))
+    }
+
     @Test fun numberSetFindsMembers() {
         val set = NumberSet(listOf(18435550199L, 12125550100L))
         assertTrue(12125550100L in set)
@@ -117,12 +126,3 @@ class BlockedPrefixTest {
         assertEquals(1843555L, BlockedPrefixes.prefixOf(18435550123L))
     }
 }
-
-    @Test fun communityConfirmedMatchesNormalizedNumbers() {
-        val cache = CommunityBlocklistCache(listOf(18435551234L), 1)
-        assertTrue(communityConfirmed("(843) 555-1234", cache))
-        assertTrue(communityConfirmed("+1 843-555-1234", cache))
-        assertFalse(communityConfirmed("(843) 555-9999", cache))
-        assertFalse(communityConfirmed("not-a-number", cache))
-        assertFalse(communityConfirmed("(843) 555-1234", CommunityBlocklistCache.EMPTY))
-    }

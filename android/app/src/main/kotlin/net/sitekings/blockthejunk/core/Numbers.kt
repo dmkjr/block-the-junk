@@ -130,9 +130,9 @@ class NumberSet(numbers: Collection<Long>) {
 }
 
 /** True when the community database confirmed this sender into the shared blocklist. */
-fun communityConfirmed(address: String, cache: CommunityBlocklistCache): Boolean {
+fun communityConfirmed(address: String, confirmed: NumberSet): Boolean {
     val number = Numbers.phoneNumber(address) ?: return false
-    return cache.numbers.contains(number)
+    return number in confirmed
 }
 
 /** The community blocklist last fetched from /v1/blocklist. */
