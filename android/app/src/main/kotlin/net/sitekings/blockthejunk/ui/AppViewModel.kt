@@ -42,7 +42,6 @@ sealed interface Screen {
     data class PickNumber(val numbers: List<String>) : Screen
     data class Detail(val id: String) : Screen
     data object Calls : Screen
-    data object PhoneCalls : Screen
     data class ScreenshotImport(val uris: List<android.net.Uri>, val fallbackNote: String = "") : Screen
     data class TextCheck(val prefill: String = "") : Screen
     data object Profile : Screen

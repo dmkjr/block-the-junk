@@ -51,7 +51,6 @@ final class AppModel: ObservableObject {
     private var communityRequests: [String: Task<Void, Never>] = [:]
     private var communityLookupDates: [String: Date] = [:]
     let protection: CallProtection
-    let callObserver = CallObserver()
     private var lastActive: Date?
     private let presenceToken = InstallIDStore(key: InstallIDStore.devicePresenceKey)
     private var lastPresenceDay: Int?
@@ -68,7 +67,6 @@ final class AppModel: ObservableObject {
         vault = JunkStore.load()
         settings = SettingsStore.load()
         protection = CallProtection()
-        callObserver.start()
     }
 
     func reload() {
@@ -569,7 +567,6 @@ private struct ProtectView: View {
                         }
                         MessageFilterLink()
                         RecentCallersLink(identifier: "protect.recentCallers")
-                        ObservedCallsLink(identifier: "protect.observedCalls")
                         SiteKingsMark()
                     }
                     .padding(18)

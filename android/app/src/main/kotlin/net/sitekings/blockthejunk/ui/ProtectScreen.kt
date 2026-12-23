@@ -74,11 +74,6 @@ fun ProtectScreen(model: AppViewModel, roleTick: Int, onRoleChanged: () -> Unit)
             Secondary("Calls this app screened, kept only on this phone. ${model.history.size} saved.")
             LinkRow("Open screened calls") { model.push(Screen.Calls) }
         }
-        JunkCard {
-            Eyebrow("Recent calls")
-            Secondary("Your phone's own call history, read on this device. Block or allow junk callers without switching apps.")
-            LinkRow("Open recent calls") { model.push(Screen.PhoneCalls) }
-        }
         SiteKingsMark()
     }
 }

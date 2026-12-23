@@ -290,11 +290,19 @@ enum Intake {
         var found: [String] = []
         for observation in request.results ?? [] {
             guard let line = observation.topCandidates(1).first?.string else { continue }
-            for token in line.split(whereSeparator: \.isWhitespace) {
+            // Extract phone-shaped runs from the whole line with a regex that allows spaces,
+            // so formatted numbers like "(843) 555-0142" or "+1 (843) 555-0142" are found.
+            // Splitting on whitespace breaks these into fragments that fail audioCaller.
+            let pattern = #"[0-9+().\-\s]{7,}"#
+            guard let regex = try? NSRegularExpression(pattern: pattern) else { continue }
+            let matches = regex.matches(in: line, range: NSRange(line.startIndex..., in: line))
+            for match in matches {
+                guard let tokenRange = Range(match.range, in: line) else { continue }
+                let token = String(line[tokenRange])
                 // A phone-shaped run; skip anything that is not a blockable number.
                 guard token.range(of: #"[0-9]"#, options: .regularExpression) != nil,
                       token.range(of: #"^[+0-9().\-\s]+$"#, options: .regularExpression) != nil,
-                      let number = audioCaller(from: String(token)) else { continue }
+                      let number = audioCaller(from: token) else { continue }
                 if seen.insert(number).inserted { found.append(number) }
             }
         }
