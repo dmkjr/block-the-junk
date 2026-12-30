@@ -7,6 +7,9 @@ import Vision
 enum ServiceEndpoint {
     /// Public community service. HTTPS only; no accounts.
     static let baseURL = URL(string: "https://junk.sitekings.net")!
+    static let source = URL(string: "https://github.com/dmkjr/block-the-junk")!
+    static let openData = URL(string: "https://github.com/dmkjr/stop-the-junk-feed")!
+    static let support = URL(string: "https://sitekings.net/support/")!
     static let privacyPolicy = URL(string: "https://sitekings.net/privacy-policy/#report-the-junk")!
 }
 
@@ -71,6 +74,24 @@ enum CommunityStatus: String, Codable {
     }
 }
 
+enum SharingReason: String, Codable {
+    case sharingOff, noSender, unsupportedSender, rejected, retryExpired, sharingTurnedOff, restored, previouslyShared, reset
+
+    var label: String {
+        switch self {
+        case .sharingOff: "Private · Sharing was off"
+        case .noSender: "Missing sender"
+        case .unsupportedSender: "Unsupported sender"
+        case .rejected: "Community submission rejected"
+        case .retryExpired: "Delivery unconfirmed · Retries stopped"
+        case .sharingTurnedOff: "Sharing stopped · Delivery unconfirmed"
+        case .restored: "Restored · Sharing history unavailable"
+        case .previouslyShared: "Shared before backup"
+        case .reset: "Community history reset"
+        }
+    }
+}
+
 struct JunkReport: Codable, Identifiable, Equatable {
     var id: UUID
     var remoteID: Int?
@@ -83,8 +104,72 @@ struct JunkReport: Codable, Identifiable, Equatable {
     var confirmation: String
     var source: String
     var community: CommunityStatus = .notShared
+    var communityReviewDismissed = false
+    var sharingReason: SharingReason?
+    // Only a save with consent or explicit review may start a retry sequence.
+    var sharingAttempts: Int?
+
+    var blockableNumber: Int64? {
+        guard kind != "email", let number = BlocklistBuilder.phoneNumber(from: address),
+              number >= BlocklistBuilder.minimumBlockable else { return nil }
+        return number
+    }
+
+    private var senderIssue: SharingReason? {
+        let value = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        if value.isEmpty || value.lowercased() == "unknown" { return .noSender }
+        switch kind.lowercased() {
+        case "call", "text":
+            let digits = value.filter(\.isNumber)
+            guard value.count <= 320, value.range(of: #"^[+0-9().\s-]+$"#, options: .regularExpression) != nil,
+                  digits.count == 10 || (digits.count == 11 && digits.first == "1")
+                    || ((5...6).contains(digits.count) && !value.contains("+")) else { return .unsupportedSender }
+        case "email":
+            guard value.count <= 254, value.range(of: #"^[^@\s]+@[^@.\s]+(\.[^@.\s]+)+$"#, options: .regularExpression) != nil
+            else { return .unsupportedSender }
+        default: return .unsupportedSender
+        }
+        return nil
+    }
+
+    var canShare: Bool {
+        community == .notShared && remoteID == nil && !hiddenFromLog && senderIssue == nil
+            && sharingReason != .previouslyShared && sharingReason != .rejected
+    }
+
+    var offerReview: Bool { canShare && !communityReviewDismissed }
+
+    var communityLabel: String {
+        guard community == .notShared else { return community.label }
+        return (senderIssue ?? sharingReason)?.label ?? "Sharing history unavailable"
+    }
+
+    mutating func prepareSharing(enabled: Bool) {
+        guard community == .notShared, remoteID == nil, !hiddenFromLog else { return }
+        sharingReason = senderIssue ?? (enabled ? nil : .sharingOff)
+        if sharingReason == nil {
+            community = .waiting
+            sharingAttempts = 0
+        }
+    }
+
+    mutating func recordFailure(retryable: Bool) {
+        guard community == .waiting, let attempts = sharingAttempts else { return }
+        if !retryable { stopSharing(.rejected) }
+        else if attempts >= 19 { stopSharing(.retryExpired) }
+        else { sharingAttempts = attempts + 1 }
+    }
+
+    mutating func stopSharing(_ reason: SharingReason) {
+        guard community == .waiting else { return }
+        community = .notShared
+        sharingReason = reason
+        sharingAttempts = nil
+    }
+
     /// Destinations with a verified web confirmation or a system composer send result.
     var destinationsSent: [String] = []
+    var carrierReportSentAt: Date?
     var destinationsAwaitingReceipt: [String] = []
     var destinationsReportedFiled: [String] = []
     var hiddenFromLog = false
@@ -106,7 +191,10 @@ struct JunkReport: Codable, Identifiable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case id, remoteID, createdAt, kind, address, body, note, status, confirmation, source, community, destinationsSent
-        case destinationsAwaitingReceipt, destinationsReportedFiled, hiddenFromLog
+        case communityReviewDismissed
+        case sharingAttempts = "communityAttempts"
+        case sharingReason = "communityNotSharedReason"
+        case carrierReportSentAt, destinationsAwaitingReceipt, destinationsReportedFiled, hiddenFromLog
     }
 }
 
@@ -124,8 +212,14 @@ extension JunkReport {
         confirmation = try c.decodeIfPresent(String.self, forKey: .confirmation) ?? ""
         source = try c.decodeIfPresent(String.self, forKey: .source) ?? "app"
         community = try c.decodeIfPresent(CommunityStatus.self, forKey: .community) ?? .notShared
+        communityReviewDismissed = try c.decodeIfPresent(Bool.self, forKey: .communityReviewDismissed) ?? false
+        sharingReason = try c.decodeIfPresent(String.self, forKey: .sharingReason).flatMap(SharingReason.init(rawValue:))
+        sharingAttempts = try c.decodeIfPresent(Int.self, forKey: .sharingAttempts)
+        // Older builds queued some history without a review. Require review if consent is unclear.
+        if community == .waiting && sharingAttempts == nil { community = .notShared }
         // Older "done" markers could mean only that a webpage opened.
         destinationsSent = try c.decodeIfPresent([String].self, forKey: .destinationsSent) ?? []
+        carrierReportSentAt = try c.decodeIfPresent(Date.self, forKey: .carrierReportSentAt)
         destinationsAwaitingReceipt = try c.decodeIfPresent([String].self, forKey: .destinationsAwaitingReceipt) ?? []
         destinationsReportedFiled = try c.decodeIfPresent([String].self, forKey: .destinationsReportedFiled) ?? []
         hiddenFromLog = try c.decodeIfPresent(Bool.self, forKey: .hiddenFromLog) ?? false
@@ -135,6 +229,7 @@ extension JunkReport {
 struct Vault: Codable {
     var profile = Profile()
     var reports: [JunkReport] = []
+    fileprivate var storageRevision: Data?
     var visibleReports: [JunkReport] { reports.filter { !$0.hiddenFromLog } }
 
     private enum CodingKeys: String, CodingKey { case profile, reports }
@@ -172,6 +267,61 @@ enum Intake {
             return audioCaller(from: line)
         })
         return callers.count == 1 ? callers.first : nil
+    }
+
+    /// Every caller number found anywhere in a screenshot of a call history, normalized and
+    /// de-duplicated, longest first. Unlike `screenshotCaller` this scans the whole image, so a
+    /// screenshot of the Phone app's list yields every number on it. Short digit runs that are not
+    /// blockable numbers (verification codes, extensions) are dropped. The image stays on device.
+    static func screenshotCallers(from url: URL) -> [String] {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 3000,
+              ] as CFDictionary) else { return [] }
+
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.usesLanguageCorrection = false
+        guard (try? VNImageRequestHandler(cgImage: image).perform([request])) != nil else { return [] }
+
+        var seen = Set<String>()
+        var found: [String] = []
+        for observation in request.results ?? [] {
+            guard let line = observation.topCandidates(1).first?.string else { continue }
+            // Strip trailing repeat-call counts like "(2)" that the Phone app shows on the same line.
+            // Without this, "(843) 555-0142 (2)" becomes "+843****1422" (wrong number).
+            let cleaned = line.replacingOccurrences(of: #"\s*\(\d+\)\s*$"#, with: "", options: .regularExpression)
+            // Extract phone-shaped runs with a bounded pattern that matches US and international formats.
+            // The pattern requires 10-15 digits total and doesn't capture trailing digits.
+            let pattern = #"^(?:\+?1[\s.-]*)?\(?\d{3}\)?[\s.-]*\d{3}[\s.-]*\d{4}(?!\d)$|^\+\d{7,14}$"#
+            guard let regex = try? NSRegularExpression(pattern: pattern) else { continue }
+            // Also try to find phone numbers embedded in longer text (for OCR lines with extra content).
+            let embeddedPattern = #"(?:\+?1[\s.-]*)?\(?\d{3}\)?[\s.-]*\d{3}[\s.-]*\d{4}(?!\d)|\+\d{7,14}"#
+            guard let embeddedRegex = try? NSRegularExpression(pattern: embeddedPattern) else { continue }
+            
+            var candidates: [String] = []
+            // First try whole-line match (most reliable).
+            if regex.firstMatch(in: cleaned, range: NSRange(cleaned.startIndex..., in: cleaned)) != nil {
+                candidates.append(cleaned.trimmingCharacters(in: .whitespaces))
+            } else {
+                // Fall back to embedded matches.
+                let matches = embeddedRegex.matches(in: cleaned, range: NSRange(cleaned.startIndex..., in: cleaned))
+                for match in matches {
+                    guard let tokenRange = Range(match.range, in: cleaned) else { continue }
+                    candidates.append(String(cleaned[tokenRange]))
+                }
+            }
+            
+            for token in candidates {
+                // A phone-shaped run; skip anything that is not a blockable number.
+                guard token.range(of: #"[0-9]"#, options: .regularExpression) != nil,
+                      let number = audioCaller(from: token) else { continue }
+                if seen.insert(number).inserted { found.append(number) }
+            }
+        }
+        return found.sorted { $0.count > $1.count }
     }
 
     static func contactNumbers(from data: Data) -> [String] {
@@ -315,6 +465,24 @@ enum ComplaintText {
     }
 }
 
+struct NativeCommunication: Hashable {
+    static let source = "native-report"
+    let kind: String
+    let sender: String?
+    let receivedAt: Date
+    let body: String?
+
+    var address: String {
+        guard let sender = sender?.trimmingCharacters(in: .whitespacesAndNewlines), !sender.isEmpty else {
+            return "unknown"
+        }
+        if sender.range(of: #"^\+?[0-9(). -]*[0-9][0-9(). -]*$"#, options: .regularExpression) != nil {
+            return Intake.cleanNumber(sender)
+        }
+        return sender.lowercased()
+    }
+}
+
 enum JunkStore {
     private static let lock = NSRecursiveLock()
     /// Team keychain group. The App Store profiles allow 37Y7346V62.*, so the app and the share extension can share the log without an App Group.
@@ -340,27 +508,53 @@ enum JunkStore {
         lock.lock()
         defer { lock.unlock() }
         if let memoryVault { return memoryVault }
-        if let data = keychainRead(), let vault = try? JSONDecoder.iso.decode(Vault.self, from: data) {
+        let stored = keychainRead()
+        if let stored, var vault = try? JSONDecoder.iso.decode(Vault.self, from: stored.data) {
+            vault.storageRevision = stored.revision
+            // Earlier builds also kept a readable copy on disk.
+            try? LocalFiles.remove(fileURL)
             return vault
         }
         guard let data = try? Data(contentsOf: fileURL),
-              let vault = try? JSONDecoder.iso.decode(Vault.self, from: data) else {
+              var vault = try? JSONDecoder.iso.decode(Vault.self, from: data) else {
             return Vault()
         }
-        keychainWrite(data)
+        // Migrate only when no Keychain item exists. A concurrent erase may create an empty vault.
+        if stored == nil, writeVault(data, replacing: nil) == errSecSuccess {
+            try? LocalFiles.remove(fileURL)
+            return load()
+        }
+        vault.storageRevision = stored?.revision
         return vault
     }
 
-    static func save(_ vault: Vault) {
+    @discardableResult
+    private static func save(_ vault: Vault, rotateRevision: Bool = false) -> Bool {
         lock.lock()
         defer { lock.unlock() }
         if memoryVault != nil {
             memoryVault = vault
-            return
+            return true
         }
-        let data = (try? JSONEncoder.iso.encode(vault)) ?? Data()
-        keychainWrite(data)
-        try? data.write(to: fileURL, options: .atomic)
+        guard let data = try? JSONEncoder.iso.encode(vault) else { return false }
+        let status = writeVault(data, replacing: vault.storageRevision, rotateRevision: rotateRevision)
+        if status == errSecSuccess {
+            try? LocalFiles.remove(fileURL)
+            return true
+        }
+        // A revision mismatch means an erase or reset won the race. Only unsigned builds
+        // without Keychain access may save to a private fallback file.
+        guard status == errSecMissingEntitlement else { return false }
+        do {
+            try data.write(to: fileURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            var url = fileURL
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try url.setResourceValues(values)
+            return true
+        } catch {
+            return false
+        }
     }
 
     private static func keychainQuery() -> [String: Any] {
@@ -372,22 +566,68 @@ enum JunkStore {
         ]
     }
 
-    private static func keychainRead() -> Data? {
+    private static func keychainRead(migrateLegacy: Bool = true) -> (data: Data, revision: Data)? {
         var query = keychainQuery()
         query[kSecReturnData as String] = true
+        query[kSecReturnAttributes as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess else { return nil }
-        return item as? Data
+        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
+              let attributes = item as? [String: Any],
+              let data = attributes[kSecValueData as String] as? Data else { return nil }
+        if let revision = attributes[kSecAttrGeneric as String] as? Data, !revision.isEmpty {
+            return (data, revision)
+        }
+        guard migrateLegacy else { return nil }
+        // Upgrade old items in place without writing any report data.
+        let identity = keychainQuery()
+        let revision = [kSecAttrGeneric as String: revisionToken()]
+        guard SecItemUpdate(identity as CFDictionary, revision as CFDictionary) == errSecSuccess else { return nil }
+        return keychainRead(migrateLegacy: false)
     }
 
-    private static func keychainWrite(_ data: Data) {
-        let query = keychainQuery()
-        SecItemDelete(query as CFDictionary)
-        var add = query
-        add[kSecValueData as String] = data
-        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        SecItemAdd(add as CFDictionary, nil)
+    private static func revisionToken() -> Data { Data(UUID().uuidString.utf8) }
+
+    private static func writeVault(_ data: Data, replacing revision: Data?, rotateRevision: Bool = false) -> OSStatus {
+        var query = keychainQuery()
+        let attributes: [String: Any] = [
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+            kSecAttrGeneric as String: rotateRevision ? revisionToken() : (revision ?? revisionToken()),
+        ]
+        guard let revision else {
+            query.merge(attributes) { _, new in new }
+            return SecItemAdd(query as CFDictionary, nil)
+        }
+        query[kSecAttrGeneric as String] = revision
+        return SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+    }
+
+    /// The system's classification extension saves evidence locally. Agency filing takes place in the app.
+    static func addNativeCommunications(_ evidence: [NativeCommunication]) -> Bool {
+        guard !evidence.isEmpty else { return false }
+        lock.lock()
+        defer { lock.unlock() }
+        var vault = load()
+        for item in evidence {
+            let text = item.body ?? ""
+            guard !vault.reports.contains(where: {
+                $0.source == NativeCommunication.source && $0.kind == item.kind
+                    && $0.address == item.address && $0.body == text
+                    && abs($0.createdAt.timeIntervalSince(item.receivedAt)) < 1
+            }) else { continue }
+            vault.reports.insert(JunkReport(
+                id: UUID(), remoteID: nil, createdAt: item.receivedAt, kind: item.kind,
+                address: item.address, body: text, note: "", status: "new", confirmation: "",
+                source: NativeCommunication.source
+            ), at: 0)
+        }
+        if memoryVault != nil {
+            memoryVault = vault
+            return true
+        }
+        guard let data = try? JSONEncoder.iso.encode(vault) else { return false }
+        return writeVault(data, replacing: vault.storageRevision) == errSecSuccess
     }
 
     @discardableResult
@@ -416,7 +656,7 @@ enum JunkStore {
         lock.lock()
         defer { lock.unlock() }
         var vault = load()
-        let report = JunkReport(
+        var report = JunkReport(
             id: UUID(),
             remoteID: nil,
             createdAt: Date(),
@@ -428,17 +668,77 @@ enum JunkStore {
             confirmation: "",
             source: source
         )
+        report.prepareSharing(enabled: SettingsStore.load().communityEnabled)
         vault.reports.insert(report, at: 0)
         save(vault)
         return report
     }
 
-    static func update(_ report: JunkReport) {
+    /// Adds reports from a backup, keeping what is already here. Returns how many were new.
+    static func merge(_ reports: [JunkReport]) -> Int {
         lock.lock()
         defer { lock.unlock() }
         var vault = load()
-        guard let idx = vault.reports.firstIndex(where: { $0.id == report.id }) else { return }
-        vault.reports[idx] = report
+        let known = Set(vault.reports.map(\.id))
+        let added = reports.filter { !known.contains($0.id) }
+        guard !added.isEmpty else { return 0 }
+        vault.reports = (vault.reports + added).sorted { $0.createdAt > $1.createdAt }
+        return save(vault) ? added.count : 0
+    }
+
+    static func saveProfile(_ profile: Profile) {
+        lock.lock()
+        defer { lock.unlock() }
+        var vault = load()
+        vault.profile = profile
+        save(vault)
+    }
+
+    static func eraseVault() throws {
+        lock.lock()
+        defer { lock.unlock() }
+        if memoryVault != nil {
+            memoryVault = Vault()
+            return
+        }
+        try LocalFiles.remove(fileURL)
+        let data = try JSONEncoder.iso.encode(Vault())
+        // Keep an empty item with a new revision. A suspended extension holding an old
+        // snapshot cannot write it back over this item or recreate it with SecItemAdd.
+        let query = keychainQuery()
+        let replacement: [String: Any] = [
+            kSecValueData as String: data,
+            kSecAttrGeneric as String: revisionToken(),
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+        ]
+        var status = SecItemUpdate(query as CFDictionary, replacement as CFDictionary)
+        if status == errSecItemNotFound {
+            status = writeVault(data, replacing: nil)
+            if status == errSecDuplicateItem {
+                status = SecItemUpdate(query as CFDictionary, replacement as CFDictionary)
+            }
+        }
+        guard status == errSecSuccess else { throw LocalEraseError.keychain(status) }
+    }
+
+    static func resetSharingHistory() throws {
+        lock.lock()
+        defer { lock.unlock() }
+        var vault = load()
+        for i in vault.reports.indices where vault.reports[i].community != .notShared || vault.reports[i].remoteID != nil {
+            vault.reports[i].community = .notShared
+            vault.reports[i].remoteID = nil
+            vault.reports[i].sharingAttempts = nil
+            vault.reports[i].sharingReason = .reset
+        }
+        guard save(vault, rotateRevision: true) else { throw LocalEraseError.storageChanged }
+    }
+
+    static func stopPendingShares() {
+        lock.lock()
+        defer { lock.unlock() }
+        var vault = load()
+        for index in vault.reports.indices { vault.reports[index].stopSharing(.sharingTurnedOff) }
         save(vault)
     }
 

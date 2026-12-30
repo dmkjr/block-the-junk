@@ -7,12 +7,15 @@ The community service remains the source of truth for accepted reports and the C
 | Endpoint | Response |
 | --- | --- |
 | GET /v1/public/blocklist.csv | UTF-8 CSV with phone_number, report_count, distinct_installations |
+| GET /v1/public/screening.csv | UTF-8 CSV with phone_number, community_report_count, community_distinct_installations, fcc_report_count, ftc_report_count |
 | GET /v1/public/feed-status | JSON with count and minimum_reporters |
 | GET /v1/public/phone-search?q=843 | Up to 25 approved phone numbers matching a prefix or full US number |
 
 The public feed starts empty. Set the Worker binding PUBLIC_FEED_NUMBERS to a comma-separated list of reviewed US E.164 numbers approved for public redistribution. A published number must also meet the community threshold with at least three distinct installations and be absent from the protected-number list. A report count measures submissions. It does not verify that the number belongs to the caller or that the submitters are different people. Emails, short codes, message text, reporter IDs, and profiles are excluded.
 
 Consumers should treat the list as a replaceable snapshot. A number can be removed if it is withdrawn, corrected or reassigned. Use integrations/github/feed-repository-readme.md for the public schema and correction contact. Use the stable CSV endpoint as the canonical download and keep the current snapshot in [dmkjr/stop-the-junk-feed](https://github.com/dmkjr/stop-the-junk-feed); Git history is not a revocation mechanism. Run integrations/github/refresh_snapshot.py with the destination CSV path in the public checkout to refresh the file atomically. Set up publication from a SiteKings-owned runner after the feed policy is approved.
+
+The combined download is the union of the approved community CSV and the existing external screening label numbers. It uses the fresh public FCC and FTC snapshots and preserves separate counts because the same event can appear in more than one source. Protected numbers are excluded. Link to the live combined CSV from GitHub so expired agency rows fall out without committing them to Git history. The [FCC catalog](https://catalog.data.gov/dataset/cgb-consumer-complaints-data) and [FTC catalog](https://catalog.data.gov/dataset/do-not-call-dnc-reported-calls-data-api) identify the agency sources as public. Eligibility and attribution for additional sources should be reviewed before adding them to the public export.
 
 ## iPhone number lookup
 
@@ -27,6 +30,14 @@ Install the Block The Junk package from integrations/home-assistant/stop_the_jun
 Open Tools › Block The Junk in HyperController. Its owner-only page reads GET /v1/admin/overview. Provision the same secret as DASHBOARD_TOKEN in the Worker and CONTROLLER_STOP_THE_JUNK_DASHBOARD_TOKEN in HyperController. The Worker rejects requests until a token is set. Never embed it in the app, browser, or public GitHub repository.
 
 The response includes community submissions by type, active installation count for the last 30 UTC days, reported sender count, blocklist size, and FCC, FTC, and state filings reported by the current app. Agency receipts and user-reported confirmations are separate. Agency counts come from optional client telemetry and do not backfill previously filed complaints. The service has anonymous installations rather than an account directory. No addresses, install IDs, or evidence text are returned by this endpoint.
+
+### Phone number review
+
+The owner-only review queue shows corroborated US numbers, aggregate reports, the installation count and most recent report date. An approval confirms spam for optional automatic community blocking and makes the number eligible for the public feeds and search while it meets the community threshold. Prior binding approvals still apply to public feeds and search until an operator records a decision. Automatic community blocking requires a review approval. Recent corroborated community reports can supply suspected-spam labels without entering the blocklist or the public CSVs.
+
+Suppression and reassignment remove a number from the shared blocking list, spam labels and both public feeds. Consumers see the correction when they refresh. Restore shared screening can return a suppressed number to the label list. A fresh approval is required for community blocking. Personal rules on a device and older copies of feeds can still apply. The service keeps the decisions and their timestamps in D1. Operators can look up any exact US phone number in HyperController to review its current state.
+
+Apply migration 0004 before deploying the Worker change. Provision a new server-side secret as PHONE_REVIEW_TOKEN in the Worker and CONTROLLER_STOP_THE_JUNK_REVIEW_TOKEN in HyperController. The existing dashboard credential remains read-only. Both review actions and the exact-number lookup require the owner session and a CSRF token in HyperController.
 
 ### Anonymous installation activity
 

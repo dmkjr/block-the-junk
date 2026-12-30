@@ -1,4 +1,4 @@
-# Report the Junk community API (v1)
+# Block the Junk community API (v1)
 
 Public base URL: `https://junk.sitekings.net`. Cloudflare Worker + D1, source in `server/`.
 
@@ -16,6 +16,7 @@ Submit one junk report to the shared database.
 ```json
 {
   "install_id": "uuid-v4",
+  "client_report_id": "optional UUID v4, stable across retries",
   "kind": "call" | "text" | "email",
   "address": "+18435551234 | 843-555-1234 | spam@example.com",
   "body": "optional message text, max 4000 chars",
@@ -28,6 +29,7 @@ Submit one junk report to the shared database.
 Server normalizes `address`: calls/texts to E.164 (US 10-digit gets +1; short codes kept as digits), emails lowercased.
 Rejects empty/invalid addresses and unknown `kind` with 400.
 Rate limit: 60 reports per install per hour, 429 beyond.
+On retry, send the same client_report_id with the same install ID. The original receipt remains valid until deletion, including after ten minutes. Changing the sender or kind with the same key returns 409.
 A repeat of the same install + address + kind within 10 minutes is deduplicated (returns the existing id).
 
 200:
@@ -37,16 +39,21 @@ A repeat of the same install + address + kind within 10 minutes is deduplicated 
 
 ## GET /v1/blocklist?since=<unix seconds, optional>
 
-Numbers that enough different installs reported as junk calls, for the iOS Call Directory extension.
-Only `kind=call` or `text` with E.164 `+1` numbers of 11 digits. Never includes protected numbers
-(N11 like 911/988, numbers shorter than 10 digits, and entries in the `protected_numbers` table).
-Threshold: `distinct_reporters >= BLOCK_THRESHOLD` (env var, default 3).
+The iOS Call Directory blocklist contains US numbers with an approved human review
+and corroboration from at least `BLOCK_THRESHOLD` distinct installations (default 3).
+Protected, suppressed and reassigned numbers are excluded. When supplied, `since`
+filters current matches by the most recent aggregate update or review.
 
 200:
 ```json
-{"generated_at": 1764100000, "threshold": 3, "count": 2, "numbers": ["+18435551234", "+18005550000"]}
+{"generated_at": 1764100000, "threshold": 1, "policy": "confirmed", "count": 2, "numbers": ["+18005550000", "+18435551234"]}
 ```
-Sorted ascending numerically. Cache-Control: `public, max-age=900`.
+Sorted ascending numerically. Cache-Control: `public, max-age=900`. The code default is
+`BLOCK_THRESHOLD=3`; production currently sets 1 while the user base grows (owner decision
+2026-12-13). Publication still requires human review approval.
+
+Use full downloads to apply removals. Older clients can ignore the policy field.
+Current iOS clients accept lists tagged `confirmed` and discard previously cached community blocks.
 
 ## GET /v1/lookup?address=<value>
 
@@ -85,3 +92,36 @@ Aggregates are recomputed so deleted reports stop counting toward the blocklist.
 ## GET /health
 
 200: `{"ok": true, "db": true}`
+
+## GET /v1/screening/labels
+
+Returns sorted, unique E.164 strings in `numbers` and an `expires_at` Unix
+timestamp. Two recent agency complaints qualify a number for a spam label.
+A single complaint from each agency also qualifies. The server applies the
+current protected, suppressed and reassigned numbers and the existing community
+threshold. Community blocking requires human approval and corroboration.
+
+`expires_at` is the earlier of the 6-hour cap and the 48-hour snapshot window,
+which may be less than 1 hour away. The snapshot window is each source's own
+48-hour end, not the feed's compile time, so a stale source drags the window
+independently of the other source. A device should refetch when `expires_at`
+passes; a change to a number's review state may take up to 6 hours to reach a
+device that already holds the old list, and a number whose last complaint or
+report ages out of the 30-day window may keep its label for up to 6 hours.
+
+`GET /v1/public/screening.csv` carries separate FCC and FTC report counts. The
+community-only CSV remains at `GET /v1/public/blocklist.csv`.
+
+### Screening sources
+
+- [FTC Do Not Call Reported Calls daily files](https://www.ftc.gov/policy-notices/open-government/data-sets/do-not-call-data)
+- [FCC Consumer Complaints Data for Unwanted Calls](https://opendata.fcc.gov/Consumer/Consumer-Complaints-Data-Unwanted-Calls/vakf-fz8e)
+
+
+## Understanding the private overview
+
+The existing authenticated overview includes aggregate community_numbers. Below threshold means an eligible number needs more distinct installations. Awaiting review counts candidates in the human review queue before its display limit. Confirmed is the size of the app blocklist. Protected, suppressed and reassigned numbers are excluded. These figures measure participation and review, never prevented calls. Legacy public exports can have different eligibility. A community warning can precede approval for blocking.
+
+## Checking a single number
+
+POST /v1/mobile/phone-directory with mode reverse and a full US phone number returns public totals without a contribution requirement. On a new installation required is zero for this request. Detailed profiles and mobile prefix searches still require three corroborated numbers. The server checks eligibility on each request. Local protection checks need no server call.

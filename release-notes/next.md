@@ -2,86 +2,14 @@
 
 ## Changelog
 
-- Added iPhone number search and reverse lookup for installations with three distinct community-corroborated number reports.
+- (iOS) Remove a number from Always Allow straight from a saved report's menu.
+- (iOS) In logged calls, a number on Always Allow can now be removed from the list, or removed and blocked in one step.
+- (Android) No feature change. Built to keep the version in step with iPhone.
 
-- Rebranded the app as Block The Junk by SiteKings with a new call shield and iPhone icon. Existing reports, settings, sharing, and Call Protection continue on upgrade.
+## Verify on both phones
 
-- Added a 30-day anonymous active-installation count under the existing usage statistics setting. Device activity uses a separate random token and the server stores only its keyed hash and the last day it was seen.
-
-- Swipe left to delete unsubmitted evidence or hide filed or pending evidence from your log. The log and complaint forms show corroborating counts from the SiteKings Spam Database.
-
-- FCC and FTC filing sheets close when the agency confirms submission. Attorney general complaints use the state saved in You. South Carolina opens the Department of Consumer Affairs complaint portal.
-
-- The FCC form fills known details as new questions appear, including the caller ID number. Next required field highlights unanswered questions, and FCC validation errors prompt corrections in the app.
-
-- FCC complaints prepared from You prefill the personal filing option and provide a shortcut to the next required field. The user makes the FCC declaration on the official form.
-
-- FCC and FTC Submit actions now show Awaiting receipt until the agency confirms. Existing filings can be recorded separately under Already filed.
-- FTC reporting opens inside Report the Junk, selects the unwanted-call form when requested, and prefills the known caller, complaint and profile fields.
-
-- Added an in-app FCC review form that prepares the complaint from You and the evidence log. The user reviews, attests, and submits on the FCC form.
-- FCC form retries stay in the app. A failed or interrupted submission is shown separately from an FCC receipt.
-- Agency links and older opened-form markers no longer show Done. The FCC row shows Submitted only after the FCC confirmation appears.
-
-- Added on-device caller detection for shared Phone screenshots, with review before saving.
-
-- Improved voicemail caller prefill using the shared caption and audio filename when the standard share title omits the number.
-
-- Added missed-call contact card sharing from Phone, with a choice of which number to log.
-
-- Added a confirmed Delete from log action on Evidence detail.
-- Added voicemail and shared audio intake with an editable caller number.
-
-- Removed accounts. There is no sign-up, sign-in, or password, and the app no longer talks to the private test server.
-- Your name, address, phone, and email stay only on this iPhone and fill the complaint text you send yourself. Existing logs carry over; old account details are dropped.
-- Added the shared community database at junk.sitekings.net. Each saved report (sender, message, type, time) is shared automatically in the background from the app, the Share sheet, and Shortcuts, with an offline retry queue.
-- Reports now show Shared, Waiting to share, or Not shared, and the report detail shows how many people reported the same sender.
-- Added Where reports go: the community database, FCC complaint, FTC (Do Not Call / ReportFraud), carrier spam report to 7726, APWG phishing, and state attorney general. All start on, each can be turned off.
-- After saving a report, Send to more places lists the one-tap places that fit that call, text, or email and marks each one done.
-- Call Protection now also blocks numbers reported by at least 3 people in the community (Block numbers the community reports, on by default). The list refreshes at most every 6 hours, and numbers shorter than 10 digits are never blocked.
-- Added anonymous usage statistics (simple counts, no messages, numbers, or names), on by default with a switch under Privacy.
-- Added a Privacy screen with the privacy promise, a Reset anonymous ID button that deletes what this iPhone shared, and a link to the privacy policy.
-- First-run setup now has a Where reports go step in place of the account step. Name and address steps can be skipped.
-- Added an App Store privacy manifest and removed the insecure-network exception.
-
-## What to Test
-
-- Open Reports and tap the search icon. Verify progress for a locked installation. After three distinct reports are corroborated, test area-code search and exact reverse lookup with an approved number.
-
-- Upgrade the existing internal TestFlight app. Check the Block The Junk name and shield icon, the renamed share target, and that previously saved evidence is still present.
-
-- Swipe left on an unsubmitted entry and a shared entry. Confirm Delete removes the draft and Hide removes the submitted entry from view while keeping its submission. For a sender reported from multiple installations, check the count on the row and in a prepared complaint.
-
-- Verify an FCC or FTC receipt closes the filing sheet and shows Submitted in evidence detail. Closing an unsubmitted form leaves the report available.
-- Set State in You to South Carolina or SC. Open Attorney general and verify the copy action opens the Department of Consumer Affairs sign-in in the app. Verify a different state opens its own consumer protection office, and a blank state opens the directory. Record a state filing only after getting its confirmation.
-
-- Open FCC from a call with a known number. Confirm Caller ID Number fills when that field appears, the advertiser’s phone stays blank, and Next required field guides you to permission, business name, and the declaration as applicable. Check that editing a filled number preserves your change.
-
-- Verify Filing on Behalf of Someone is set to No and remains editable. Tap Next required field to reach the first blank answer or the declaration. Verify the declaration stays unchecked until the user checks it.
-
-- Open FTC from a call, choose Unwanted call, and verify the receiving number and call selection prefill. Try Scam or fraud separately and verify your contact details and evidence are filled as those steps appear. Do not submit test complaints.
-- Verify an attempted FCC or FTC submission without confirmation remains Awaiting receipt and that Already filed records a user-confirmed filing without sending another report.
-
-- Open FCC from a call report with a completed You profile, then review the populated fields without submitting a test complaint.
-- Close the FCC form or open FTC and confirm that neither shows Submitted. Check an older report previously marked Done and confirm it no longer claims a submission.
-
-- Share a Phone voicemail screenshot with a different callback number in the transcript. Confirm that only the caller in the header is suggested and that Cancel creates no entry.
-
-- Share a voicemail with the caller’s number in the audio filename. Confirm the number prefills, then try a recording without a number and confirm manual entry is available.
-
-- Open a missed call in Phone, tap Share Contact, choose Report the Junk, and confirm the selected number appears in Reports as a call.
-
-- Delete a sample entry from Evidence detail and verify the Reports count updates.
-- On an iPhone, share a voicemail from Phone, choose Report the Junk, review the caller number, and confirm the call appears in Reports. The audio stays in Phone.
-
-- Fresh install: complete setup, confirm every place in Where reports go starts on, and that Skip for now works on the name and address steps.
-- Upgrade over build 3 with an existing log: confirm your reports and profile are still there and no sign-in appears anywhere.
-- Save a call report. Confirm the Send to more places sheet lists FCC, FTC, and Attorney general, and that each opens the right site with the complaint copied.
-- Share a spam text from Messages. Confirm it shows Shared (or Waiting to share in Airplane Mode, then Shared after reopening the app online).
-- For a text, tap Your carrier (7726) and confirm Messages opens to 7726 with the message filled in.
-- For a phishing email, tap APWG and confirm Mail opens to reportphishing@apwg.org.
-- Turn off FCC complaint in Where reports go and confirm it no longer appears after saving a report.
-- Turn off Report the Junk community database, save a report, and confirm it shows Not shared.
-- Open a report that others have reported and confirm the Reported by count appears.
-- Under Call Protection, tap Update database and confirm the blocked and community counts; turn off Block numbers the community reports and confirm the count drops to your own numbers.
-- Under Privacy, tap Reset anonymous ID and confirm the confirmation and result message.
+1. Skip setup, save a test call with sharing off and check its receipt. Enable phone protection, allow that caller and verify the log remains.
+2. Enable sharing. Confirm that older entries stay private. Cancel review, then approve one synthetic report against a test service. Retry offline, reconnect and verify a single receipt.
+3. Check a number offline and cancel the optional online lookup. Confirm a missing feed cannot be mistaken for a successful empty download.
+4. Test the keyboard, large text and screen reader. Open and cancel a complaint without submitting. Confirm no receipt appears.
+5. Restore a backup and reset the anonymous ID. Confirm pending entries cannot send afterward and earlier shared entries retain their history.

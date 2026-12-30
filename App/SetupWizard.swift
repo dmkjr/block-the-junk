@@ -33,6 +33,7 @@ struct SetupWizard: View {
 
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @State private var step = Step.welcome
     @State private var profile = Profile()
     @EnvironmentObject private var callProtection: CallProtection
@@ -87,7 +88,7 @@ struct SetupWizard: View {
                 Spacer()
                 HStack(spacing: 6) {
                     Image(systemName: "shield.lefthalf.filled")
-                    Text("REPORT THE JUNK")
+                    Text("BLOCK THE JUNK")
                 }
                 .font(.caption.weight(.bold))
                 .tracking(1.1)
@@ -132,7 +133,7 @@ struct SetupWizard: View {
                 Text("Let’s make every report count.")
                     .font(.system(size: 34, weight: .bold, design: .rounded))
                     .multilineTextAlignment(.center)
-                Text("Every report joins a shared junk database and goes to the places that can act on it. Your personal details stay on this iPhone.")
+                Text("Keep evidence on your iPhone and choose where to share it.")
                     .font(.body)
                     .foregroundStyle(JunkTheme.secondaryText)
                     .multilineTextAlignment(.center)
@@ -140,11 +141,11 @@ struct SetupWizard: View {
             }
             JunkCard {
                 VStack(alignment: .leading, spacing: 17) {
-                    FeatureRow(number: "01", title: "Complaint details (optional)", detail: "Your name and address fill the complaints you send yourself. They never leave this iPhone.", icon: "person.text.rectangle")
+                    FeatureRow(number: "01", title: "Complaint details (optional)", detail: "Use your saved name and address to fill complaints you choose to send.", icon: "person.text.rectangle")
                     Divider().overlay(JunkTheme.line)
-                    FeatureRow(number: "02", title: "Choose where reports go", detail: "The community database, the FCC, the FTC, your carrier, and more. All on to start.", icon: "paperplane.fill", color: JunkTheme.sky)
+                    FeatureRow(number: "02", title: "Choose where reports go", detail: "Send to agencies when you choose, or opt in to community sharing.", icon: "paperplane.fill", color: JunkTheme.sky)
                     Divider().overlay(JunkTheme.line)
-                    FeatureRow(number: "03", title: "Turn on call protection", detail: "Let iOS block numbers you and the community reported.", icon: "phone.down.fill", color: JunkTheme.coral)
+                    FeatureRow(number: "03", title: "Turn on call protection", detail: "iPhone can block numbers you report and label suspected spam.", icon: "phone.down.fill", color: JunkTheme.coral)
                 }
             }
         }
@@ -193,7 +194,7 @@ struct SetupWizard: View {
         VStack(alignment: .leading, spacing: 18) {
             stepHeading(
                 title: "Where should your reports go?",
-                detail: "Everything starts on. Turn off anything you don’t want. You can change this anytime under You."
+                detail: "Reports stay on your iPhone unless you opt in to community sharing or choose to send them. You can change these settings anytime."
             )
             DestinationToggleList()
             PrivacySummary()
@@ -206,7 +207,7 @@ struct SetupWizard: View {
         VStack(alignment: .leading, spacing: 18) {
             stepHeading(
                 title: "You’re ready to report junk.",
-                detail: "Save a call, text, or email and it goes where you chose. Open any report to send it to more places."
+                detail: "Save a call, text, or email to your Log. The receipt shows personal protection, community sharing, and filing status."
             )
             JunkCard {
                 VStack(alignment: .leading, spacing: 16) {
@@ -219,7 +220,7 @@ struct SetupWizard: View {
                     )
                     Divider().overlay(JunkTheme.line)
                     readinessRow(
-                        "Where reports go",
+                        "Reporting options",
                         detail: enabledDestinations.isEmpty ? "Nothing selected" : enabledDestinations.map(\.shortTitle).joined(separator: ", "),
                         ready: !enabledDestinations.isEmpty,
                         color: JunkTheme.sky
@@ -227,8 +228,8 @@ struct SetupWizard: View {
                     Divider().overlay(JunkTheme.line)
                     readinessRow(
                         "Junk Call Protection",
-                        detail: callProtection.status == .enabled ? "Enabled in iPhone Settings" : "List ready • enable in iPhone Settings",
-                        ready: callProtection.status == .enabled,
+                        detail: callProtection.statusTitle,
+                        ready: callProtection.isCurrent,
                         color: JunkTheme.coral
                     )
                 }
@@ -237,7 +238,7 @@ struct SetupWizard: View {
                 Image(systemName: "hand.raised.fill").foregroundStyle(JunkTheme.mint)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Only the junk is shared").font(.headline)
-                    Text("The sender, message, and time go to the community database. Complaints to the FCC, FTC, and others open for you to review and send.")
+                    Text("Community sharing applies to new reports. Review earlier private reports individually in Log. You submit complaints to the FCC, FTC, and other destinations after review.")
                         .font(.subheadline).foregroundStyle(JunkTheme.secondaryText)
                 }
             }
@@ -256,43 +257,45 @@ struct SetupWizard: View {
         VStack(alignment: .leading, spacing: 18) {
             stepHeading(
                 title: "Stop reported junk before it rings.",
-                detail: "Block The Junk gives iOS a list of numbers you reported and, if you allow it, numbers the community reported. iOS blocks exact caller-ID matches."
+                detail: "iPhone can block reported callers and label suspected spam after it loads your protection lists. Manage your lists and run a number check under Protect."
             )
             JunkCard {
                 VStack(alignment: .leading, spacing: 16) {
-                    HStack(spacing: 16) {
-                        ZStack {
-                            Circle().fill(JunkTheme.coral.opacity(0.16))
-                            Image(systemName: "phone.down.fill")
-                                .font(.system(size: 32, weight: .semibold))
-                                .foregroundStyle(JunkTheme.coral)
-                        }
-                        .frame(width: 72, height: 72)
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(callProtection.statusTitle).font(.title3.bold())
-                            Text("\(callProtection.snapshot.numbers.count.formatted()) reported number\(callProtection.snapshot.numbers.count == 1 ? "" : "s") ready")
-                                .font(.subheadline)
-                                .foregroundStyle(JunkTheme.secondaryText)
-                        }
-                    }
+                    ProtectionStatusSummary()
                     Divider().overlay(JunkTheme.line)
-                    Label("iOS compares the incoming caller ID locally. Block The Junk does not receive, record, or listen to the call.", systemImage: "lock.shield.fill")
-                        .font(.subheadline)
-                        .foregroundStyle(JunkTheme.secondaryText)
-                    Button {
-                        Task { await callProtection.openSettings() }
-                    } label: {
-                        Label("Open iPhone Settings", systemImage: "gearshape.fill")
-                            .frame(maxWidth: .infinity)
+                    if callProtection.status != .enabled {
+                        CallProtectionSetupDirections()
+                        Button {
+                            Task { await callProtection.openSettings() }
+                        } label: {
+                            Label("Open iPhone Settings", systemImage: "gearshape.fill")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(JunkTheme.mint)
+                        .foregroundStyle(JunkTheme.ink)
+                        .accessibilityIdentifier("wizard.protection.settings")
+                    } else if !callProtection.isCurrent || !callProtection.notice.isEmpty {
+                        Button {
+                            Task { await model.refreshCallProtection(force: true) }
+                        } label: {
+                            Label(callProtection.isRefreshing ? "Updating…" : "Update protection", systemImage: "arrow.triangle.2.circlepath")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(JunkTheme.mint)
+                        .disabled(callProtection.isRefreshing)
                     }
-                    .buttonStyle(.bordered)
-                    .tint(JunkTheme.mint)
                 }
             }
-            privacyNote("Apple requires you to enable Junk Call Protection once in Settings. You can turn it off at any time.")
+            NativeReportingSetupCard()
+            privacyNote("iPhone checks incoming numbers on this device. Block The Junk never receives or records your calls.")
         }
-        .task { await callProtection.checkStatus() }
-        .accessibilityIdentifier("wizard.protection")
+        .task { await model.refreshCallProtection(force: false) }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active else { return }
+            Task { await model.refreshCallProtection(force: false) }
+        }
     }
 
     private var wizardFooter: some View {
@@ -300,8 +303,6 @@ struct SetupWizard: View {
             Button(action: primaryAction) {
                 PrimaryButtonLabel(title: primaryTitle, icon: primaryIcon)
             }
-            .disabled(!canContinue)
-            .opacity(canContinue ? 1 : 0.45)
             .accessibilityIdentifier("wizard.continue")
 
             if step == .welcome {
@@ -331,7 +332,7 @@ struct SetupWizard: View {
         case .identity: identityStarted ? "Save and continue" : "Skip for now"
         case .address: addressStarted ? "Save and continue" : "Skip for now"
         case .destinations: "Continue"
-        case .protection: callProtection.isRefreshing ? "Preparing…" : "Prepare protection"
+        case .protection: callProtection.isCurrent ? "Continue" : "Continue setup"
         case .review: "Finish setup"
         }
     }
@@ -343,13 +344,6 @@ struct SetupWizard: View {
         case .destinations: "arrow.right"
         case .protection: "shield.checkered"
         case .review: "checkmark.shield.fill"
-        }
-    }
-
-    private var canContinue: Bool {
-        switch step {
-        case .welcome, .destinations, .review, .identity, .address: true
-        case .protection: !callProtection.isRefreshing
         }
     }
 
@@ -439,13 +433,6 @@ struct SetupWizard: View {
     private func primaryAction() {
         focusedField = nil
         model.saveProfile(profile)
-        if step == .protection {
-            Task {
-                await model.refreshCallProtection(force: true)
-                withAnimation(.easeInOut(duration: 0.25)) { step = .review }
-            }
-            return
-        }
         if step == .review {
             Task { await Telemetry.shared.record("setup_completed", ["count": String(enabledDestinations.count)]) }
             onComplete()

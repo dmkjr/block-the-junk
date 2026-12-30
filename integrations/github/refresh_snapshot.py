@@ -7,7 +7,7 @@ from io import StringIO
 from pathlib import Path
 import re
 from tempfile import NamedTemporaryFile
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 URL = "https://junk.sitekings.net/v1/public/blocklist.csv"
 HEADER = ["phone_number", "report_count", "distinct_installations"]
@@ -41,7 +41,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="CSV path in the public repository checkout")
     args = parser.parse_args()
-    with urlopen(URL, timeout=20) as response:
+    request = Request(URL, headers={
+        "Accept": "text/csv",
+        "User-Agent": "BlockTheJunk-FeedMirror/1.0",
+    })
+    with urlopen(request, timeout=20) as response:
         if response.geturl() != URL or response.headers.get_content_type() != "text/csv":
             raise ValueError("Unexpected public feed endpoint or response type")
         data = response.read(MAX_BYTES + 1)

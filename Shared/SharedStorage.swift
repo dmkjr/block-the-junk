@@ -6,6 +6,25 @@ import Security
 protocol KeyValueBacking: AnyObject {
     func data(for key: String) -> Data?
     func set(_ data: Data?, for key: String)
+    func remove(_ key: String) throws
+}
+
+extension KeyValueBacking {
+    func remove(_ key: String) throws { set(nil, for: key) }
+}
+
+enum LocalEraseError: Error {
+    case inProgress, storageChanged, keychain(OSStatus)
+}
+
+enum LocalFiles {
+    static func remove(_ url: URL) throws {
+        do {
+            try FileManager.default.removeItem(at: url)
+        } catch let error as NSError where error.domain == NSCocoaErrorDomain && error.code == NSFileNoSuchFileError {
+            // The file has already been removed.
+        }
+    }
 }
 
 final class MemoryBacking: KeyValueBacking {
@@ -73,6 +92,16 @@ final class KeychainBacking: KeyValueBacking {
         }
     }
 
+    func remove(_ key: String) throws {
+        lock.lock()
+        defer { lock.unlock() }
+        let status = SecItemDelete(baseQuery(key) as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else {
+            throw LocalEraseError.keychain(status)
+        }
+        try LocalFiles.remove(fallbackDirectory.appendingPathComponent(key))
+    }
+
     private func baseQuery(_ key: String) -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
@@ -123,26 +152,47 @@ struct InstallIDStore {
     }
 }
 
-/// Per-install preferences. Destinations are stored as opt-outs so new destinations start on.
+/// Per-install preferences. Guided destinations are available by default. Sharing requires opt-in.
 struct CommunitySettings: Codable, Equatable {
     var disabledDestinations: Set<String> = []
-    var shareUsage = true
-    var blockCommunityNumbers = true
+    var shareCommunityReports = false
+    var shareUsage = false
+    var blockCommunityNumbers = false
+    var identifySuspectedSpam = true
+    var allowedCallNumbers: Set<Int64> = []
+    var personallyBlockedCallNumbers: Set<Int64> = []
+    var blockedPrefixes: Set<Int64> = []
 
     init() {}
+
+    private enum CodingKeys: String, CodingKey {
+        case disabledDestinations, shareCommunityReports, blockCommunityNumbers, identifySuspectedSpam, allowedCallNumbers
+        case personallyBlockedCallNumbers, blockedPrefixes
+        case shareUsage = "shareUsageOptIn"
+    }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         disabledDestinations = try c.decodeIfPresent(Set<String>.self, forKey: .disabledDestinations) ?? []
-        shareUsage = try c.decodeIfPresent(Bool.self, forKey: .shareUsage) ?? true
+        shareCommunityReports = try c.decodeIfPresent(Bool.self, forKey: .shareCommunityReports) ?? false
+        shareUsage = try c.decodeIfPresent(Bool.self, forKey: .shareUsage) ?? false
+        // Older saved settings retain the defaults they were created with.
         blockCommunityNumbers = try c.decodeIfPresent(Bool.self, forKey: .blockCommunityNumbers) ?? true
+        identifySuspectedSpam = try c.decodeIfPresent(Bool.self, forKey: .identifySuspectedSpam) ?? false
+        allowedCallNumbers = try c.decodeIfPresent(Set<Int64>.self, forKey: .allowedCallNumbers) ?? []
+        personallyBlockedCallNumbers = try c.decodeIfPresent(Set<Int64>.self, forKey: .personallyBlockedCallNumbers) ?? []
+        blockedPrefixes = try c.decodeIfPresent(Set<Int64>.self, forKey: .blockedPrefixes) ?? []
     }
 
     func isEnabled(_ destination: Destination) -> Bool {
-        !disabledDestinations.contains(destination.rawValue)
+        destination == .community ? shareCommunityReports : !disabledDestinations.contains(destination.rawValue)
     }
 
     mutating func set(_ destination: Destination, enabled: Bool) {
+        if destination == .community {
+            shareCommunityReports = enabled
+            return
+        }
         if enabled {
             disabledDestinations.remove(destination.rawValue)
         } else {

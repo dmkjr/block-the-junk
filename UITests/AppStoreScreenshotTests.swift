@@ -12,7 +12,8 @@ final class AppStoreScreenshotTests: XCTestCase {
         app.launchArguments = ["-demo-data"]
         app.launch()
 
-        // 01 Reports
+        // 01 Log
+        app.tab("Log").tap()
         let firstRow = app.buttons["report.row"].firstMatch
         XCTAssertTrue(firstRow.waitForExistence(timeout: 5))
         settle()
@@ -27,7 +28,7 @@ final class AppStoreScreenshotTests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
 
         // 02 New report
-        app.tab("Report").tap()
+        app.buttons["report.open"].tap()
         let address = app.textFields["report.address"]
         XCTAssertTrue(address.waitForExistence(timeout: 3))
         address.tap()
@@ -40,7 +41,9 @@ final class AppStoreScreenshotTests: XCTestCase {
 
         // 04 Send to more places
         app.buttons["report.save"].tap()
-        XCTAssertTrue(app.buttons["destination.fcc"].waitForExistence(timeout: 5))
+        let fcc = app.buttons["destination.fcc"]
+        app.scrollTo(fcc)
+        XCTAssertTrue(fcc.isHittable)
         settle()
         snap("04-send-more-places")
         app.buttons["sheet.done"].tap()
@@ -62,6 +65,24 @@ final class AppStoreScreenshotTests: XCTestCase {
         XCTAssertTrue(app.buttons["protection.refresh"].waitForExistence(timeout: 3))
         settle()
         snap("06-call-protection")
+
+        // 07 Text message filter
+        let filter = app.buttons["messageFilter.open"]
+        app.scrollTo(filter)
+        filter.tap()
+        XCTAssertTrue(app.staticTexts["messageFilter.settingsPath"].waitForExistence(timeout: 3))
+        settle()
+        snap("07-text-filter")
+        app.navigationBars.buttons.firstMatch.tap()
+        app.navigationBars.buttons.firstMatch.tap()
+
+        // 08 Why we built this
+        let about = app.buttons["settings.about"]
+        app.scrollTo(about)
+        about.tap()
+        XCTAssertTrue(app.staticTexts["about.goal"].waitForExistence(timeout: 3))
+        settle()
+        snap("08-why-we-built-this")
     }
 
     private func settle() {

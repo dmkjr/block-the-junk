@@ -3,4 +3,15 @@ xcuserdata/
 *.xcuserstate
 .DS_Store
 server/node_modules
+server/tools/node_modules/
+/.rmm-wt.json
 .wrangler
+
+android/.gradle/
+android/**/build/
+android/local.properties
+
+# Python bytecode
+__pycache__/
+*.pyc
+test_output.log

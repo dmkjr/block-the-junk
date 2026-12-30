@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Scheme
-   LastUpgradeVersion = "1430"
+   LastUpgradeVersion = "1600"
    wasCreatedForAppExtension = "YES"
    version = "1.7">
    <BuildAction
       parallelizeBuildables = "YES"
       buildImplicitDependencies = "YES"
+      buildArchitectures = "Automatic"
       runPostActionsOnFailure = "NO">
       <BuildActionEntries>
          <BuildActionEntry
@@ -19,6 +20,34 @@
                BlueprintIdentifier = "68A8447BA38992220135FD74"
                BuildableName = "ReportBlocker.appex"
                BlueprintName = "ReportBlocker"
+               ReferencedContainer = "container:ReportTheJunk.xcodeproj">
+            </BuildableReference>
+         </BuildActionEntry>
+         <BuildActionEntry
+            buildForTesting = "YES"
+            buildForRunning = "YES"
+            buildForProfiling = "YES"
+            buildForArchiving = "YES"
+            buildForAnalyzing = "YES">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "431705E2A613EA13417725EB"
+               BuildableName = "ReportFilter.appex"
+               BlueprintName = "ReportFilter"
+               ReferencedContainer = "container:ReportTheJunk.xcodeproj">
+            </BuildableReference>
+         </BuildActionEntry>
+         <BuildActionEntry
+            buildForTesting = "YES"
+            buildForRunning = "YES"
+            buildForProfiling = "YES"
+            buildForArchiving = "YES"
+            buildForAnalyzing = "YES">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "61C44CA37DD0E1C8F8C30658"
+               BuildableName = "ReportNative.appex"
+               BlueprintName = "ReportNative"
                ReferencedContainer = "container:ReportTheJunk.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>

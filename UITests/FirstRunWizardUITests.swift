@@ -1,13 +1,151 @@
 import XCTest
 
 final class FirstRunWizardUITests: XCTestCase {
+    func testProtectShowsCombinedProtectionCountsWithoutCountingLabelsAsBlocks() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo-data", "--skip-onboarding"]
+        app.launch()
+        let shortcut = app.buttons["reports.callProtection"]
+        XCTAssertTrue(shortcut.waitForExistence(timeout: 3))
+        let counts = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label CONTAINS %@", "2 spam labels"),
+            object: shortcut
+        )
+        wait(for: [counts], timeout: 4)
+        XCTAssertTrue(shortcut.label.contains("3 numbers to block"))
+        XCTAssertTrue(shortcut.label.contains("5 total numbers"))
+        shortcut.tap()
+        XCTAssertTrue(app.staticTexts["5 total numbers in your protection lists"].waitForExistence(timeout: 4))
+    }
+
+    func testCallProtectionExplainsHowToEnableNativeReporting() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo-data", "--skip-onboarding"]
+        app.launch()
+        app.buttons["reports.callProtection"].tap()
+        let settings = app.staticTexts["nativeReporting.settingsPath"]
+        app.scrollTo(settings)
+        XCTAssertTrue(settings.exists)
+        XCTAssertTrue(settings.label.contains("SMS/Call Reporting"))
+        XCTAssertTrue(settings.label.contains("Block The Junk"))
+    }
+
+    func testRecentCallersCanBlockWithoutFilingAndPrefillAReport() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo-data", "--skip-onboarding"]
+        app.launch()
+        app.buttons["reports.callProtection"].tap()
+        let recent = app.buttons["recentCallers.open"]
+        app.scrollTo(recent)
+        recent.tap()
+
+        let input = app.textFields["recentCallers.number"]
+        XCTAssertTrue(input.waitForExistence(timeout: 4))
+        input.tap()
+        input.typeText("8435550181")
+        let block = app.buttons["recentCallers.block.18435550181"]
+        XCTAssertTrue(block.waitForExistence(timeout: 4))
+        block.tap()
+        XCTAssertTrue(app.staticTexts["recentCallers.blocked.18435550181"].waitForExistence(timeout: 4))
+        XCTAssertFalse(app.staticTexts["Report saved"].exists)
+
+        app.buttons.matching(identifier: "recentCallers.newReport.18435550181").firstMatch.tap()
+        let number = app.textFields["report.address"]
+        XCTAssertTrue(number.waitForExistence(timeout: 4))
+        XCTAssertEqual(number.value as? String, "+18435550181")
+        app.buttons["report.save"].tap()
+        XCTAssertTrue(app.staticTexts["save.confirmation"].waitForExistence(timeout: 4))
+        let fcc = app.buttons["destination.fcc"]
+        app.scrollTo(fcc)
+        XCTAssertTrue(fcc.exists)
+        app.buttons["sheet.done"].tap()
+        XCTAssertTrue(input.waitForExistence(timeout: 4))
+    }
+
+    func testRecentCallersFromReportOpensTheExistingEvidence() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo-data", "--skip-onboarding"]
+        app.launch()
+        app.buttons["report.open"].tap()
+        let recent = app.buttons["report.recentCallers"]
+        XCTAssertTrue(recent.waitForExistence(timeout: 4))
+        recent.tap()
+        let review = app.buttons["recentCallers.review.18035550123"]
+        app.scrollTo(review)
+        review.tap()
+        XCTAssertTrue(app.navigationBars["Report receipt"].waitForExistence(timeout: 4))
+    }
+
+    func testCarrierReportShowsSendAndCopySenderActions() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo-data", "--skip-onboarding"]
+        app.launch()
+        app.tab("Log").tap()
+        let row = app.buttons["report.row"].firstMatch
+        app.scrollTo(row)
+        row.tap()
+
+        let carrier = app.buttons["destination.carrier7726"]
+        app.scrollTo(carrier)
+        XCTAssertTrue(carrier.label.localizedCaseInsensitiveContains("ready to send"))
+        let copy = app.buttons["carrier.copySender"]
+        app.scrollTo(copy)
+        copy.tap()
+        XCTAssertTrue(copy.label.contains("Sender copied"))
+        XCTAssertFalse(app.staticTexts["carrier.sentDate"].exists)
+    }
+
+    func testCallReportCanBeAllowedWithoutRemovingTheReport() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo-data", "--skip-onboarding"]
+        app.launch()
+        app.tab("Log").tap()
+        let call = app.buttons.matching(identifier: "report.row").element(boundBy: 1)
+        app.scrollTo(call)
+        XCTAssertTrue(call.isHittable)
+        call.tap()
+        app.buttons["detail.actions"].tap()
+        app.buttons["detail.allowCaller"].tap()
+        XCTAssertTrue(app.staticTexts["detail.allowedCaller"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["+18035550123"].exists)
+    }
+
+    func testCallProtectionCanSaveAndRemoveATrustedNumber() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo-data", "--skip-onboarding"]
+        app.launch()
+        app.tab("You").tap()
+        let protection = app.buttons["settings.callProtection"]
+        app.scrollTo(protection)
+        protection.tap()
+        let status = app.staticTexts["protection.status"]
+        XCTAssertTrue(status.waitForExistence(timeout: 3))
+        XCTAssertEqual(status.label, "PROTECTION ON")
+        XCTAssertTrue(app.staticTexts["protection.lastLoaded"].exists)
+        let labels = app.switches["protection.suspectedLabels"]
+        app.scrollTo(labels)
+        XCTAssertTrue(labels.exists)
+        let trusted = app.textFields["protection.allowNumber"]
+        app.scrollTo(trusted)
+        trusted.tap()
+        trusted.typeText("8435550181")
+        app.buttons["protection.addAllowed"].tap()
+        let remove = app.buttons["protection.removeAllowed.18435550181"]
+        XCTAssertTrue(remove.waitForExistence(timeout: 4))
+        remove.tap()
+        XCTAssertFalse(remove.exists)
+    }
+
     func testPhoneDirectoryShowsValidatedProgressBeforeUnlocking() {
         let app = XCUIApplication()
         app.launchArguments = ["-demo-data", "--skip-onboarding"]
         app.launch()
-        let directory = app.buttons["reports.numberSearch"]
-        XCTAssertTrue(directory.waitForExistence(timeout: 4))
+        app.tab("You").tap()
+        let directory = app.buttons["settings.directory"]
+        app.scrollTo(directory)
+        XCTAssertTrue(directory.isHittable)
         directory.tap()
+        app.buttons["numberSearch.openDirectory"].tap()
         let progress = app.staticTexts["numberSearch.progress"]
         XCTAssertTrue(progress.waitForExistence(timeout: 4))
         XCTAssertEqual(progress.label, "2 of 3 validated")
@@ -18,6 +156,7 @@ final class FirstRunWizardUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-demo-data", "--skip-onboarding"]
         app.launch()
+        app.tab("Log").tap()
         let row = app.buttons["report.row"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 4))
         row.tap()
@@ -36,6 +175,7 @@ final class FirstRunWizardUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-demo-data", "--skip-onboarding"]
         app.launch()
+        app.tab("Log").tap()
         let row = app.buttons["report.row"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 4))
         row.tap()
@@ -55,6 +195,7 @@ final class FirstRunWizardUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-demo-data", "--skip-onboarding"]
         app.launch()
+        app.tab("Log").tap()
         let row = app.buttons["report.row"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 4))
         row.tap()
@@ -63,7 +204,10 @@ final class FirstRunWizardUITests: XCTestCase {
         XCTAssertTrue(stateComplaint.label.localizedCaseInsensitiveContains("South Carolina"))
         stateComplaint.tap()
         XCTAssertTrue(app.staticTexts["stateComplaint.jurisdiction"].waitForExistence(timeout: 4))
-        XCTAssertTrue(app.buttons["stateComplaint.openPortal"].exists)
+        XCTAssertTrue(app.buttons["stateComplaint.copy"].exists)
+        XCTAssertEqual(app.buttons["stateComplaint.openPortal"].label, "Sign in or register in browser")
+        app.buttons["stateComplaint.copy"].tap()
+        XCTAssertEqual(app.buttons["stateComplaint.copy"].label, "Complaint copied")
 
         app.navigationBars["State complaint"].buttons["Close"].tap()
         XCTAssertTrue(stateComplaint.waitForExistence(timeout: 4))
@@ -81,6 +225,7 @@ final class FirstRunWizardUITests: XCTestCase {
         app.launchArguments = ["-demo-data", "--skip-onboarding"]
         app.launch()
 
+        app.tab("Log").tap()
         let rows = app.buttons.matching(identifier: "report.row")
         let firstRow = rows.firstMatch
         XCTAssertTrue(firstRow.waitForExistence(timeout: 4))
@@ -143,16 +288,20 @@ final class FirstRunWizardUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Where should your reports go?"].waitForExistence(timeout: 2))
         let community = app.switches["toggle.community"]
         XCTAssertTrue(community.waitForExistence(timeout: 2))
-        XCTAssertEqual(community.value as? String, "1", "Destinations start on")
+        XCTAssertEqual(community.value as? String, "0", "Community sharing requires opt-in")
         app.buttons["wizard.continue"].tap()
 
         XCTAssertTrue(app.staticTexts["Stop reported junk before it rings."].waitForExistence(timeout: 2))
+        XCTAssertEqual(app.staticTexts["protection.status"].label, "SETUP STATUS UNAVAILABLE")
+        XCTAssertTrue(app.staticTexts["protection.extensionDirections"].exists)
+        XCTAssertTrue(app.buttons["wizard.protection.settings"].exists)
+        XCTAssertEqual(app.buttons["wizard.continue"].label, "Continue setup")
         app.buttons["wizard.continue"].tap()
 
         XCTAssertTrue(app.staticTexts["You’re ready to report junk."].waitForExistence(timeout: 5))
         app.buttons["wizard.continue"].tap()
 
-        XCTAssertTrue(app.tab("Reports").waitForExistence(timeout: 3))
+        XCTAssertTrue(app.tab("Log").waitForExistence(timeout: 3))
     }
 
     func testProfileStepsCanBeSkipped() {
@@ -169,20 +318,26 @@ final class FirstRunWizardUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Where should your reports go?"].waitForExistence(timeout: 2))
     }
 
-    func testCallProtectionScreenOffersCommunityBlocking() {
+    func testProtectOffersCallProtectionSetupAndBothSettingsPaths() {
         let app = XCUIApplication()
         app.launchArguments = ["--skip-onboarding", "--offline"]
         app.launch()
 
-        app.tab("You").tap()
-        app.buttons["settings.callProtection"].tap()
+        let shortcut = app.buttons["reports.callProtection"]
+        XCTAssertTrue(shortcut.waitForExistence(timeout: 3))
+        XCTAssertTrue(shortcut.label.contains("Set up call protection"))
+        shortcut.tap()
 
         XCTAssertTrue(app.staticTexts["Block junk calls before they ring"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.buttons["protection.refresh"].exists)
         XCTAssertTrue(app.buttons["protection.settings"].exists)
+        XCTAssertTrue(app.staticTexts["protection.extensionDirections"].label.contains("Junk Call Protection"))
+        let unknown = app.staticTexts["protection.unknownCallerDirections"]
+        app.scrollTo(unknown)
+        XCTAssertTrue(unknown.label.contains("Ask Reason for Calling"))
         let toggle = app.switches["protection.communityToggle"]
         app.scrollTo(toggle)
-        XCTAssertEqual(toggle.value as? String, "1")
+        XCTAssertEqual(toggle.value as? String, "0", "Community blocking is opt-in on a fresh install")
     }
 
     func testPrivacyScreenLinksPolicyAndOffersReset() {
@@ -194,6 +349,8 @@ final class FirstRunWizardUITests: XCTestCase {
         app.buttons["settings.privacy"].tap()
         let usage = app.switches["toggle.usage"]
         XCTAssertTrue(usage.waitForExistence(timeout: 3))
+        XCTAssertEqual(usage.value as? String, "0", "Usage statistics require opt-in")
+        usage.tap()
         XCTAssertEqual(usage.value as? String, "1")
         let reset = app.buttons["privacy.resetID"]
         app.scrollTo(reset)

@@ -58,15 +58,22 @@ final class ShareViewController: UIViewController {
             $0.hasItemConformingToTypeIdentifier(UTType.image.identifier)
         }) {
             label.text = "Reading the screenshot…"
-            let caller = await screenshotCaller(from: image)
-            confirmCall(
-                caller: caller,
-                message: caller == nil
-                    ? "Couldn’t identify one caller at the top of the screenshot. Enter the caller’s number to log it."
-                    : "Check this number against the caller shown at the top of Phone. The screenshot stays on this device.",
-                allowUnknown: false,
-                makeReport: { $0.map { JunkStore.addSharedScreenshot(caller: $0) } }
-            )
+            let callers = await screenshotCallers(from: image)
+            if callers.isEmpty {
+                // Could not read any number. Fall back to the old single-caller confirmation.
+                let caller = await screenshotCaller(from: image)
+                confirmCall(
+                    caller: caller,
+                    message: caller == nil
+                        ? "Couldn’t identify one caller at the top of the screenshot. Enter the caller’s number to log it."
+                        : "Check this number against the caller shown at the top of Phone. The screenshot stays on this device.",
+                    allowUnknown: false,
+                    makeReport: { $0.map { JunkStore.addSharedScreenshot(caller: $0) } }
+                )
+            } else {
+                ScreenshotImport.pending(numbers: callers)
+                await finish(message: "Found \(callers.count) number\(callers.count == 1 ? "" : "s"). Open Block The Junk to choose which ones to block. The image stays on this device.")
+            }
             return
         }
         var pieces: [String] = []
@@ -84,6 +91,18 @@ final class ShareViewController: UIViewController {
             return
         }
         await save(JunkStore.add(raw: raw, hint: "auto", note: "", source: "share"))
+    }
+
+    private func screenshotCallers(from provider: NSItemProvider) async -> [String] {
+        guard let imageType = provider.registeredTypeIdentifiers.first(where: {
+            UTType($0)?.conforms(to: .image) == true
+        }) else { return [] }
+        return await withCheckedContinuation { continuation in
+            provider.loadFileRepresentation(forTypeIdentifier: imageType) { url, _ in
+                // The provider's temporary file is only available during this callback.
+                continuation.resume(returning: url.map { Intake.screenshotCallers(from: $0) } ?? [])
+            }
+        }
     }
 
     private func screenshotCaller(from provider: NSItemProvider) async -> String? {
@@ -194,29 +213,13 @@ final class ShareViewController: UIViewController {
     }
 
     private func save(_ report: JunkReport) async {
-        await MainActor.run { label.text = "Saved. Sharing…" }
-        // The report is queued before any network call, so a slow or offline send is retried by the app later.
-        let status = await withTaskGroup(of: CommunityStatus?.self) { group -> CommunityStatus in
-            group.addTask {
-                await Telemetry.shared.record("report_saved", ["kind": report.kind, "source": "share"])
-                let status = await CommunitySubmitter.shared.reportSaved(report)
-                await Telemetry.shared.flush()
-                return status
-            }
-            group.addTask {
-                try? await Task.sleep(nanoseconds: 4_000_000_000)
-                return nil
-            }
-            let first = await group.next() ?? nil
-            group.cancelAll()
-            return first ?? .waiting
+        guard JunkStore.report(id: report.id) != nil else {
+            await finish(message: "Couldn’t save this item. Open Block The Junk or try sharing it again.")
+            return
         }
-        let suffix: String
-        switch status {
-        case .shared: suffix = "Shared with the community."
-        case .waiting: suffix = "It will be shared when you're online."
-        case .notShared: suffix = "Saved on this iPhone."
-        }
+        let suffix = report.community == .waiting
+            ? "Open Block The Junk to send it when you’re online."
+            : report.communityLabel
         await finish(message: "Logged \(report.kind) from \(report.address). \(suffix)")
     }
 

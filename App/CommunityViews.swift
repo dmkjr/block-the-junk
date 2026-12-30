@@ -8,14 +8,15 @@ enum DeviceCapabilities {
 }
 
 struct CommunityPill: View {
-    let status: CommunityStatus
+    let report: JunkReport
 
     var body: some View {
-        switch status {
-        case .shared: StatusPill(text: status.label, color: JunkTheme.mint)
-        case .waiting: StatusPill(text: status.label, color: JunkTheme.amber)
-        case .notShared: StatusPill(text: status.label, color: JunkTheme.secondaryText)
+        let color = switch report.community {
+        case .shared: JunkTheme.mint
+        case .waiting: JunkTheme.amber
+        case .notShared: JunkTheme.secondaryText
         }
+        StatusPill(text: report.communityLabel, color: color)
     }
 }
 
@@ -24,6 +25,7 @@ struct SettingsLinkRow: View {
     let detail: String
     let icon: String
     let color: Color
+    var showsChevron = true
 
     var body: some View {
         HStack(spacing: 14) {
@@ -37,7 +39,9 @@ struct SettingsLinkRow: View {
                 Text(detail).font(.caption).foregroundStyle(JunkTheme.secondaryText)
             }
             Spacer()
-            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(JunkTheme.secondaryText)
+            if showsChevron {
+                Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(JunkTheme.secondaryText)
+            }
         }
         .contentShape(Rectangle())
     }
@@ -72,24 +76,45 @@ struct SendMorePlacesCard: View {
     @State private var chooseFTCForm = false
     @State private var showStateComplaint = false
     @State private var preparingComplaint = false
+    @State private var copiedCarrierSender = false
+    @State private var carrierSendFailed = false
 
     private var stateRoute: StateComplaintRoute { StateComplaintRoute(state: model.vault.profile.state) }
+    private var current: JunkReport { model.vault.reports.first { $0.id == report.id } ?? report }
 
     private var destinations: [Destination] {
         Destination.guided(for: report, settings: model.settings, canSendText: DeviceCapabilities.canSendText)
     }
 
+    private var pastDestinations: [Destination] {
+        let receipts = current.destinationsSent + current.destinationsReportedFiled + current.destinationsAwaitingReceipt
+        return Destination.allCases.filter { receipts.contains($0.rawValue) && !destinations.contains($0) }
+    }
+
     var body: some View {
         JunkCard {
             VStack(alignment: .leading, spacing: 14) {
-                Eyebrow(text: "Send to more places")
-                if model.settings.communityEnabled {
-                    Label("The community database gets it automatically.", systemImage: "checkmark.circle.fill")
+                Text("Agency and carrier filing").font(.headline)
+                if current.destinationsSent.isEmpty && current.destinationsReportedFiled.isEmpty
+                    && current.destinationsAwaitingReceipt.isEmpty {
+                    Text("No external filing recorded.")
                         .font(.subheadline)
-                        .foregroundStyle(JunkTheme.mint)
+                        .foregroundStyle(JunkTheme.secondaryText)
+                }
+                ForEach(pastDestinations) { destination in
+                    LabeledContent(destination.shortTitle) {
+                        if current.destinationsSent.contains(destination.rawValue) {
+                            Text(destination == .fcc || destination == .ftc ? "Submitted" : "Sent")
+                        } else if current.destinationsReportedFiled.contains(destination.rawValue) {
+                            Text("Reported filed")
+                        } else {
+                            Text("Awaiting receipt")
+                        }
+                    }
+                    .font(.subheadline)
                 }
                 if destinations.isEmpty {
-                    Text("Nothing else to send for this \(report.kind). Turn on more places under You › Where reports go.")
+                    Text("Manage filing options under You › Where reports go.")
                         .font(.subheadline)
                         .foregroundStyle(JunkTheme.secondaryText)
                 } else {
@@ -102,6 +127,7 @@ struct SendMorePlacesCard: View {
                     }
                     ForEach(destinations) { destination in
                         row(destination)
+                        if destination == .carrier7726 { carrierFollowUp }
                     }
                 }
             }
@@ -137,8 +163,9 @@ struct SendMorePlacesCard: View {
         .sheet(item: $compose) { request in
             switch request {
             case .text(let recipient, let body, let destination):
-                MessageComposer(recipient: recipient, body: body) { sent in
-                    if sent { model.markSent(destination, on: report) }
+                MessageComposer(recipient: recipient, body: body) { result in
+                    carrierSendFailed = result == .failed
+                    if result == .sent { model.markSent(destination, on: report) }
                 }
                 .ignoresSafeArea()
             case .mail(let recipient, let subject, let body, let destination):
@@ -151,7 +178,6 @@ struct SendMorePlacesCard: View {
     }
 
     private func row(_ destination: Destination) -> some View {
-        let current = model.vault.reports.first { $0.id == report.id } ?? report
         let done = current.destinationsSent.contains(destination.rawValue)
         let filed = current.destinationsReportedFiled.contains(destination.rawValue)
         let pending = current.destinationsAwaitingReceipt.contains(destination.rawValue)
@@ -185,7 +211,7 @@ struct SendMorePlacesCard: View {
                 } else if pending {
                     StatusPill(text: "Awaiting receipt", color: JunkTheme.amber)
                 } else {
-                    StatusPill(text: agencyForm ? "Review" : "To send", color: JunkTheme.sky)
+                    StatusPill(text: agencyForm ? "Review" : nextAction(for: destination), color: JunkTheme.sky)
                 }
             }
             .padding(12)
@@ -195,6 +221,43 @@ struct SendMorePlacesCard: View {
         .buttonStyle(.plain)
         .disabled(done || filed || preparingComplaint)
         .accessibilityIdentifier("destination.\(destination.rawValue)")
+    }
+
+    private func nextAction(for destination: Destination) -> String {
+        if destination == .carrier7726 { return "Ready to send" }
+        if destination == .stateAG && stateRoute.requiresSouthCarolinaAccount { return "Sign-in required" }
+        return "To send"
+    }
+
+    private var carrierFollowUp: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if carrierSendFailed {
+                Label("The text couldn’t be sent. Tap Your carrier (7726) to try again.", systemImage: "exclamationmark.circle")
+                    .foregroundStyle(JunkTheme.coral)
+            }
+            if current.destinationsSent.contains(Destination.carrier7726.rawValue) {
+                if let date = current.carrierReportSentAt {
+                    Text("Text sent \(date.formatted(date: .abbreviated, time: .shortened))")
+                        .foregroundStyle(JunkTheme.mint)
+                        .accessibilityIdentifier("carrier.sentDate")
+                }
+                Text("If 7726 asks for the sender, reply in Messages with the number or short code shown on the original text.")
+            }
+            if let sender = Destination.carrierSender(for: current) {
+                Button {
+                    UIPasteboard.general.string = sender
+                    copiedCarrierSender = true
+                } label: {
+                    Label(copiedCarrierSender ? "Sender copied" : "Copy sender number", systemImage: "doc.on.doc")
+                }
+                .buttonStyle(.bordered)
+                .tint(JunkTheme.mint)
+                .accessibilityIdentifier("carrier.copySender")
+            }
+        }
+        .font(.footnote)
+        .foregroundStyle(JunkTheme.secondaryText)
+        .padding(.horizontal, 12)
     }
 
     private var stateComplaintDetail: String {
@@ -219,6 +282,7 @@ struct SendMorePlacesCard: View {
         case .open(let url):
             openURL(url)
         case .textMessage(let recipient):
+            carrierSendFailed = false
             compose = .text(recipient: recipient, body: report.body, destination: destination)
         case .email(let recipient):
             let subject = "Phishing report: \(report.address)"
@@ -242,7 +306,7 @@ struct SendMorePlacesCard: View {
     private func prepareComplaint(_ open: @escaping () -> Void) {
         preparingComplaint = true
         Task {
-            await model.refreshCommunityLookup(address: report.address)
+            await model.refreshCommunityLookup(for: report)
             preparingComplaint = false
             open()
         }
@@ -269,6 +333,8 @@ struct SendMorePlacesCard: View {
 
 private struct StateComplaintFilingView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    @State private var copied = false
     @State private var showPortal = false
     @State private var confirmFiled = false
     let route: StateComplaintRoute
@@ -284,11 +350,21 @@ private struct StateComplaintFilingView: View {
                     Text(instructions)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                    Button(route.name == nil ? "Copy complaint and choose state" : "Copy complaint and open portal") {
-                        UIPasteboard.general.string = packet
-                        showPortal = true
+                    if route.requiresSouthCarolinaAccount {
+                        Button(copied ? "Complaint copied" : "Copy complaint") {
+                            UIPasteboard.general.string = packet
+                            copied = true
+                        }
+                        .accessibilityIdentifier("stateComplaint.copy")
+                        Button("Sign in or register in browser") { openURL(route.url) }
+                            .accessibilityIdentifier("stateComplaint.openPortal")
+                    } else {
+                        Button(route.name == nil ? "Copy complaint and choose state" : "Copy complaint and open portal") {
+                            UIPasteboard.general.string = packet
+                            showPortal = true
+                        }
+                        .accessibilityIdentifier("stateComplaint.openPortal")
                     }
-                    .accessibilityIdentifier("stateComplaint.openPortal")
                 }
                 Section {
                     Button("Already filed?") { confirmFiled = true }
@@ -320,7 +396,7 @@ private struct StateComplaintFilingView: View {
 
     private var instructions: String {
         if route.requiresSouthCarolinaAccount {
-            return "Sign in or register with the South Carolina Department of Consumer Affairs. Paste your prepared complaint into its form, then review and submit."
+            return "Copy your complaint, then sign in or register with South Carolina Consumer Affairs in your browser. Paste your complaint into the state’s form."
         }
         if route.name == nil {
             return "Add a state under You for direct routing, or choose your state in the directory. Paste your prepared complaint into the state’s form."
@@ -337,6 +413,144 @@ private struct StateComplaintBrowser: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ viewController: SFSafariViewController, context: Context) {}
+}
+
+struct ReportProtectionReceipt: View {
+    @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var protection: CallProtection
+    let report: JunkReport
+
+    var body: some View {
+        JunkCard {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Personal protection").font(.headline)
+                if let number = report.blockableNumber {
+                    protectionStatus(for: number)
+                } else {
+                    Text("This report has no phone number eligible for call blocking.")
+                        .font(.subheadline)
+                        .foregroundStyle(JunkTheme.secondaryText)
+                        .accessibilityIdentifier("receipt.protection")
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func protectionStatus(for number: Int64) -> some View {
+        if model.settings.allowedCallNumbers.contains(number) {
+            Label("On your Always Allow list", systemImage: "checkmark.shield")
+                .foregroundStyle(JunkTheme.mint)
+                .accessibilityIdentifier("receipt.protection")
+        } else {
+            let explicitBlock = model.settings.personallyBlockedCallNumbers.contains(number)
+            let reportedBlock = BlocklistBuilder.localNumbers(model.vault.reports).contains(number)
+            if explicitBlock || reportedBlock {
+                Label("On your personal block list", systemImage: "hand.raised.fill")
+                    .accessibilityIdentifier("receipt.protection")
+                Text(protection.isCurrent
+                     ? "iPhone has loaded your current call protection list."
+                     : protection.statusDetail)
+                    .font(.caption)
+                    .foregroundStyle(JunkTheme.secondaryText)
+                if explicitBlock && !reportedBlock {
+                    Button("Remove personal block") { model.setPersonalBlock(number, blocked: false) }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("receipt.removeBlock")
+                }
+                Button("Always allow") { model.setAllowedNumber(number, allowed: true) }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("receipt.allow")
+            } else {
+                Button("Block caller", systemImage: "hand.raised.fill") {
+                    model.setPersonalBlock(number, blocked: true)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("receipt.block")
+            }
+        }
+    }
+}
+
+struct CommunityReceipt: View {
+    @EnvironmentObject private var model: AppModel
+    @State private var confirmSharing = false
+    @State private var sharing = false
+    let report: JunkReport
+
+    var body: some View {
+        JunkCard {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Community sharing").font(.headline)
+                CommunityPill(report: report)
+                    .accessibilityIdentifier("receipt.community")
+                if report.canShare {
+                    if model.settings.communityEnabled {
+                        Button("Share this report", systemImage: "person.3.fill") { confirmSharing = true }
+                            .buttonStyle(.bordered)
+                            .disabled(sharing)
+                            .accessibilityIdentifier("receipt.share")
+                    } else {
+                        NavigationLink("Manage community sharing") { DestinationsView() }
+                            .font(.subheadline.weight(.semibold))
+                    }
+                }
+            }
+        }
+        .alert("Share this report with the community?", isPresented: $confirmSharing) {
+            Button("Keep private", role: .cancel) {}
+            Button("Share this report") {
+                sharing = true
+                Task {
+                    await model.shareReviewedReport(report)
+                    sharing = false
+                }
+            }
+        } message: {
+            Text("Share the sender, report type, message, time, app version, and anonymous installation ID. Your reporting profile and notes stay on this iPhone.")
+        }
+    }
+}
+
+struct PrivateReportsView: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        let reports = model.vault.visibleReports.filter(\.offerReview)
+        List {
+            Section {
+                ForEach(reports) { report in
+                    NavigationLink {
+                        ReportDetail(report: report)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(report.headline).font(.headline)
+                            Text(report.createdAt.formatted(date: .abbreviated, time: .shortened))
+                                .font(.caption)
+                                .foregroundStyle(JunkTheme.secondaryText)
+                        }
+                    }
+                    .accessibilityIdentifier("privateReport.row")
+                    .swipeActions(allowsFullSwipe: false) {
+                        Button("Keep private") {
+                            JunkStore.modify(id: report.id) { $0.communityReviewDismissed = true }
+                            model.reload()
+                        }
+                    }
+                }
+            } header: {
+                Text(reports.isEmpty ? "No private reports available to share." : "Choose a report to review and share individually.")
+            }
+            if !model.settings.communityEnabled {
+                NavigationLink("Manage community sharing") { DestinationsView() }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(JunkBackground())
+        .navigationTitle("Review private reports")
+        .navigationBarTitleDisplayMode(.inline)
+        .junkNavigationStyle()
+    }
 }
 
 struct SavedReportSheet: View {
@@ -363,17 +577,18 @@ struct SavedReportSheet: View {
                                         Text(report.headline)
                                             .font(.subheadline)
                                             .foregroundStyle(JunkTheme.secondaryText)
-                                        CommunityPill(status: report.community)
                                     }
                                 }
                             }
+                            ReportProtectionReceipt(report: report)
+                            CommunityReceipt(report: report)
                             SendMorePlacesCard(report: report)
                         }
                     }
                     .padding(18)
                 }
             }
-            .navigationTitle("Send to more places")
+            .navigationTitle("Report receipt")
             .navigationBarTitleDisplayMode(.inline)
             .junkNavigationStyle()
             .toolbar {
@@ -391,7 +606,7 @@ struct SavedReportSheet: View {
 private struct MessageComposer: UIViewControllerRepresentable {
     let recipient: String
     let body: String
-    let onFinish: (Bool) -> Void
+    let onFinish: (MessageComposeResult) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(onFinish: onFinish) }
 
@@ -406,11 +621,11 @@ private struct MessageComposer: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: MFMessageComposeViewController, context: Context) {}
 
     final class Coordinator: NSObject, MFMessageComposeViewControllerDelegate {
-        let onFinish: (Bool) -> Void
-        init(onFinish: @escaping (Bool) -> Void) { self.onFinish = onFinish }
+        let onFinish: (MessageComposeResult) -> Void
+        init(onFinish: @escaping (MessageComposeResult) -> Void) { self.onFinish = onFinish }
 
         func messageComposeViewController(_ controller: MFMessageComposeViewController, didFinishWith result: MessageComposeResult) {
-            onFinish(result == .sent)
+            onFinish(result)
             controller.dismiss(animated: true)
         }
     }
@@ -475,7 +690,8 @@ struct DestinationToggleList: View {
                                     .fixedSize(horizontal: false, vertical: true)
                                 HStack(spacing: 6) {
                                     StatusPill(
-                                        text: destination.mode == .automatic ? "Automatic" : [.fcc, .ftc].contains(destination) ? "Prefilled" : "Manual",
+                                        text: destination == .stateAG && StateComplaintRoute(state: model.vault.profile.state).requiresSouthCarolinaAccount
+                                            ? "Sign-in required" : destination.stepLabel,
                                         color: destination.mode == .automatic ? JunkTheme.mint : JunkTheme.sky
                                     )
                                     Text(destination.kindsLabel)
@@ -498,19 +714,19 @@ struct PrivacySummary: View {
         JunkCard {
             VStack(alignment: .leading, spacing: 13) {
                 Eyebrow(text: "Our privacy promise")
-                Text("We do not record any user data, only the submissions themselves, to improve the product and share with services that block unwanted calls and texts.")
+                Text("Your profile stays on this iPhone. You choose whether to share junk reports and usage statistics.")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(JunkTheme.text)
                     .fixedSize(horizontal: false, vertical: true)
                 Label {
-                    Text("**Shared:** the sender’s number or address, the message, its type and time, the app version, and a random anonymous ID you can reset.")
+                    Text("**Community reports:** when enabled, we receive the reported sender, the message, its type and time, the app version, and a random installation ID you can reset.")
                 } icon: {
                     Image(systemName: "arrow.up.circle.fill").foregroundStyle(JunkTheme.mint)
                 }
                 .font(.footnote)
                 .foregroundStyle(JunkTheme.secondaryText)
                 Label {
-                    Text("**Never shared:** your name, address, phone, email, contacts, location, or call history. No account, no ads, no tracking.")
+                    Text("**Usage statistics:** when enabled, basic app events and a separate anonymous activity count help us understand how the app is used. Your profile can fill complaints you choose to submit.")
                 } icon: {
                     Image(systemName: "lock.fill").foregroundStyle(JunkTheme.mint)
                 }
@@ -532,7 +748,7 @@ struct DestinationsView: View {
                         Text("One report. Every place that can act on it.")
                             .font(.title2.bold())
                             .fixedSize(horizontal: false, vertical: true)
-                        Text("Everything starts on. Automatic places get each report in the background. One-tap places appear after you save a report.")
+                        Text("Choose filing options and whether to share new reports with the community. Review earlier private reports one at a time in Log.")
                             .font(.subheadline)
                             .foregroundStyle(JunkTheme.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
@@ -564,6 +780,7 @@ struct DestinationsView: View {
 struct PrivacyView: View {
     @EnvironmentObject private var model: AppModel
     @State private var confirmReset = false
+    @State private var confirmErase = false
     @State private var resetting = false
     @State private var installID = ""
 
@@ -585,6 +802,7 @@ struct PrivacyView: View {
                                 }
                             }
                             .tint(JunkTheme.mint)
+                            .disabled(model.erasingLocalData)
                             .accessibilityIdentifier("toggle.usage")
                         }
                     }
@@ -606,7 +824,7 @@ struct PrivacyView: View {
                             }
                             .buttonStyle(.bordered)
                             .tint(JunkTheme.coral)
-                            .disabled(resetting)
+                            .disabled(resetting || model.erasingLocalData)
                             .accessibilityIdentifier("privacy.resetID")
                             if !model.notice.isEmpty {
                                 Label(model.notice, systemImage: "info.circle.fill")
@@ -614,6 +832,25 @@ struct PrivacyView: View {
                                     .foregroundStyle(JunkTheme.secondaryText)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
+                        }
+                    }
+                    JunkCard {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Eyebrow(text: "On this iPhone")
+                            Text("Delete your log, profile, preferences and downloaded protection lists from this iPhone.")
+                                .font(.subheadline)
+                                .foregroundStyle(JunkTheme.secondaryText)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Button(role: .destructive) {
+                                confirmErase = true
+                            } label: {
+                                Label(model.erasingLocalData ? "Deleting…" : "Delete local data", systemImage: "trash")
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(JunkTheme.coral)
+                            .disabled(resetting || model.erasingLocalData)
+                            .accessibilityIdentifier("privacy.eraseLocalData")
                         }
                     }
                     Link(destination: ServiceEndpoint.privacyPolicy) {
@@ -634,7 +871,7 @@ struct PrivacyView: View {
         .junkNavigationStyle()
         .onAppear {
             model.notice = ""
-            installID = InstallIDStore().current()
+            installID = InstallIDStore().existing() ?? ""
         }
         .confirmationDialog("Reset anonymous ID?", isPresented: $confirmReset, titleVisibility: .visible) {
             Button("Delete shared data and reset", role: .destructive) {
@@ -649,15 +886,380 @@ struct PrivacyView: View {
         } message: {
             Text("This deletes the reports and usage statistics this iPhone shared, then makes a new ID. Your log on this iPhone stays.")
         }
+        .alert("Delete local data?", isPresented: $confirmErase) {
+            Button("Delete from this iPhone", role: .destructive) {
+                Task {
+                    await model.eraseLocalData()
+                    installID = InstallIDStore().existing() ?? ""
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This permanently erases your data on this iPhone, including the anonymous ID. Previously shared data stays on the server. To delete it, cancel and use Reset anonymous ID first. Once the ID is erased, this app can no longer delete data it shared under that ID.")
+        }
     }
 }
 
 // MARK: - Call Protection
 
+struct NativeReportingSetupCard: View {
+    var body: some View {
+        JunkCard {
+            VStack(alignment: .leading, spacing: 10) {
+                Label("Report from Phone and Messages", systemImage: "exclamationmark.bubble")
+                    .font(.headline)
+                    .foregroundStyle(JunkTheme.mint)
+                    .accessibilityIdentifier("nativeReporting.heading")
+                Text("Open Settings › Apps › Phone › SMS/Call Reporting and select Block The Junk.")
+                    .font(.subheadline)
+                    .accessibilityIdentifier("nativeReporting.settingsPath")
+                Text("In Phone, swipe left on a recent call and tap Report when available. In Messages, use Report Messages when offered. Tap Done to save the evidence. You can also ask iOS to block the sender.")
+                    .font(.subheadline)
+                    .foregroundStyle(JunkTheme.secondaryText)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+struct CallProtectionSetupDirections: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text("Turn on Block The Junk in iPhone Settings").font(.headline)
+            Text("Go to Settings › Apps › Phone › Call Blocking & Identification and turn on Junk Call Protection. Return to Block The Junk to check the status.")
+                .font(.subheadline)
+                .foregroundStyle(JunkTheme.secondaryText)
+                .accessibilityIdentifier("protection.extensionDirections")
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+struct ProtectionStatusSummary: View {
+    @EnvironmentObject private var protection: CallProtection
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            StatusPill(text: protection.statusTitle, color: protection.isCurrent ? JunkTheme.mint : JunkTheme.coral)
+                .accessibilityIdentifier("protection.status")
+            Text(protection.statusDetail)
+                .font(.subheadline)
+                .foregroundStyle(JunkTheme.secondaryText)
+            if let date = protection.lastLoadedAt {
+                Text("Last loaded by iPhone: \(date.formatted(date: .abbreviated, time: .shortened))")
+                    .font(.footnote)
+                    .foregroundStyle(JunkTheme.secondaryText)
+                    .accessibilityIdentifier("protection.lastLoaded")
+            }
+            if !protection.notice.isEmpty {
+                Label(protection.notice, systemImage: "info.circle.fill")
+                    .font(.footnote)
+                    .foregroundStyle(JunkTheme.secondaryText)
+                    .accessibilityIdentifier("protection.notice")
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+struct ProtectionCoverageSummary: View {
+    @EnvironmentObject private var protection: CallProtection
+    @Environment(\.dynamicTypeSize) private var dynamicType
+
+    var body: some View {
+        if protection.isCurrent {
+            VStack(alignment: .leading, spacing: 8) {
+                if dynamicType.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 8) {
+                        blocks
+                        labels
+                    }
+                } else {
+                    HStack(spacing: 18) {
+                        blocks
+                        labels
+                    }
+                }
+                Text(protection.labelsUnavailable ? "Update protection to download current labels." : "\(protection.coveredCount.formatted()) total numbers in your protection lists")
+                    .font(.footnote)
+                    .foregroundStyle(JunkTheme.secondaryText)
+                    .accessibilityIdentifier("protection.coveredCount")
+            }
+        } else {
+            Text("Counts appear after iPhone loads your protection lists.")
+                .font(.footnote)
+                .foregroundStyle(JunkTheme.secondaryText)
+                .accessibilityIdentifier("protection.coveragePending")
+        }
+    }
+
+    private var blocks: some View {
+        metric("\(protection.blockedCount.formatted()) numbers to block", icon: "phone.down.fill")
+            .accessibilityIdentifier("protection.blockedCount")
+    }
+
+    private var labels: some View {
+        metric(protection.labelsUnavailable ? "Labels unavailable" : "\(protection.suspectedCount.formatted()) spam labels", icon: "tag.fill")
+            .accessibilityIdentifier("protection.labelCount")
+    }
+
+    private func metric(_ title: String, icon: String) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: icon).foregroundStyle(JunkTheme.mint).accessibilityHidden(true)
+            Text(title)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(JunkTheme.text)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct RecentCallersLink: View {
+    var identifier = "recentCallers.open"
+    var body: some View {
+        NavigationLink {
+            RecentCallersView()
+        } label: {
+            JunkCard {
+                SettingsLinkRow(
+                    title: "Recent callers",
+                    detail: "Block a number or review a report",
+                    icon: "clock.arrow.circlepath",
+                    color: JunkTheme.mint
+                )
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(identifier)
+    }
+}
+
+private struct RecentCallersView: View {
+    @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var protection: CallProtection
+    @FocusState private var numberFocused: Bool
+    @State private var entry = ""
+    @State private var draft: Caller?
+    @State private var pendingRemoval: Caller?
+
+    private struct Caller: Identifiable {
+        let id: Int64
+        var address: String { "+\(id)" }
+    }
+
+    private var recentReports: ArraySlice<JunkReport> {
+        var seen = Set<Int64>()
+        return model.vault.visibleReports
+            .filter { $0.kind == "call" }
+            .sorted { $0.createdAt > $1.createdAt }
+            .filter {
+                guard let number = blockableNumber($0.address) else { return false }
+                return seen.insert(number).inserted
+            }
+            .prefix(20)
+    }
+
+    private var enteredNumber: Int64? { blockableNumber(entry) }
+
+    var body: some View {
+        ZStack {
+            JunkBackground()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    numberCard
+                    historyCard
+                    if !model.settings.personallyBlockedCallNumbers.isEmpty {
+                        personalBlocksCard
+                    }
+                }
+                .padding(18)
+                .frame(maxWidth: 720)
+                .frame(maxWidth: .infinity)
+            }
+            .scrollDismissesKeyboard(.interactively)
+        }
+        .navigationTitle("Recent callers")
+        .navigationBarTitleDisplayMode(.inline)
+        .junkNavigationStyle()
+        .onAppear { model.reload() }
+        .sheet(item: $draft) { caller in
+            AddView(caller: caller.address, closeAction: { draft = nil })
+        }
+        .alert("Remove personal block?", isPresented: Binding(
+            get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } }
+        ), presenting: pendingRemoval) { caller in
+            Button("Keep block", role: .cancel) {}
+            Button("Remove", role: .destructive) { model.setPersonalBlock(caller.id, blocked: false) }
+        } message: { _ in
+            Text("Call reports and community protection can still block this number. Use Always Allow in Call Protection to let it through.")
+        }
+    }
+
+    private var numberCard: some View {
+        JunkCard {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Add a caller").font(.headline)
+                Text("Copy a number from Phone and paste it here, or share a contact card or call-details screenshot to Block The Junk.")
+                    .font(.subheadline)
+                    .foregroundStyle(JunkTheme.secondaryText)
+                HStack {
+                    TextField("Caller’s number", text: $entry)
+                        .keyboardType(.phonePad)
+                        .textContentType(.telephoneNumber)
+                        .textFieldStyle(.roundedBorder)
+                        .focused($numberFocused)
+                        .accessibilityIdentifier("recentCallers.number")
+                    PasteButton(payloadType: String.self) { values in
+                        if let value = values.first { entry = value }
+                    }
+                    .labelStyle(.iconOnly)
+                    .tint(JunkTheme.mint)
+                }
+                if let enteredNumber {
+                    VStack(alignment: .leading, spacing: 8) {
+                        blockAction(enteredNumber)
+                        newReportButton(enteredNumber)
+                    }
+                } else if !entry.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Text("Enter a full phone number. Include + and the country code for an international number.")
+                        .font(.caption)
+                        .foregroundStyle(JunkTheme.secondaryText)
+                }
+            }
+        }
+    }
+
+    private var historyCard: some View {
+        JunkCard {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Logged calls").font(.headline)
+                Text("Calls you’ve shared or logged here. Your full history is in the Phone app.")
+                    .font(.subheadline)
+                    .foregroundStyle(JunkTheme.secondaryText)
+                if recentReports.isEmpty {
+                    Text("No callers logged yet.").font(.subheadline).foregroundStyle(JunkTheme.secondaryText)
+                }
+                ForEach(recentReports) { report in
+                    if let number = blockableNumber(report.address) {
+                        Divider()
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(report.address).font(.subheadline.weight(.semibold))
+                            Text("Logged \(report.createdAt.formatted(date: .abbreviated, time: .shortened))")
+                                .font(.caption)
+                                .foregroundStyle(JunkTheme.secondaryText)
+                            blockAction(number)
+                            NavigationLink {
+                                ReportDetail(report: report)
+                            } label: {
+                                Label("Review report", systemImage: "doc.text")
+                            }
+                            .buttonStyle(.bordered)
+                            .accessibilityIdentifier("recentCallers.review.\(number)")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var personalBlocksCard: some View {
+        JunkCard {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Personal blocks").font(.headline)
+                Text(protection.isCurrent
+                     ? "iPhone has loaded the current protection list."
+                     : "Enable or update Call Protection to load your blocks on this iPhone.")
+                    .font(.subheadline)
+                    .foregroundStyle(JunkTheme.secondaryText)
+                ForEach(model.settings.personallyBlockedCallNumbers.sorted(), id: \.self) { number in
+                    Divider()
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(Caller(id: number).address).font(.subheadline.weight(.semibold))
+                        if let report = recentReports.first(where: { blockableNumber($0.address) == number }) {
+                            NavigationLink {
+                                ReportDetail(report: report)
+                            } label: {
+                                Label("Review report", systemImage: "doc.text")
+                            }
+                            .buttonStyle(.bordered)
+                        } else {
+                            newReportButton(number)
+                        }
+                        Button("Remove personal block", systemImage: "minus.circle", role: .destructive) {
+                            pendingRemoval = Caller(id: number)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("recentCallers.remove.\(number)")
+                    }
+                }
+            }
+        }
+    }
+
+    private func newReportButton(_ number: Int64) -> some View {
+        Button("Review & submit report", systemImage: "doc.text") {
+            numberFocused = false
+            draft = Caller(id: number)
+        }
+        .buttonStyle(.bordered)
+        .accessibilityIdentifier("recentCallers.newReport.\(number)")
+    }
+
+    @ViewBuilder
+    private func blockAction(_ number: Int64) -> some View {
+        if model.settings.allowedCallNumbers.contains(number) {
+            VStack(alignment: .leading, spacing: 8) {
+                Label("On Always Allow", systemImage: "checkmark.shield")
+                    .font(.subheadline)
+                    .foregroundStyle(JunkTheme.secondaryText)
+                HStack {
+                    Button("Remove from Always Allow", systemImage: "xmark.circle", role: .destructive) {
+                        model.setAllowedNumber(number, allowed: false)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("recentCallers.removeAllowed.\(number)")
+                    Button("Block caller", systemImage: "hand.raised.fill") {
+                        numberFocused = false
+                        model.setAllowedNumber(number, allowed: false)
+                        model.setPersonalBlock(number, blocked: true)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(JunkTheme.coral)
+                    .foregroundStyle(JunkTheme.ink)
+                    .accessibilityIdentifier("recentCallers.blockAfterRemove.\(number)")
+                }
+            }
+        } else if model.settings.personallyBlockedCallNumbers.contains(number) {
+            Label("On your personal block list", systemImage: "hand.raised.fill")
+                .font(.subheadline)
+                .foregroundStyle(JunkTheme.mint)
+                .accessibilityIdentifier("recentCallers.blocked.\(number)")
+        } else {
+            Button("Block caller", systemImage: "hand.raised.fill") {
+                numberFocused = false
+                model.setPersonalBlock(number, blocked: true)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(JunkTheme.mint)
+            .foregroundStyle(JunkTheme.ink)
+            .accessibilityIdentifier("recentCallers.block.\(number)")
+        }
+    }
+
+    private func blockableNumber(_ raw: String) -> Int64? {
+        guard let number = BlocklistBuilder.phoneNumber(from: raw),
+              number >= BlocklistBuilder.minimumBlockable else { return nil }
+        return number
+    }
+}
+
 struct CallProtectionView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var protection: CallProtection
     @Environment(\.scenePhase) private var scenePhase
+    @State private var allowNumber = ""
+    @FocusState private var allowNumberFocused: Bool
 
     var body: some View {
         ZStack {
@@ -665,7 +1267,14 @@ struct CallProtectionView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     statusCard
+                    RecentCallersLink()
+                    MessageFilterLink()
+                    NativeReportingSetupCard()
+                    screeningCard
+                    BlockedRangesCard()
+                    unknownCallerCard
                     communityCard
+                    allowlistCard
                     Label("iOS compares the incoming caller ID on your iPhone. Block The Junk never receives, records, or listens to calls. Numbers shorter than 10 digits, like 911, are never blocked.", systemImage: "lock.shield.fill")
                         .font(.footnote)
                         .foregroundStyle(JunkTheme.secondaryText)
@@ -676,17 +1285,17 @@ struct CallProtectionView: View {
                 .frame(maxWidth: 720)
                 .frame(maxWidth: .infinity)
             }
+            .scrollDismissesKeyboard(.interactively)
         }
         .navigationTitle("Call Protection")
         .navigationBarTitleDisplayMode(.inline)
         .junkNavigationStyle()
         .task {
-            await protection.checkStatus()
             await model.refreshCallProtection(force: false)
         }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
-            Task { await protection.checkStatus() }
+            Task { await model.refreshCallProtection(force: false) }
         }
     }
 
@@ -703,45 +1312,110 @@ struct CallProtectionView: View {
                         Eyebrow(text: "Junk Call Protection")
                         Text("Block junk calls before they ring").font(.title3.bold())
                     }
-                    Spacer(minLength: 0)
-                    StatusPill(text: protection.statusTitle, color: protection.status == .enabled ? JunkTheme.mint : JunkTheme.coral)
                 }
-                Text("Block The Junk gives iOS one list: numbers you reported, plus numbers several people reported to the community database.")
-                    .font(.subheadline)
+                ProtectionStatusSummary()
+                if protection.status != .enabled {
+                    CallProtectionSetupDirections()
+                }
+                ProtectionCoverageSummary()
+                Text("Blocking includes your personal blocks, reported numbers, and any confirmed community numbers you enable. Spam labels combine community, FCC, and FTC reports. Always Allow removes numbers from both totals.")
+                    .font(.footnote)
                     .foregroundStyle(JunkTheme.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 10) {
-                    metric(value: protection.snapshot.numbers.count.formatted(), label: "blocked", icon: "number")
-                    metric(value: protection.ownCount.formatted(), label: "yours", icon: "person.fill")
-                }
-                HStack(spacing: 10) {
+                VStack(spacing: 10) {
                     Button {
-                        Task { await model.refreshCallProtection(force: true) }
+                        Task { await protection.openSettings() }
                     } label: {
-                        Label(protection.isRefreshing ? "Updating…" : "Update database", systemImage: "arrow.triangle.2.circlepath")
+                        Label("Open Call Blocking & Identification", systemImage: "gearshape.fill")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(JunkTheme.mint)
                     .foregroundStyle(JunkTheme.ink)
-                    .disabled(protection.isRefreshing)
-                    .accessibilityIdentifier("protection.refresh")
+                    .accessibilityIdentifier("protection.settings")
 
                     Button {
-                        Task { await protection.openSettings() }
+                        Task { await model.refreshCallProtection(force: true) }
                     } label: {
-                        Label("iPhone Settings", systemImage: "gearshape.fill")
+                        Label(protection.isRefreshing ? "Updating…" : "Update protection", systemImage: "arrow.triangle.2.circlepath")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.bordered)
                     .tint(JunkTheme.mint)
-                    .accessibilityIdentifier("protection.settings")
+                    .disabled(protection.isRefreshing)
+                    .accessibilityIdentifier("protection.refresh")
                 }
-                if !protection.notice.isEmpty {
-                    Label(protection.notice, systemImage: "info.circle.fill")
-                        .font(.footnote)
-                        .foregroundStyle(JunkTheme.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private var screeningCard: some View {
+        JunkCard {
+            VStack(alignment: .leading, spacing: 12) {
+                Toggle(isOn: Binding(
+                    get: { model.settings.identifySuspectedSpam },
+                    set: { model.setSuspectedLabels($0) }
+                )) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Label suspected spam").font(.headline)
+                        Text("Show a label for numbers with recent FCC, FTC, or corroborated community reports.")
+                            .font(.caption)
+                            .foregroundStyle(JunkTheme.secondaryText)
+                    }
+                }
+                .tint(JunkTheme.mint)
+                .accessibilityIdentifier("protection.suspectedLabels")
+            }
+        }
+    }
+
+    private var unknownCallerCard: some View {
+        JunkCard {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Screen unknown callers with iPhone").font(.headline)
+                Text("On iOS 26, go to Settings › Apps › Phone › Screen Unknown Callers and choose Ask Reason for Calling. iPhone asks unknown callers why they’re calling before your phone rings.")
+                    .font(.subheadline)
+                    .foregroundStyle(JunkTheme.secondaryText)
+                    .accessibilityIdentifier("protection.unknownCallerDirections")
+                Link("Apple’s call screening guide", destination: URL(string: "https://support.apple.com/guide/iphone/screen-and-block-calls-iphe4b3f7823/ios")!)
+                    .font(.subheadline)
+            }
+        }
+    }
+
+    private var allowlistCard: some View {
+        JunkCard {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Always allow").font(.headline)
+                Text("Exclude trusted numbers from Block The Junk’s lists on this iPhone.")
+                    .font(.subheadline)
+                    .foregroundStyle(JunkTheme.secondaryText)
+                HStack {
+                    TextField("Trusted phone number", text: $allowNumber)
+                        .keyboardType(.phonePad)
+                        .textContentType(.telephoneNumber)
+                        .focused($allowNumberFocused)
+                        .accessibilityIdentifier("protection.allowNumber")
+                    Button("Add") {
+                        guard let number = BlocklistBuilder.phoneNumber(from: allowNumber) else { return }
+                        model.setAllowedNumber(number, allowed: true)
+                        allowNumber = ""
+                        allowNumberFocused = false
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(BlocklistBuilder.phoneNumber(from: allowNumber) == nil)
+                    .accessibilityIdentifier("protection.addAllowed")
+                }
+                ForEach(model.settings.allowedCallNumbers.sorted(), id: \.self) { number in
+                    HStack {
+                        Text(verbatim: "+\(number)").monospacedDigit()
+                        Spacer()
+                        Button("Remove", systemImage: "xmark.circle", role: .destructive) {
+                            model.setAllowedNumber(number, allowed: false)
+                        }
+                        .labelStyle(.iconOnly)
+                        .accessibilityLabel(Text(verbatim: "Remove +\(number) from always allow"))
+                        .accessibilityIdentifier("protection.removeAllowed.\(number)")
+                    }
                 }
             }
         }
@@ -755,8 +1429,8 @@ struct CallProtectionView: View {
                     set: { model.setBlockCommunityNumbers($0) }
                 )) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Block numbers the community reports").font(.headline)
-                        Text("Adds numbers reported by at least 3 different people. Refreshed every few hours.")
+                        Text("Block confirmed community spam").font(.headline)
+                        Text("Adds numbers that were reviewed and corroborated by at least three app installations.")
                             .font(.caption)
                             .foregroundStyle(JunkTheme.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
