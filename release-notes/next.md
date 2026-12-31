@@ -5,6 +5,8 @@
 - Delete local data on either phone. To remove shared reports too, reset the anonymous ID before clearing this device.
 - (iOS) Share and Shortcuts save locally. Open Block The Junk to send reports you chose to share.
 - (Android) Filing counts now include newly confirmed agency filings when usage statistics are on. One background job handles the initial send and retries.
+- Protection totals count each number once across local, personal, community, active-range and spam-label lists.
+- (iOS) A shared screenshot can save each detected caller as a report and open agency filing. Blocking remains a separate choice.
 
 - Find call protection, your log and your settings in Protect, Log and You.
 - Save a call to add the caller to your personal block list. Choose Always Allow to let that number ring while keeping the evidence.

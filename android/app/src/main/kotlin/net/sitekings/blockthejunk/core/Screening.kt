@@ -61,7 +61,7 @@ object ScreeningEngine {
         if (number in s.personallyBlockedCallNumbers) return Decision(Outcome.BLOCKED, Why.PERSONAL_BLOCK)
         if (number in lists.reported) return Decision(Outcome.BLOCKED, Why.REPORTED)
         if (s.blockCommunityNumbers && number in lists.community) return Decision(Outcome.BLOCKED, Why.COMMUNITY)
-        if (BlockedPrefixes.prefixOf(number) in s.blockedPrefixes) return Decision(Outcome.BLOCKED, Why.RANGE)
+        if (BlockedPrefixes.prefixOf(number) in BlockedPrefixes.active(s.blockedPrefixes)) return Decision(Outcome.BLOCKED, Why.RANGE)
         if (s.identifySuspectedSpam && number in lists.suspected) {
             return Decision(if (s.silenceSuspectedSpam) Outcome.SILENCED else Outcome.SUSPECTED, Why.SUSPECTED)
         }

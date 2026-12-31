@@ -35,6 +35,7 @@ Status: Same, Differs (both have it, built differently), iOS only, Android only.
 | Automatic text filtering | Message Filter extension | manual "Check a text" only, and the app says so | iOS only (platform: Android needs the default SMS role) |
 | Report from Phone/Messages | Native report extension | no | iOS only (platform) |
 | Share into the app | screenshots (read on device), contacts, text | text, contact cards (vCard), screenshots (kept out; asks for the number) | Differs (platform: reading a screenshot needs OCR from Apple or Google services, which the open-source Android app avoids) |
+| Screenshot-derived reports | each detected caller can be saved as a report and reviewed for filing | no OCR; the user enters the number first | iOS only (platform) |
 | Report destinations (community, FTC, FCC, 7726, APWG, state AG) | yes | yes | Same |
 | South Carolina complaint portal | copies complaint and opens browser sign-in or registration | copies complaint and opens browser sign-in or registration | Same |
 | FTC filing helper | in-app U.S. address prefill from saved complaint details | copies complaint text and opens the FTC form in the browser | Differs (Android uses the external browser and cannot fill its form from the app) |

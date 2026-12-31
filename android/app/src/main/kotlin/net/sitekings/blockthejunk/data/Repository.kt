@@ -265,7 +265,7 @@ class Repository(private val secure: KeyValueStore, private val plain: KeyValueS
             allowed = s.allowedCallNumbers,
             blocked = s.personallyBlockedCallNumbers + lists.reported.toList() + lists.community.toList(),
             suspected = lists.suspected.toList().toSet(),
-            prefixes = s.blockedPrefixes,
+            prefixes = BlockedPrefixes.active(s.blockedPrefixes),
             reportedSenders = vault().reports.filter { it.kind == "text" }.map { MessageFilter.normalize(it.address) }.toSet(),
         )
     }

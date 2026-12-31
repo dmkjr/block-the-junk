@@ -98,9 +98,17 @@ final class CallProtection: ObservableObject {
         }
         snapshot = BlocklistStore.load()
         updateRangeCount(SettingsStore.load())
+        let current = SettingsStore.load()
         let directory = ScreeningLabelsStore.load(ScreeningLabelsStore.directoryKey)
-        labelsUnavailable = SettingsStore.load().identifySuspectedSpam && (directory?.expiresAt ?? .distantPast) <= Date()
-        suspectedCount = labelsUnavailable ? 0 : directory?.numbers.count ?? 0
+        labelsUnavailable = current.identifySuspectedSpam && (directory?.expiresAt ?? .distantPast) <= Date()
+        let suspected = !labelsUnavailable && current.identifySuspectedSpam ? directory?.numbers ?? [] : []
+        let lists = BlocklistBuilder.screening(
+            local: Array(current.personallyBlockedCallNumbers), community: snapshot.numbers,
+            suspected: suspected, allowed: current.allowedCallNumbers, prefixes: current.blockedPrefixes
+        )
+        // The stored directory is already filtered when saved, but re-filter here so a status
+        // refresh cannot display labels that overlap the currently loaded blocks or ranges.
+        suspectedCount = lists.identified.count
         if status == .disabled, loadedSnapshot != nil {
             loadedSnapshot = nil
             UserDefaults.standard.removeObject(forKey: Self.loadedSnapshotKey)

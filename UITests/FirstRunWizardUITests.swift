@@ -70,10 +70,38 @@ final class FirstRunWizardUITests: XCTestCase {
         let recent = app.buttons["report.recentCallers"]
         XCTAssertTrue(recent.waitForExistence(timeout: 4))
         recent.tap()
-        let review = app.buttons["recentCallers.review.18035550123"]
+        let review = app.buttons["recentCallers.review.19125550164"]
         app.scrollTo(review)
+        XCTAssertTrue(review.label.localizedCaseInsensitiveContains("Report spam"))
         review.tap()
         XCTAssertTrue(app.navigationBars["Report receipt"].waitForExistence(timeout: 4))
+        let filing = app.buttons["destination.fcc"]
+        app.scrollTo(filing)
+        XCTAssertTrue(filing.exists)
+        filing.tap()
+        XCTAssertTrue(app.staticTexts["fcc.filingStatus"].waitForExistence(timeout: 4))
+        app.navigationBars["FCC complaint"].buttons["Close"].tap()
+    }
+
+    func testScreenshotCallerCanSaveAReportAndOpenFilingWithoutSubmitting() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo-data", "-demo-screenshot", "--skip-onboarding"]
+        app.launch()
+        let report = app.buttons["screenshotImport.report.18435550181"]
+        XCTAssertTrue(report.waitForExistence(timeout: 4))
+        report.tap()
+        XCTAssertTrue(app.navigationBars["Report junk"].waitForExistence(timeout: 4))
+        let number = app.textFields["report.address"]
+        XCTAssertTrue(number.waitForExistence(timeout: 4))
+        XCTAssertEqual(number.value as? String, "+18435550181")
+        app.buttons["report.save"].tap()
+        XCTAssertTrue(app.staticTexts["save.confirmation"].waitForExistence(timeout: 4))
+        let filing = app.buttons["destination.fcc"]
+        app.scrollTo(filing)
+        XCTAssertTrue(filing.exists)
+        filing.tap()
+        XCTAssertTrue(app.staticTexts["fcc.filingStatus"].waitForExistence(timeout: 4))
+        app.navigationBars["FCC complaint"].buttons["Close"].tap()
     }
 
     func testCarrierReportShowsSendAndCopySenderActions() {

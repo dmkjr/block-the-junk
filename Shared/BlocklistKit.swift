@@ -44,8 +44,9 @@ enum BlocklistBuilder {
         -> (blocked: [Int64], identified: [Int64]) {
         let blocked = merge(local, community).filter { !allowed.contains($0) }
         let excluded = allowed.union(blocked)
+        let active = BlockedPrefixes.active(prefixes)
         let identified = merge(suspected).filter {
-            !excluded.contains($0) && !prefixes.contains(BlockedPrefixes.prefix(of: $0))
+            !excluded.contains($0) && !active.contains(BlockedPrefixes.prefix(of: $0))
         }
         return (blocked, identified)
     }
@@ -136,23 +137,31 @@ enum BlockedPrefixes {
         return "(\(digits.prefix(3))) \(digits.suffix(3))-xxxx"
     }
 
+    /// The ranges the Call Directory extension can actually load. Saved settings may contain
+    /// more entries from older backups; inactive entries must not affect counts or screening.
+    static func active(_ prefixes: Set<Int64>) -> Set<Int64> {
+        Set(prefixes.sorted().prefix(maxCount))
+    }
+
     /// Numbers these ranges add beyond the ones already blocked or always allowed.
     static func addedCount(_ prefixes: Set<Int64>, blocked: [Int64], allowed: Set<Int64>) -> Int {
-        let taken = Set(blocked.filter { prefixes.contains(prefix(of: $0)) })
-            .union(allowed.filter { prefixes.contains(prefix(of: $0)) })
-        return prefixes.count * Int(size) - taken.count
+        let active = Self.active(prefixes)
+        let taken = Set(blocked.filter { active.contains(prefix(of: $0)) })
+            .union(allowed.filter { active.contains(prefix(of: $0)) })
+        return active.count * Int(size) - taken.count
     }
 
     /// Walks the explicit list and the ranges together, ascending and unique, without building the full list in memory.
     static func forEachBlocked(numbers: [Int64], prefixes: Set<Int64>, allowed: Set<Int64>, _ body: (Int64) -> Void) {
+        let active = Self.active(prefixes)
         var index = 0
         func drain(below limit: Int64) {
             while index < numbers.count, numbers[index] < limit {
-                if !prefixes.contains(prefix(of: numbers[index])) { body(numbers[index]) }
+                if !active.contains(prefix(of: numbers[index])) { body(numbers[index]) }
                 index += 1
             }
         }
-        for prefix in prefixes.sorted().prefix(maxCount) {
+        for prefix in active.sorted() {
             let start = prefix * size
             drain(below: start)
             for number in start..<(start + size) where !allowed.contains(number) { body(number) }
@@ -218,7 +227,7 @@ extension BlocklistBuilder {
         if settings.personallyBlockedCallNumbers.contains(number) || localNumbers(reports).contains(number) {
             return .personal
         }
-        if settings.blockedPrefixes.sorted().prefix(BlockedPrefixes.maxCount).contains(BlockedPrefixes.prefix(of: number)) {
+        if BlockedPrefixes.active(settings.blockedPrefixes).contains(BlockedPrefixes.prefix(of: number)) {
             return .range
         }
         if settings.blockCommunityNumbers {

@@ -913,7 +913,7 @@ struct NativeReportingSetupCard: View {
                 Text("Open Settings › Apps › Phone › SMS/Call Reporting and select Block The Junk.")
                     .font(.subheadline)
                     .accessibilityIdentifier("nativeReporting.settingsPath")
-                Text("In Phone, swipe left on a recent call and tap Report when available. In Messages, use Report Messages when offered. Tap Done to save the evidence. You can also ask iOS to block the sender.")
+                Text("In Phone, swipe left on a recent call and tap Report when available. In Messages, use Report Messages when offered. Tap Done to save the evidence. Then open Block The Junk › Protect › Recent callers and choose Report spam to review and file a complaint. Opening a form does not submit it.")
                     .font(.subheadline)
                     .foregroundStyle(JunkTheme.secondaryText)
             }
@@ -1152,7 +1152,7 @@ private struct RecentCallersView: View {
                             NavigationLink {
                                 ReportDetail(report: report)
                             } label: {
-                                Label("Review report", systemImage: "doc.text")
+                                Label("Report spam", systemImage: "doc.text")
                             }
                             .buttonStyle(.bordered)
                             .accessibilityIdentifier("recentCallers.review.\(number)")
@@ -1180,7 +1180,7 @@ private struct RecentCallersView: View {
                             NavigationLink {
                                 ReportDetail(report: report)
                             } label: {
-                                Label("Review report", systemImage: "doc.text")
+                                Label("Report spam", systemImage: "doc.text")
                             }
                             .buttonStyle(.bordered)
                         } else {
@@ -1198,7 +1198,7 @@ private struct RecentCallersView: View {
     }
 
     private func newReportButton(_ number: Int64) -> some View {
-        Button("Review & submit report", systemImage: "doc.text") {
+        Button("Report spam", systemImage: "doc.text") {
             numberFocused = false
             draft = Caller(id: number)
         }

@@ -114,13 +114,14 @@ fun ProtectionStatusCard(model: AppViewModel, roleTick: Int, now: Long, onRoleCh
         // Three across breaks words at large text sizes, so stack them there.
         val stats = listOf(
             Triple("On block list", model.blockedCount.toString(), Junk.coral),
-            Triple("Ranges", model.settings.blockedPrefixes.size.toString(), Junk.sky),
+            Triple("Range numbers", model.rangeCount.toString(), Junk.sky),
             Triple("Spam labels", when {
                 !model.settings.identifySuspectedSpam -> "Off"
                 model.labelsExpireAt <= now -> "—"
                 else -> model.labelCount.toString()
             }, Junk.amber),
         )
+        Secondary("${model.coveredCount} total numbers in your protection lists")
         if (model.settings.identifySuspectedSpam && model.labelsExpireAt <= now) Secondary("Update lists to check for spam labels.")
         if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f) {
             stats.forEach { (label, count, color) -> Stat(label, count, color, Modifier.fillMaxWidth()) }

@@ -60,7 +60,7 @@ struct MessageFilterLists {
             allowed: settings.allowedCallNumbers,
             blocked: Set(BlocklistStore.load().numbers),
             suspected: Set((labels?.expiresAt ?? .distantPast) > Date() ? labels?.numbers ?? [] : []),
-            prefixes: settings.blockedPrefixes,
+            prefixes: BlockedPrefixes.active(settings.blockedPrefixes),
             reportedSenders: Set(JunkStore.load().reports.filter { $0.kind == "text" }.map { MessageFilter.normalize($0.address) })
         )
     }
