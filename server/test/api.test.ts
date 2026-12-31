@@ -300,6 +300,41 @@ describe("approved public feed and private dashboard", () => {
       headers: authorization ? { Authorization: authorization } : undefined,
     }), { DB: env.DB, ...config });
 
+  it("exports the full confirmed list including zero, independently of legacy community approvals", async () => {
+    const config = { DB: env.DB, PUBLIC_FEED_NUMBERS: "+18435550180", BLOCK_THRESHOLD: "3" };
+    const read = async (path: string, count: number) => {
+      const response = await worker.fetch(new Request("https://junk.test/v1/public/" + path, {
+        headers: { Origin: "https://blockthejunk.com" },
+      }), config);
+      expect(response.status).toBe(200);
+      expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*");
+      expect(response.headers.get("Access-Control-Expose-Headers")).toBe("X-Count");
+      expect(response.headers.get("X-Count")).toBe(String(count));
+      return response;
+    };
+    const check = async (expected: string[], community: number) => {
+      const full = await blocklist("3");
+      expect(full.numbers).toEqual(expected);
+      expect(await (await read("confirmed-count?since=9999999999", expected.length)).json())
+        .toEqual({ count: full.numbers.length });
+      const text = await read("confirmed.txt?since=9999999999", expected.length);
+      expect(text.headers.get("Content-Type")).toContain("text/plain");
+      expect(await text.text()).toBe(expected.map(number => number + "\n").join(""));
+      expect(await (await read("feed-status", community)).json()).toEqual({ count: community, minimum_reporters: 3 });
+    };
+    await check([], 0);
+    for (let n = 1; n <= 3; n++) {
+      for (const number of ["8435550180", "8435550182", "8435550181"]) await report(n, number);
+    }
+    await check([], 1);
+    await confirm("+18435550182");
+    await confirm("+18435550181");
+    await check(["+18435550181", "+18435550182"], 3);
+    for (const path of ["confirmed-count", "confirmed.txt"]) {
+      expect((await call("POST", "/v1/public/" + path)).status).toBe(405);
+    }
+  });
+
   it("exports only eligible, explicitly approved numbers and never returns report content", async () => {
     for (let n = 1; n <= 3; n++) {
       await report(n, "8435550180", "call", { body: "Private message" });

@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Data — Block the Junk</title>
+  <meta name="description" content="The public screening and community CSV feeds, the columns they use, and the dates on the row counts.">
+  <link rel="canonical" href="https://blockthejunk.com/data/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Block the Junk">
+  <meta property="og:url" content="https://blockthejunk.com/data/">
+  <meta property="og:title" content="Data — Block the Junk">
+  <meta property="og:description" content="The public screening and community CSV feeds, the columns they use, and the dates on the row counts.">
+  <meta property="og:image" content="https://blockthejunk.com/assets/mark.png">
+  <link rel="icon" href="/assets/mark.png">
+  <link rel="stylesheet" href="/assets/site.css?v=app-first">
+</head>
+<body>
+  <svg class="filters" aria-hidden="true">
+    <filter id="chalk" x="-3%" y="-8%" width="106%" height="120%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="2" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="1.6"/>
+    </filter>
+  </svg>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="wrap site-header">
+    <a class="brand" href="/">
+      <img src="/assets/mark.png" alt="" width="44" height="44">
+      <span>Block the Junk<span class="byline">By SiteKings</span></span>
+    </a>
+    <nav class="nav" aria-label="Pages">
+      <a href="/app/">The app</a>
+      <a href="/data/" aria-current="page">Data</a>
+    </nav>
+  </header>
+  <main id="main" class="wrap">
+    <section>
+      <h1>Data</h1>
+      <svg class="chalk-line" viewBox="0 0 320 18" aria-hidden="true">
+        <path pathLength="100" d="M4 8 C 40 13, 70 4, 120 9 S 180 14, 220 8"/>
+      </svg>
+      <p class="lede">Download the confirmed blocklist used by the apps or explore the separate screening feeds. No API key is required.</p>
+    </section>
+
+    <section>
+      <h2>Confirmed community blocklist</h2>
+      <p>Confirmed numbers <strong data-confirmed-count>Unavailable</strong></p>
+      <p><a href="https://junk.sitekings.net/v1/blocklist">Download JSON</a> · <a href="https://junk.sitekings.net/v1/public/confirmed.txt">Download plain text</a> · <a href="https://github.com/dmkjr/stop-the-junk-feed">Downloader and license</a></p>
+      <p>Each number requires human approval and the minimum number of reporting installations shown in the JSON. One report can qualify for review. The downloads contain no messages or reporter IDs. Replace the entire list after each successful refresh, even when the confirmed count is zero.</p>
+      <p>Credit Block The Junk by SiteKings under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> and identify any changes. For a correction or removal, <a href="https://sitekings.net/contact/">contact us privately</a>.</p>
+    </section>
+
+    <section>
+      <h2>Other screening feeds</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>File</th><th>What it is</th><th class="num">Rows</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><a href="https://junk.sitekings.net/v1/public/screening.csv">screening.csv</a></td>
+              <td>Approved community numbers plus recent FCC and FTC signals. One row per number, with a count for each source.</td>
+              <td class="num"><span data-screening-count>16,709</span><span class="asof" data-screening-date><br>as of Dec 7, 2026</span></td>
+            </tr>
+            <tr>
+              <td><a href="https://junk.sitekings.net/v1/public/blocklist.csv">blocklist.csv</a></td>
+              <td>Approved community numbers and aggregate counts. Older approvals can appear here without qualifying for the confirmed blocklist.</td>
+              <td class="num"><span data-community-count>0</span><span class="asof" data-community-date><br>as of Dec 7, 2026</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Agency complaints are unverified, and caller ID can be spoofed. <a href="/how-the-data-works/">Read how the feeds are collected and what the counts mean</a>.</p>
+    </section>
+
+    <section class="prose">
+      <h2>Columns</h2>
+      <p>Screening columns: <code>phone_number</code> (US, E.164), <code>community_report_count</code>, <code>community_distinct_installations</code>, <code>fcc_report_count</code>, <code>ftc_report_count</code>.</p>
+      <p>Community columns: <code>phone_number</code>, <code>report_count</code>, <code>distinct_installations</code>.</p>
+      <p>Keep the phone column as text in a spreadsheet. A zero means that source has no published signal for the row.</p>
+    </section>
+
+    <section class="prose">
+      <h2>How often this site refreshes</h2>
+      <p>Each count refreshes independently when you open the page. If a request fails, the page shows a dated figure or marks the count unavailable. Sources and dates for the saved figures are in <a href="/assets/claims.json">claims.json</a>.</p>
+    </section>
+
+    <section class="prose">
+      <h2>If you reuse a figure</h2>
+      <p>Keep the source and the date we read it. A number with no source line does not belong on this site.</p>
+    </section>
+  </main>
+  <footer class="wrap site-footer">
+    <div class="row">
+      <strong>Block the Junk <a class="byline" href="https://sitekings.net/">By SiteKings</a></strong>
+      <nav class="footer-links" aria-label="Site information">
+        <a href="/privacy/">Privacy</a>
+        <a href="https://github.com/dmkjr/block-the-junk">Source code</a>
+        <a href="https://sitekings.net/contact/">Contact</a>
+      </nav>
+    </div>
+    <nav class="footer-links" aria-label="Public data">
+      <a href="/how-the-data-works/">How the data works</a>
+      <a href="https://junk.sitekings.net/v1/public/screening.csv">Screening feed</a>
+      <a href="https://junk.sitekings.net/v1/public/blocklist.csv">Community feed</a>
+    </nav>
+  </footer>
+  <script src="/assets/site.js?v=app-first"></script>
+</body>
+</html>

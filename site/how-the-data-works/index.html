@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How the data works — Block the Junk</title>
+  <meta name="description" content="How Block the Junk reads public FCC and FTC unwanted-call files, what the feed publishes, and what a listed number does not prove.">
+  <link rel="canonical" href="https://blockthejunk.com/how-the-data-works/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Block the Junk">
+  <meta property="og:url" content="https://blockthejunk.com/how-the-data-works/">
+  <meta property="og:title" content="How the data works — Block the Junk">
+  <meta property="og:description" content="How Block the Junk reads public FCC and FTC unwanted-call files, what the feed publishes, and what a listed number does not prove.">
+  <meta property="og:image" content="https://blockthejunk.com/assets/mark.png">
+  <link rel="icon" href="/assets/mark.png">
+  <link rel="stylesheet" href="/assets/site.css?v=app-first">
+</head>
+<body>
+  <svg class="filters" aria-hidden="true">
+    <filter id="chalk" x="-3%" y="-8%" width="106%" height="120%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="2" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="1.6"/>
+    </filter>
+  </svg>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="wrap site-header">
+    <a class="brand" href="/">
+      <img src="/assets/mark.png" alt="" width="44" height="44">
+      <span>Block the Junk<span class="byline">By SiteKings</span></span>
+    </a>
+    <nav class="nav" aria-label="Pages">
+      <a href="/app/">The app</a>
+      <a href="/data/" aria-current="true">Data</a>
+    </nav>
+  </header>
+  <main id="main" class="wrap">
+    <section>
+      <h1>How the data works</h1>
+      <svg class="chalk-line" viewBox="0 0 320 18" aria-hidden="true">
+        <path pathLength="100" d="M4 9 C 70 4, 120 14, 200 8 S 280 4, 316 11"/>
+      </svg>
+      <p class="lede">We publish two feeds of reported phone numbers. The screening feed helps flag suspected spam, and the community feed is used for optional blocking.</p>
+    </section>
+
+    <section class="prose">
+      <h2>Where reports come from</h2>
+      <p>The FCC and FTC publish data from the complaints they receive. The community feed uses reports shared with Block the Junk. If you opt in to community sharing, new reports are shared when you save them. Filing with an agency is a separate action you take yourself.</p>
+    </section>
+
+    <section aria-labelledby="split-title">
+      <h2 id="split-title">What the FCC file contains</h2>
+      <p class="intro">The bars show each complaint category’s share of the 1,878,166 records in the Dec 7, 2026 snapshot.</p>
+      <ul class="bars">
+        <li>
+          <span>Unwanted Calls</span>
+          <span class="bar" aria-hidden="true"><span></span></span>
+          <span class="bar-n">1,564,672</span>
+        </li>
+        <li>
+          <span>Telemarketing, including do not call and spoofing</span>
+          <span class="bar" aria-hidden="true"><span></span></span>
+          <span class="bar-n">210,892</span>
+        </li>
+        <li>
+          <span>Robocalls</span>
+          <span class="bar" aria-hidden="true"><span></span></span>
+          <span class="bar-n">102,602</span>
+        </li>
+      </ul>
+      <p class="cite"><a href="https://opendata.fcc.gov/d/vakf-fz8e">FCC Unwanted Calls open data set</a>, view metadata, retrieved Dec 7, 2026. The set’s rowsUpdatedAt stamp is 2026-12-07T05:36:24Z. The three counts add up to the total.</p>
+    </section>
+
+    <section class="prose">
+      <h2>Agency data</h2>
+      <p>The FCC publishes unverified unwanted-call complaints as open data.</p>
+      <p>In fiscal year 2025 the FTC received over 2.6 million Do Not Call complaints. The data book says those complaints are unverified, and that they are not a survey. The FTC reported about 48% fewer complaints than in FY2021, when it received approximately five million. The same release says more than 4.7 million numbers were added to the Registry in FY2025, for about 258.5 million active registrations on September 30, 2025. The data book page rounds that registration total to “over 258 million.”</p>
+      <p class="cite"><a href="https://www.ftc.gov/reports/national-do-not-call-registry-data-book-fiscal-year-2025">Data book FY2025</a> and the <a href="https://www.ftc.gov/news-events/news/press-releases/2025/12/ftc-releases-annual-do-not-call-registry-data-book">Dec 11, 2025 press release</a>, both retrieved Nov 30, 2026.</p>
+      <p>The FTC typically updates its reported-numbers file on weekdays by about noon Eastern, with weekend data on Monday. The Do Not Call Registry asks compliant telemarketers to stop sales calls. Call blocking is a separate measure.</p>
+      <p class="cite"><a href="https://www.ftc.gov/developer/api/v0/endpoints/do-not-call-dnc-reported-calls-data-api">FTC Do Not Call reported-calls API</a> and <a href="https://consumer.ftc.gov/national-do-not-call-registry-faqs">FTC Registry FAQ</a>, retrieved Nov 30, 2026.</p>
+    </section>
+
+    <section class="prose">
+      <h2>Our feed</h2>
+      <p>We publish two CSV files. The community feed contains phone numbers approved by SiteKings. The screening feed combines approved community numbers with recent FCC and FTC signals, with a separate count for each source. Each number appears once. A zero in a column means that source had nothing published for the row. Adding the agency columns does not count unique people, because two agencies may describe the same call.</p>
+      <p>For blocking, the apps use the <a href="/data/">confirmed list</a>. Its JSON gives the reporting threshold. A human must approve each number even when one report meets the threshold. A number can leave after a correction, a withdrawal, an expiration, or a change in corroboration. The app uses screening labels to flag suspected spam. To block confirmed community numbers, turn on Call Protection and the community blocklist setting. To ask for a correction, use the <a href="https://sitekings.net/contact/">SiteKings contact page</a>.</p>
+      <p class="cite">The <a href="https://junk.sitekings.net/v1/public/screening.csv">screening feed</a> contains <span data-screening-count>16,709</span> numbers<span data-screening-date> as of Dec 7, 2026</span>. The <a href="https://junk.sitekings.net/v1/public/blocklist.csv">community feed</a> contained only a header on Dec 7, 2026. Wording follows the <a href="https://github.com/dmkjr/stop-the-junk-feed">stop-the-junk-feed</a> README, read Nov 27, 2026.</p>
+    </section>
+
+    <section class="prose">
+      <h2>How to interpret the numbers</h2>
+      <p>Caller ID can be spoofed, and agency complaints are unverified. A feed entry tells you how often a number was reported. The caller’s identity and whether a law was broken are separate questions.</p>
+      <p class="cite"><a href="https://consumer.ftc.gov/national-do-not-call-registry-faqs">FTC FAQ</a> on spoofed caller ID, retrieved Nov 30, 2026, and the feed README.</p>
+    </section>
+  </main>
+  <footer class="wrap site-footer">
+    <div class="row">
+      <strong>Block the Junk <a class="byline" href="https://sitekings.net/">By SiteKings</a></strong>
+      <nav class="footer-links" aria-label="Site information">
+        <a href="/privacy/">Privacy</a>
+        <a href="https://github.com/dmkjr/block-the-junk">Source code</a>
+        <a href="https://sitekings.net/contact/">Contact</a>
+      </nav>
+    </div>
+    <nav class="footer-links" aria-label="Public data">
+      <a href="/how-the-data-works/">How the data works</a>
+      <a href="https://junk.sitekings.net/v1/public/screening.csv">Screening feed</a>
+      <a href="https://junk.sitekings.net/v1/public/blocklist.csv">Community feed</a>
+    </nav>
+  </footer>
+  <script src="/assets/site.js?v=app-first"></script>
+</body>
+</html>

@@ -263,17 +263,39 @@ async function blocklist(req: Request, env: Env): Promise<Response> {
     since = Number(sinceRaw);
     if (!Number.isFinite(since) || since < 0) throw new HttpError(400, "since must be unix seconds.");
   }
-  const rows = await env.DB.prepare(
-    `SELECT address FROM address_stats JOIN phone_reviews review ON review.number = address
-     WHERE distinct_reporters >= ? AND MAX(updated_at, review.reviewed_at) >= ? AND ${CONFIRMED_BLOCK_SQL}
-     ORDER BY address ASC`,
-  ).bind(th, since).all<{ address: string }>();
-  const numbers = rows.results.map((r) => r.address);
+  const numbers = await confirmedNumbers(env, th, since);
   return json({ generated_at: now(), threshold: th, policy: "confirmed", count: numbers.length, numbers },
     200, { "Cache-Control": "public, max-age=900" });
 }
 
 const PUBLIC_HEADERS = { "Cache-Control": "public, max-age=900", "X-Content-Type-Options": "nosniff" };
+
+function publicCountHeaders(count: number) {
+  return {
+    ...PUBLIC_HEADERS,
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Expose-Headers": "X-Count",
+    "X-Count": String(count),
+  };
+}
+
+async function confirmedNumbers(env: Env, th: number, since = 0): Promise<string[]> {
+  const rows = await env.DB.prepare(
+    `SELECT address FROM address_stats JOIN phone_reviews review ON review.number = address
+     WHERE distinct_reporters >= ? AND MAX(updated_at, review.reviewed_at) >= ? AND ${CONFIRMED_BLOCK_SQL}
+     ORDER BY address ASC`,
+  ).bind(th, since).all<{ address: string }>();
+  return rows.results.map(row => row.address);
+}
+
+async function confirmedExport(env: Env, plainText: boolean): Promise<Response> {
+  const numbers = await confirmedNumbers(env, threshold(env));
+  const headers = publicCountHeaders(numbers.length);
+  if (!plainText) return json({ count: numbers.length }, 200, headers);
+  return new Response(numbers.length ? numbers.join("\n") + "\n" : "", {
+    headers: { ...headers, "Content-Type": "text/plain; charset=utf-8" },
+  });
+}
 
 type PublishedNumber = { address: string; reports: number; distinct_reporters: number };
 
@@ -371,7 +393,7 @@ async function publicFeed(env: Env, csv: boolean): Promise<Response> {
   const minimum = threshold(env);
   const rows = await publishedNumbers(env);
 
-  if (!csv) return json({ count: rows.length, minimum_reporters: minimum }, 200, PUBLIC_HEADERS);
+  if (!csv) return json({ count: rows.length, minimum_reporters: minimum }, 200, publicCountHeaders(rows.length));
   const body = ["phone_number,report_count,distinct_installations",
     ...rows.map(row => [row.address, row.reports, row.distinct_reporters].join(","))].join("\n") + "\n";
   return new Response(body, { headers: { ...PUBLIC_HEADERS, "Content-Type": "text/csv; charset=utf-8" } });
@@ -958,6 +980,8 @@ async function route(req: Request, env: Env): Promise<Response> {
   if (path === "/v1/screening/labels") { allow(req, "GET"); return cachedScreening(req, env, path, () => screeningLabels(env)); }
   if (path === "/v1/admin/screening/snapshot") { allow(req, "POST"); return importScreening(req, env); }
   if (path === "/v1/blocklist") { allow(req, "GET"); return blocklist(req, env); }
+  if (path === "/v1/public/confirmed-count") { allow(req, "GET"); return confirmedExport(env, false); }
+  if (path === "/v1/public/confirmed.txt") { allow(req, "GET"); return confirmedExport(env, true); }
   if (path === "/v1/public/blocklist.csv") { allow(req, "GET"); return publicFeed(env, true); }
   if (path === SCREENING_CSV_PATH) { allow(req, "GET"); return screeningCsv(req, env); }
   if (path === "/v1/public/screening-count") { allow(req, "GET"); return screeningCount(req, env); }
