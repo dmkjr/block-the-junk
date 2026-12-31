@@ -7,6 +7,9 @@
 - (Android) Filing counts now include newly confirmed agency filings when usage statistics are on. One background job handles the initial send and retries.
 - Protection totals count each number once across local, personal, community, active-range and spam-label lists.
 - (iOS) A shared screenshot can save each detected caller as a report and open agency filing. Blocking remains a separate choice.
+- (iOS) Remove a number from Always Allow straight from a saved report's menu.
+- (iOS) In logged calls, a number on Always Allow can now be removed from the list, or removed and blocked in one step.
+- (Android) No feature change. Built to keep the version in step with iPhone.
 
 - Find call protection, your log and your settings in Protect, Log and You.
 - Save a call to add the caller to your personal block list. Choose Always Allow to let that number ring while keeping the evidence.

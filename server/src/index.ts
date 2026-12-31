@@ -42,6 +42,82 @@ class HttpError extends Error {
 const json = (data: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json", ...headers } });
 
+/** Owner dashboard: static HTML page that fetches /v1/admin/analytics with a token entered in the page. */
+const dashboardPage = () =>
+  new Response(`<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Block the Junk — Dashboard</title>
+<style>
+:root{color-scheme:dark light}
+body{font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;margin:0;background:#0d1117;color:#e6edf3}
+main{max-width:760px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:20px;margin:0 0 4px}
+.sub{color:#8b949e;font-size:13px;margin-bottom:20px}
+form{display:flex;gap:8px;margin-bottom:24px}
+input{flex:1;padding:8px 10px;border:1px solid #30363d;border-radius:6px;background:#161b22;color:#e6edf3;font:inherit}
+button{padding:8px 14px;border:0;border-radius:6px;background:#238636;color:#fff;font:inherit;cursor:pointer}
+button:hover{background:#2ea043}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
+.card{background:#161b22;border:1px solid #30363d;border-radius:8px;padding:14px}
+.card .n{font-size:26px;font-weight:600}
+.card .l{color:#8b949e;font-size:12px;margin-top:2px}
+table{width:100%;border-collapse:collapse;margin-top:24px;font-size:13px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #21262d}
+th{color:#8b949e;font-weight:500}
+.err{color:#f85149;margin:12px 0}
+#out{display:none}
+h2{font-size:15px;margin:28px 0 8px;color:#8b949e;text-transform:uppercase;letter-spacing:.05em}
+</style></head><body><main>
+<h1>Block the Junk</h1>
+<div class="sub">Owner dashboard — anonymous install counts and report volume. Token is kept only in this page.</div>
+<form id="f"><input id="t" type="password" placeholder="Dashboard token" autocomplete="off"><button>Load</button></form>
+<div class="err" id="err"></div>
+<div id="out">
+<div class="cards" id="cards"></div>
+<h2>Daily check-ins (30 days)</h2>
+<table id="daily"><thead><tr><th>Date</th><th>Active installs</th></tr></thead><tbody></tbody></table>
+<h2>Top reported numbers</h2>
+<table id="top"><thead><tr><th>Number</th><th>Reports</th><th>Distinct reporters</th></tr></thead><tbody></tbody></table>
+<h2>App versions (30 days)</h2>
+<table id="vers"><thead><tr><th>Version</th><th>Events</th><th>Installs</th></tr></thead><tbody></tbody></table>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function card(n,l){return '<div class="card"><div class="n">'+esc(n)+'</div><div class="l">'+esc(l)+'</div></div>'}
+function rows(tb,items,fn){$(tb).querySelector('tbody').innerHTML=items.map(fn).join('')}
+function render(d){
+  const c=d.checkins||{};
+  $('cards').innerHTML=[
+    c.enabled?card(c.active_today,'Active today'):card('—','Install count off'),
+    c.enabled?card(c.active_7d,'Active 7 days'):null,
+    c.enabled?card(c.active_30d,'Active 30 days'):null,
+    c.enabled?card(c.total_known,'Total known'):null,
+    card(d.reports_total,'Total reports'),
+    card(d.reports_30d,'Reports (30d)'),
+    card(d.new_senders_7d,'New numbers (7d)'),
+    c.enabled&&c.last_checkin?card(c.last_checkin,'Last check-in'):null,
+  ].filter(Boolean).join('');
+  rows('daily',(c.daily||[]).slice().reverse(),r=>'<tr><td>'+esc(r.date)+'</td><td>'+esc(r.count)+'</td></tr>');
+  rows('top',d.top_senders||[],r=>'<tr><td>'+esc(r.address)+'</td><td>'+esc(r.reports)+'</td><td>'+esc(r.distinct_reporters)+'</td></tr>');
+  rows('vers',d.app_versions_30d||[],r=>'<tr><td>'+esc(r.app_version)+'</td><td>'+esc(r.events)+'</td><td>'+esc(r.installs)+'</td></tr>');
+  $('out').style.display='block';
+}
+$('f').addEventListener('submit',async e=>{
+  e.preventDefault();$('err').textContent='';
+  const token=$('t').value.trim();
+  try{
+    const r=await fetch('/v1/admin/analytics',{headers:{Authorization:'Bearer '+token}});
+    if(!r.ok)throw new Error(r.status===401?'Invalid token.':('HTTP '+r.status));
+    render(await r.json());
+    try{sessionStorage.setItem('btj_dash_token',token)}catch(_){}
+  }catch(err){$('err').textContent=err.message}
+});
+try{const s=sessionStorage.getItem('btj_dash_token');if(s){$('t').value=s;$('f').requestSubmit()}}catch(_){}
+</script>
+</body></html>`, { status: 200, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+
 const now = () => Math.floor(Date.now() / 1000);
 const iso = (s: number) => new Date(s * 1000).toISOString();
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -877,6 +953,7 @@ async function route(req: Request, env: Env): Promise<Response> {
     return json({ ok: true });
   }
   if (path === "/health") { allow(req, "GET"); return health(env); }
+  if (path === "/") { allow(req, "GET"); return dashboardPage(); }
   if (path === "/v1/reports") { allow(req, "POST"); return submitReport(req, env); }
   if (path === "/v1/screening/labels") { allow(req, "GET"); return cachedScreening(req, env, path, () => screeningLabels(env)); }
   if (path === "/v1/admin/screening/snapshot") { allow(req, "POST"); return importScreening(req, env); }
