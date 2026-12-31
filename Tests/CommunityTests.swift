@@ -363,6 +363,24 @@ final class BlocklistMergeTests: XCTestCase {
         XCTAssertEqual(numbers, [18005550000, 18435550199])
     }
 
+    func testCoverageCountsOverlappingSourcesAndRangesOnlyOnce() {
+        let local: Int64 = 18435550100
+        let personal: Int64 = 18435550101
+        let label: Int64 = 12125550102
+        let allowed: Int64 = 18435550103
+        let lists = BlocklistBuilder.screening(
+            local: [local, personal], community: [local], suspected: [local, personal, label],
+            allowed: [allowed], prefixes: [BlockedPrefixes.prefix(of: local)]
+        )
+        XCTAssertEqual(lists.blocked, [local, personal])
+        XCTAssertEqual(lists.identified, [label])
+
+        let rangeCount = BlockedPrefixes.addedCount(
+            [BlockedPrefixes.prefix(of: local)], blocked: lists.blocked, allowed: [allowed]
+        )
+        XCTAssertEqual(lists.blocked.count + rangeCount + lists.identified.count, 10_000)
+    }
+
     func testShortPlusNumbersAreNotBlockable() {
         XCTAssertNil(BlocklistBuilder.phoneNumber(from: "+44123456"))
         XCTAssertEqual(BlocklistBuilder.phoneNumber(from: "+442071234567"), 442071234567)

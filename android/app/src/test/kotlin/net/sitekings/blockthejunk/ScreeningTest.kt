@@ -1,5 +1,6 @@
 package net.sitekings.blockthejunk
 
+import net.sitekings.blockthejunk.core.BlockedPrefixes
 import net.sitekings.blockthejunk.core.CommunitySettings
 import net.sitekings.blockthejunk.core.NumberSet
 import net.sitekings.blockthejunk.core.Outcome
@@ -48,10 +49,38 @@ class ScreeningTest {
         assertEquals(1, ScreeningEngine.warningCount(lists))
     }
 
+    @Test fun coverageCountsOverlappingSourcesAndRangesOnlyOnce() {
+        val local = 18435550100L
+        val personal = 18435550101L
+        val label = 12125550102L
+        val allowed = 18435550103L
+        val settings = CommunitySettings(
+            blockCommunityNumbers = true, blockedPrefixes = setOf(1843555L),
+            personallyBlockedCallNumbers = setOf(personal), allowedCallNumbers = setOf(allowed),
+        )
+        val lists = lists(settings, reported = listOf(local), community = listOf(local),
+            suspected = listOf(local, personal, label))
+        val explicit = (lists.reported.toList() + settings.personallyBlockedCallNumbers + lists.community.toList()).toSet() - settings.allowedCallNumbers
+        val ranges = BlockedPrefixes.addedCount(settings.blockedPrefixes, explicit, settings.allowedCallNumbers)
+        assertEquals(10_000, explicit.size + ranges + ScreeningEngine.warningCount(lists))
+    }
+
     @Test fun rangeBlocksAnythingInIt() {
         val s = CommunitySettings(blockedPrefixes = setOf(1843555L))
         assertEquals(Why.RANGE, decide(18435550199L, lists(s)).why)
         assertEquals(Outcome.ALLOWED, decide(18435560199L, lists(s)).outcome)
+    }
+
+    @Test fun inactiveRangesDoNotBlockOrSuppressLabels() {
+        val active = (100001..100010).map { it.toLong() }
+        val inactive = 100011L
+        val settings = CommunitySettings(
+            identifySuspectedSpam = true, blockedPrefixes = active.toSet() + inactive,
+        )
+        val number = inactive * BlockedPrefixes.SIZE + 123
+        val lists = lists(settings, suspected = listOf(number))
+        assertEquals(Why.SUSPECTED, decide(number, lists).why)
+        assertEquals(1, ScreeningEngine.warningCount(lists))
     }
 
     @Test fun alwaysAllowInsideARangeWins() {

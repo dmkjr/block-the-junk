@@ -189,9 +189,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     // region Protection
 
-    val blockedCount get() =
+    private val explicitBlockedNumbers get() =
         ((lists.reported.toList() + settings.personallyBlockedCallNumbers + lists.community.toList()).toSet() -
-            settings.allowedCallNumbers).size
+            settings.allowedCallNumbers)
+
+    val blockedCount get() = explicitBlockedNumbers.size
+    val rangeCount get() = BlockedPrefixes.addedCount(
+        settings.blockedPrefixes, blocked = explicitBlockedNumbers, allowed = settings.allowedCallNumbers,
+    )
+    val coveredCount get() = blockedCount + rangeCount + labelCount
 
     fun checkProtection(number: Long, now: Long = Instant.now().epochSecond) =
         ScreeningEngine.decide(

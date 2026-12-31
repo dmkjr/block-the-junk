@@ -121,6 +121,17 @@ class BlockedPrefixTest {
         assertEquals(19_998, BlockedPrefixes.addedCount(setOf(1843555L, 1303555L), numbers, allowed))
     }
 
+    @Test fun onlyActiveRangesContributeToCountsAndLabels() {
+        val active = (100001..100010).map { it.toLong() }
+        val inactive = 100011L
+        val prefixes = active.toSet() + inactive
+        val explicit = inactive * BlockedPrefixes.SIZE + 123
+        val suspected = inactive * BlockedPrefixes.SIZE + 456
+        val lists = Numbers.screening(emptyList(), emptyList(), listOf(suspected), emptySet(), prefixes)
+        assertEquals(listOf(suspected), lists.identified)
+        assertEquals(100_000, BlockedPrefixes.addedCount(prefixes, listOf(explicit), emptySet()))
+    }
+
     @Test fun rangesAreCapped() {
         assertEquals(10, BlockedPrefixes.MAX_COUNT)
         assertEquals(1843555L, BlockedPrefixes.prefixOf(18435550123L))

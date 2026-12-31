@@ -1,10 +1,10 @@
-# Block The Junk — Next Release
+# Block The Junk 1.0.9
 
 ## Changelog
 
-- (iOS) Remove a number from Always Allow straight from a saved report's menu.
-- (iOS) In logged calls, a number on Always Allow can now be removed from the list, or removed and blocked in one step.
-- (Android) No feature change. Built to keep the version in step with iPhone.
+- Protection totals count each number once, even when it appears on multiple lists or in overlapping active ranges.
+- (iOS) Choose Report spam beside a caller in a shared screenshot. Saving the report adds the caller to personal protection. You can then open an agency filing.
+- (Android) Call and message screening now use the same active ranges as the protection total.
 
 ## Verify on both phones
 

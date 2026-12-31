@@ -97,6 +97,29 @@ final class BlockedPrefixTests: XCTestCase {
         XCTAssertEqual(BlockedPrefixes.addedCount([1843555, 1303555], blocked: numbers, allowed: allowed), 19_998)
     }
 
+    func testOnlyActiveRangesContributeToCountsAndListPreparation() {
+        let active = (100001...100010).map { Int64($0) }
+        let inactive = Int64(100011)
+        let prefixes = Set(active + [inactive])
+        let explicit = inactive * BlockedPrefixes.size + 123
+        let suspected = inactive * BlockedPrefixes.size + 456
+
+        let lists = BlocklistBuilder.screening(
+            local: [], community: [], suspected: [suspected], allowed: [], prefixes: prefixes
+        )
+        XCTAssertEqual(lists.identified, [suspected], "An inactive range must not suppress a spam label")
+        XCTAssertEqual(
+            BlockedPrefixes.addedCount(prefixes, blocked: [explicit], allowed: []),
+            100_000,
+            "Only the ten active ranges contribute to the total"
+        )
+
+        var out: [Int64] = []
+        BlockedPrefixes.forEachBlocked(numbers: [explicit], prefixes: prefixes, allowed: []) { out.append($0) }
+        XCTAssertTrue(out.contains(explicit), "An explicit block in an inactive range must remain in the list")
+        XCTAssertEqual(out.count, 100_001)
+    }
+
     func testOlderSettingsDecodeWithoutRanges() throws {
         XCTAssertTrue(try JSONDecoder().decode(CommunitySettings.self, from: Data("{}".utf8)).blockedPrefixes.isEmpty)
     }
