@@ -15,3 +15,5 @@ Release the screening-count API in the Block The Junk public Worker before publi
 The iOS community API remains at junk.sitekings.net. This website is its own deployment. Never copy the API database, source environment, secrets, or private branding files into the web root.
 
 The confirmed-count and confirmed.txt routes and the community feed-status CORS header must be live before the Data page changes. Check the confirmed count against the full /v1/blocklist response and verify a zero displays as zero.
+
+After the Worker release, run `node site-tests/live-feeds.cjs` from the repository root before publishing. It verifies HTTP 200, site CORS, browser access to X-Count, and exact parity between the full JSON blocklist and both confirmed exports. The community total is independent. Hold publication if any check fails.

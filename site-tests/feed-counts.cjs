@@ -1,15 +1,16 @@
+const { resolve } = require("node:path");
 const assert = require("node:assert/strict");
 const { readFileSync } = require("node:fs");
 const { runInNewContext } = require("node:vm");
 const test = require("node:test");
 
 test("independent feed counts preserve zero and dated fallbacks", async () => {
-  const html = readFileSync("site/data/index.html", "utf8");
+  const html = readFileSync(resolve(__dirname, "../site/data/index.html"), "utf8");
   const elements = new Map([...html.matchAll(/data-([a-z]+)-(count|date)/g)]
     .map(([attr]) => ["[" + attr + "]", { hidden: false, textContent: "fallback" }]));
   const data = { "screening-count": 12345, "confirmed-count": 0, "feed-status": 2 };
   async function refresh() {
-    runInNewContext(readFileSync("site/assets/site.js", "utf8"), {
+    runInNewContext(readFileSync(resolve(__dirname, "../site/assets/site.js"), "utf8"), {
       document: { querySelector: selector => elements.get(selector) },
       fetch: async url => {
         const count = data[url.split("/").pop()];

@@ -22,7 +22,7 @@ Status: Same, Differs (both have it, built differently), iOS only, Android only.
 | Offline retry | the app sends saved reports on activation, including shares and shortcuts | Android schedules one network-connected worker | Same consent and attempt history on each report |
 | Upgrading an older queue | asks again when a prior build may have queued history without approval | preserves existing queued requests | Differs (the automatic history import existed only in iOS source) |
 | Personal blocklist | eligible call reports and manual blocks | eligible call reports and manual blocks | Same |
-| Community blocklist (3 installs + review) | yes | yes | Same |
+| Confirmed blocklist (server threshold + review) | Full /v1/blocklist | Full /v1/blocklist | Same approval rules and numbers as the public confirmed exports. Community totals can include legacy approvals. |
 | Prefix blocking (up to 10 ranges) | yes | yes | Same |
 | Always Allow list | yes | yes | Same |
 | Check a number | local rules and optional exact online lookup | local rules and optional exact online lookup | Same |
