@@ -80,8 +80,8 @@ final class AppModel: ObservableObject {
     }
 
     @discardableResult
-    func add(raw: String, hint: String, note: String) -> JunkReport? {
-        let report = JunkStore.add(raw: raw, hint: hint, note: note, source: "app")
+    func add(raw: String, hint: String, note: String, source: String = "app") -> JunkReport? {
+        let report = JunkStore.add(raw: raw, hint: hint, note: note, source: source)
         reload()
         guard vault.reports.contains(where: { $0.id == report.id }) else { return nil }
         if report.kind == "call", report.blockableNumber != nil {
@@ -89,7 +89,7 @@ final class AppModel: ObservableObject {
             Task { await refreshCallProtection(force: false) }
         }
         Task {
-            await Telemetry.shared.record("report_saved", ["kind": report.kind, "source": "app"])
+            await Telemetry.shared.record("report_saved", ["kind": report.kind, "source": source])
             await CommunitySubmitter.shared.reportSaved(report)
             reload()
             if let current = JunkStore.report(id: report.id), current.community == .shared {
@@ -938,10 +938,12 @@ struct AddView: View {
     let closeAction: () -> Void
     let savedAction: () -> Void
     private let opensFromRecentCallers: Bool
+    private let source: String
 
-    init(caller: String? = nil, closeAction: @escaping () -> Void, savedAction: (() -> Void)? = nil) {
+    init(caller: String? = nil, source: String = "app", closeAction: @escaping () -> Void, savedAction: (() -> Void)? = nil) {
         _address = State(initialValue: caller ?? "")
         opensFromRecentCallers = caller != nil
+        self.source = source
         self.closeAction = closeAction
         self.savedAction = savedAction ?? closeAction
     }
@@ -1157,7 +1159,7 @@ struct AddView: View {
         guard canSave else { return }
         focusedField = nil
         let raw = [address, bodyText].filter { !$0.isEmpty }.joined(separator: "\n")
-        guard let report = model.add(raw: raw, hint: kind, note: note) else {
+        guard let report = model.add(raw: raw, hint: kind, note: note, source: source) else {
             saveFailed = true
             return
         }

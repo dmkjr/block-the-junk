@@ -41,10 +41,14 @@ object Numbers {
 
     data class Screening(val blocked: List<Long>, val identified: List<Long>)
 
-    fun screening(local: Collection<Long>, community: Collection<Long>, suspected: Collection<Long>, allowed: Set<Long>): Screening {
+    fun screening(
+        local: Collection<Long>, community: Collection<Long>, suspected: Collection<Long>, allowed: Set<Long>,
+        prefixes: Set<Long> = emptySet(),
+    ): Screening {
         val blocked = merge(local, community).filter { it !in allowed }
         val excluded = allowed + blocked
-        val identified = merge(suspected).filter { it !in excluded }
+        val active = BlockedPrefixes.active(prefixes)
+        val identified = merge(suspected).filter { it !in excluded && it / BlockedPrefixes.SIZE !in active }
         return Screening(blocked, identified)
     }
 
@@ -83,10 +87,14 @@ object BlockedPrefixes {
         return "(${digits.take(3)}) ${digits.takeLast(3)}-xxxx"
     }
 
+    /** The ranges the screening service can actually load. Inactive saved entries have no effect. */
+    fun active(prefixes: Set<Long>): Set<Long> = prefixes.sorted().take(MAX_COUNT).toSet()
+
     /** Numbers these ranges add beyond the ones already blocked or always allowed. */
     fun addedCount(prefixes: Set<Long>, blocked: Collection<Long>, allowed: Set<Long>): Int {
-        val taken = blocked.filter { it / SIZE in prefixes }.toSet() + allowed.filter { it / SIZE in prefixes }
-        return (prefixes.size * SIZE).toInt() - taken.size
+        val active = active(prefixes)
+        val taken = blocked.filter { it / SIZE in active }.toSet() + allowed.filter { it / SIZE in active }
+        return (active.size * SIZE).toInt() - taken.size
     }
 }
 

@@ -3,8 +3,8 @@ import SwiftUI
 /// Shown when a call-history screenshot was shared into Block The Junk.
 ///
 /// The Share extension already read the numbers on device. This screen lists every number it
-/// found, each starting selected; the user de-selects anything they do not want acted on, then
-/// one tap blocks the rest. Nothing is uploaded unless the user submits a report.
+/// found, each starting selected; the user de-selects anything they do not want acted on. Blocking
+/// and saving a report are separate choices. Nothing is uploaded unless the user submits a report.
 struct ScreenshotImportView: View {
     let numbers: [String]
     let closeAction: () -> Void
@@ -25,6 +25,7 @@ struct ScreenshotImportView: View {
     private struct Entry: Identifiable {
         let id: Int64
         let display: String
+        var address: String { "+\(id)" }
 
         static func pretty(_ value: Int64) -> String {
             let digits = String(value)
@@ -78,7 +79,7 @@ struct ScreenshotImportView: View {
         JunkCard {
             VStack(alignment: .leading, spacing: 8) {
                 Eyebrow(text: "Read on this phone")
-                Text("Numbers were read from the image on this device. The image itself is never kept or uploaded. Deselect anything you do not want to act on, then block the rest.")
+                Text("Numbers were read from the image on this device. The image itself is never kept or uploaded. Deselect anything you do not want to act on. Block selected callers, or choose Report spam to save a report and review filing.")
                     .font(.subheadline)
                     .foregroundStyle(JunkTheme.secondaryText)
             }
@@ -123,24 +124,33 @@ struct ScreenshotImportView: View {
 
     private func row(for entry: Entry) -> some View {
         JunkCard {
-            HStack(spacing: 12) {
-                Image(systemName: selected.contains(entry.id) ? "checkmark.circle.fill" : "circle")
-                    .font(.title3)
-                    .foregroundStyle(selected.contains(entry.id) ? JunkTheme.mint : JunkTheme.secondaryText)
-                Text(entry.display)
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(JunkTheme.text)
-                Spacer()
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 12) {
+                    Image(systemName: selected.contains(entry.id) ? "checkmark.circle.fill" : "circle")
+                        .font(.title3)
+                        .foregroundStyle(selected.contains(entry.id) ? JunkTheme.mint : JunkTheme.secondaryText)
+                    Text(entry.display)
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(JunkTheme.text)
+                    Spacer()
+                }
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    if selected.contains(entry.id) { selected.remove(entry.id) }
+                    else { selected.insert(entry.id) }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(entry.display)
+                .accessibilityAddTraits(selected.contains(entry.id) ? .isSelected : [])
+                .accessibilityIdentifier("screenshotImport.row.\(entry.id)")
+                NavigationLink {
+                    AddView(caller: entry.address, source: "share", closeAction: closeAction)
+                } label: {
+                    Label("Report spam", systemImage: "doc.text")
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("screenshotImport.report.\(entry.id)")
             }
-            .contentShape(Rectangle())
-            .onTapGesture {
-                if selected.contains(entry.id) { selected.remove(entry.id) }
-                else { selected.insert(entry.id) }
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(entry.display)
-            .accessibilityAddTraits(selected.contains(entry.id) ? .isSelected : [])
-            .accessibilityIdentifier("screenshotImport.row.\(entry.id)")
         }
     }
 

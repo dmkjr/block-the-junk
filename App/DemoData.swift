@@ -13,6 +13,9 @@ enum DemoData {
         let community = DemoNumbers.community.compactMap(BlocklistBuilder.phoneNumber(from:))
         CommunityBlocklistStore.save(CommunityBlocklistCache(numbers: community, fetchedAt: now.addingTimeInterval(-42 * 60)))
         ScreeningLabelsStore.save(ScreeningLabelsStore.sourceKey, numbers: labels, expiresAt: now.addingTimeInterval(3600))
+        if ProcessInfo.processInfo.arguments.contains("-demo-screenshot") {
+            ScreenshotImport.pending(numbers: ["+18435550181", "+18435550182"])
+        }
     }
 
     static func vault(now: Date = Date()) -> Vault {

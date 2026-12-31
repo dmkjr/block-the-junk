@@ -52,7 +52,7 @@ object MessageFilter {
         if (normalized.isNotEmpty() && normalized != "unknown" && normalized in lists.reportedSenders) return Verdict.Junk(Reason.REPORTED_SENDER)
         if (number != null) {
             if (number in lists.blocked) return Verdict.Junk(Reason.BLOCKED_NUMBER)
-            if (BlockedPrefixes.prefixOf(number) in lists.prefixes) return Verdict.Junk(Reason.BLOCKED_PREFIX)
+            if (BlockedPrefixes.prefixOf(number) in BlockedPrefixes.active(lists.prefixes)) return Verdict.Junk(Reason.BLOCKED_PREFIX)
         }
         if (settings.keywords.any { text.contains(it) }) return Verdict.Junk(Reason.KEYWORD)
         if (settings.emailSenders && rawSender.contains("@")) return Verdict.Junk(Reason.EMAIL_SENDER)
